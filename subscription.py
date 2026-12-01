@@ -18,6 +18,7 @@ from flask import Response, g, jsonify, render_template_string, request, session
 
 import database as db
 import i18n
+import meta_ads
 import security
 import oferta
 import apple_theme
@@ -203,7 +204,29 @@ def sub_decide(payment_id: int, approve: bool):
         logger.error(f"Не удалось уведомить точку о решении по чеку {payment_id}: {e}")
     if approve:
         _ref_sync(p["shop_id"])
+        meta_purchase(p)
     return p
+
+
+def meta_purchase(p: dict):
+    """Оплата подписки → событие Purchase в Meta (реклама учится находить платящих).
+    Сумма в USD по курсу тарифа «Безлимит»; event_id = номер оплаты (без дублей)."""
+    try:
+        amount = int(p.get("amount") or 0)
+        if amount <= 0:
+            return
+        rate, _src = sub_usd_rate()
+        reg = db.get_registration_by_shop(p["shop_id"]) or {}
+        shop = db.get_shop(p["shop_id"]) or {}
+        meta_ads.send("Purchase", event_id=f"pay-{p.get('id') or p['shop_id']}-{amount}",
+                      phone=reg.get("tg_phone") or shop.get("phone"),
+                      external_id=f"reg{reg['id']}" if reg.get("id") else f"shop{p['shop_id']}",
+                      first_name=reg.get("owner_name"), city=reg.get("city"),
+                      fbp=reg.get("fbp"), fbc=reg.get("fbc"),
+                      value=amount / rate if rate else amount / 12800,
+                      custom={"content_name": p.get("kind") or "extend", "num_items": int(p.get("months") or 1)})
+    except Exception as e:
+        logger.warning(f"Meta Purchase для оплаты {p.get('id')}: {e}")
 
 
 _SUB_ALLOWED_EXT = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp",
@@ -572,6 +595,7 @@ def _auto_paid(p: dict):
         _ref_sync(p["shop_id"])
     except Exception as e:
         logger.error(f"Реферальный бонус после автооплаты {p.get('id')}: {e}")
+    meta_purchase(p)
 
 
 def _sub_pick(q: dict, choice: str):
@@ -879,6 +903,8 @@ def api_admin_income_record():
     new_until = db.admin_record_payment(shop_id, months, amount, data.get("note"),
                                         data.get("method") or "cash", day)
     _ref_sync(shop_id)
+    meta_purchase({"id": f"adm{shop_id}-{new_until}", "shop_id": shop_id, "amount": amount,
+                   "kind": "extend", "months": months})
     return jsonify({"ok": True, "paid_until": new_until, "amount": amount})
 
 
