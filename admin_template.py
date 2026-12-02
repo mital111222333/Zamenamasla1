@@ -434,34 +434,217 @@ if ('serviceWorker' in navigator) {
   .ix-fc b { display:block; font-family:var(--font-mono); font-size:15px; margin:3px 0; }
   .ix-fc span { font-size:12px; color:#64748B; }
   .inc-alert { display:flex; align-items:center; gap:10px; background:#FEF3C7; border:1.5px solid #FCD34D; border-radius:12px; padding:10px 12px; margin-bottom:12px; font-size:13.5px; font-weight:600; cursor:pointer; }
+  /* ================= новый каркас: боковое меню + дашборд ================= */
+  :root { --ob-ink:#0F172A; --ob-ink2:#475569; --ob-ink3:#94A3B8; --ob-line:#E2E8F0; --ob-soft:#F8FAFC; --ob-card:#FFFFFF;
+          --ob-acc:#2563EB; --ob-acc-bg:#EFF6FF; --ob-good:#15803D; --ob-good-bg:#ECFDF5; --ob-bad:#B91C1C; --ob-bad-bg:#FEF2F2;
+          --ob-warn:#B45309; --ob-warn-bg:#FFFBEB; --ob-s1:#257DE0; --ob-s2:#F47230; --ob-side:248px; }
+  .tnum { font-variant-numeric: tabular-nums; }
+  .ob-tb-l { display:flex; align-items:center; gap:12px; min-width:0; }
+  .ob-tb-r { display:flex; align-items:center; gap:8px; }
+  .ob-crumb { font-size:12px; color:var(--ob-ink3); font-weight:600; display:flex; align-items:center; gap:4px; }
+  .ob-crumb .wordmark { font-size:12.5px; }
+  .ob-h { font-family:var(--font-body); font-style:normal; font-weight:800; font-size:22px; letter-spacing:-.02em; color:var(--ob-ink); margin:2px 0 0; }
+  .ob-side { margin:0 0 14px; }
+  .ob-brand, .ob-nav-h, .ob-side-foot { display:none; }
+  .ob-nav { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; padding:2px 0 4px; -webkit-overflow-scrolling:touch; }
+  .ob-nav::-webkit-scrollbar { display:none; }
+  .ob-nav button { flex:none; display:inline-flex; align-items:center; gap:7px; height:38px; padding:0 14px; border:1px solid var(--ob-line);
+    border-radius:999px; background:var(--ob-card); color:var(--ob-ink2); font:600 13.5px var(--font-body); cursor:pointer; white-space:nowrap; }
+  .ob-nav button i { font-size:13px; width:16px; text-align:center; color:var(--ob-ink3); }
+  .ob-nav button.on { background:var(--ob-ink); border-color:var(--ob-ink); color:#fff; }
+  .ob-nav button.on i { color:#fff; }
+  .ob-nav .cnt { background:#DC2626; color:#fff; border-radius:999px; font-size:11px; font-weight:700; padding:1px 7px; line-height:16px; }
+  .ob-nav .cnt[hidden] { display:none; }
+  @media (min-width:1024px) {
+    body { padding-left:var(--ob-side); }
+    .ob-mob { display:none !important; }
+    .ob-side { position:fixed; left:0; top:0; bottom:0; width:var(--ob-side); margin:0; z-index:60; display:flex; flex-direction:column;
+      background:var(--ob-card); border-right:1px solid var(--ob-line); padding:20px 14px 16px; overflow-y:auto; }
+    .ob-brand { display:flex; align-items:center; gap:11px; padding:2px 8px 20px; }
+    .ob-brand-sub { font-size:11.5px; color:var(--ob-ink3); font-weight:600; margin-top:3px; }
+    .ob-nav { flex-direction:column; overflow:visible; gap:2px; padding:0; }
+    .ob-nav-h { display:block; font-size:11px; font-weight:700; color:var(--ob-ink3); padding:14px 12px 6px; letter-spacing:.02em; }
+    .ob-nav button { width:100%; height:40px; border:0; border-radius:10px; background:transparent; padding:0 12px; font-size:14px; gap:11px; }
+    .ob-nav button:hover { background:var(--ob-soft); color:var(--ob-ink); }
+    .ob-nav button.on { background:var(--ob-acc-bg); color:var(--ob-acc); }
+    .ob-nav button.on i { color:var(--ob-acc); }
+    .ob-nav .cnt { margin-left:auto; }
+    .ob-side-foot { display:flex; flex-direction:column; gap:2px; margin-top:auto; padding-top:14px; border-top:1px solid var(--ob-line); }
+    .ob-side-foot a { display:flex; align-items:center; gap:11px; padding:9px 12px; border-radius:10px; color:var(--ob-ink2); font-size:13.5px; font-weight:600; text-decoration:none; }
+    .ob-side-foot a:hover { background:var(--ob-soft); color:var(--ob-ink); }
+    .ob-side-foot a i { width:16px; text-align:center; color:var(--ob-ink3); }
+  }
+
+  /* дашборд */
+  .db-head { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; flex-wrap:wrap; margin:0 0 14px; }
+  .db-hello { font-size:15px; font-weight:700; color:var(--ob-ink); }
+  .db-sub { font-size:12.5px; color:var(--ob-ink3); margin-top:2px; }
+  .db-ctl { display:flex; align-items:center; gap:8px; }
+  .db-seg { display:inline-flex; background:#EEF2F6; border-radius:10px; padding:3px; gap:2px; }
+  .db-seg button { border:0; background:transparent; height:32px; padding:0 12px; border-radius:8px; font:600 13px var(--font-body); color:var(--ob-ink2); cursor:pointer; }
+  .db-seg button.on { background:#fff; color:var(--ob-ink); box-shadow:0 1px 3px rgba(15,23,42,.12); }
+  .db-ref { width:38px; height:38px; border-radius:10px; border:1px solid var(--ob-line); background:#fff; color:var(--ob-ink2); cursor:pointer; }
+  .db-ref.spin i { animation:dbspin .8s linear infinite; }
+  @keyframes dbspin { to { transform:rotate(360deg); } }
+  .db-skel { height:110px; border-radius:16px; background:linear-gradient(90deg, #EEF2F6 0%, #F8FAFC 50%, #EEF2F6 100%); background-size:200% 100%; animation:dbsk 1.2s ease-in-out infinite; margin-bottom:12px; }
+  .db-skel.tall { height:280px; }
+  @keyframes dbsk { from { background-position:200% 0; } to { background-position:-200% 0; } }
+  .db-alerts { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
+  .db-alert { display:inline-flex; align-items:center; gap:9px; padding:9px 14px; border-radius:12px; font-size:13.5px; font-weight:600; cursor:pointer;
+    border:1px solid var(--ob-line); background:#fff; color:var(--ob-ink); text-align:left; font-family:inherit; }
+  .db-alert b { font-size:15px; }
+  .db-alert i.lead { width:26px; height:26px; border-radius:8px; display:inline-flex; align-items:center; justify-content:center; font-size:12px; }
+  .db-alert.bad i.lead { background:var(--ob-bad-bg); color:var(--ob-bad); }
+  .db-alert.warn i.lead { background:var(--ob-warn-bg); color:var(--ob-warn); }
+  .db-alert.info i.lead { background:var(--ob-acc-bg); color:var(--ob-acc); }
+  .db-alert.ok { cursor:default; color:var(--ob-good); background:var(--ob-good-bg); border-color:#BBF7D0; }
+  .db-alert:not(.ok):hover { border-color:#CBD5E1; box-shadow:0 2px 8px rgba(15,23,42,.06); }
+  .db-kpis { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; margin-bottom:12px; }
+  @media (min-width:720px) { .db-kpis { grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px; } }
+  .db-kpi { background:var(--ob-card); border:1px solid var(--ob-line); border-radius:16px; padding:14px 14px 10px; min-width:0; position:relative; overflow:hidden; }
+  .db-kpi[onclick] { cursor:pointer; }
+  .db-kpi[onclick]:hover { border-color:#CBD5E1; }
+  .db-kpi .k-l { font-size:12.5px; color:var(--ob-ink2); font-weight:600; display:flex; align-items:center; gap:6px; }
+  .db-kpi .k-l i { color:var(--ob-ink3); font-size:12px; }
+  .db-kpi .k-v { font-size:25px; font-weight:800; color:var(--ob-ink); letter-spacing:-.02em; margin:6px 0 2px; line-height:1.1; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .db-kpi .k-v small { font-size:13px; font-weight:600; color:var(--ob-ink3); margin-left:3px; }
+  .db-kpi .k-s { font-size:12px; color:var(--ob-ink3); display:flex; align-items:center; gap:6px; flex-wrap:wrap; min-height:18px; }
+  .db-kpi svg.spark { display:block; width:100%; height:30px; margin-top:6px; }
+  .db-d { display:inline-flex; align-items:center; gap:3px; font-weight:700; font-size:12px; padding:1px 6px; border-radius:6px; }
+  .db-d.up { color:var(--ob-good); background:var(--ob-good-bg); }
+  .db-d.down { color:var(--ob-bad); background:var(--ob-bad-bg); }
+  .db-d.flat { color:var(--ob-ink2); background:#F1F5F9; }
+  .db-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
+  @media (min-width:1100px) {
+    .db-grid { grid-template-columns:repeat(12, minmax(0,1fr)); }
+    .db-grid .s8 { grid-column:span 8; } .db-grid .s6 { grid-column:span 6; } .db-grid .s4 { grid-column:span 4; } .db-grid .s12 { grid-column:span 12; }
+  }
+  .db-card { background:var(--ob-card); border:1px solid var(--ob-line); border-radius:16px; padding:16px; min-width:0; }
+  .db-ch { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; margin-bottom:12px; }
+  .db-ct { font-size:15px; font-weight:700; color:var(--ob-ink); }
+  .db-cs { font-size:12px; color:var(--ob-ink3); margin-top:2px; }
+  .db-link { border:0; background:none; color:var(--ob-acc); font:600 12.5px var(--font-body); cursor:pointer; padding:4px 0; white-space:nowrap; }
+  .db-legend { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; color:var(--ob-ink2); margin-bottom:8px; }
+  .db-legend span { display:inline-flex; align-items:center; gap:6px; }
+  .db-legend i { width:10px; height:10px; border-radius:3px; display:inline-block; }
+  .db-legend i.ln { height:2px; border-radius:2px; width:14px; }
+  .db-chart { position:relative; width:100%; }
+  .db-chart svg { display:block; overflow:visible; }
+  .db-chart text { font-family:var(--font-body); font-size:11px; fill:var(--ob-ink3); }
+  .db-tip { position:fixed; z-index:9999; pointer-events:none; background:#0F172A; color:#fff; border-radius:10px; padding:8px 11px; font-size:12.5px;
+    line-height:1.45; box-shadow:0 8px 24px rgba(15,23,42,.25); opacity:0; transition:opacity .08s; max-width:260px; }
+  .db-tip.on { opacity:1; }
+  .db-tip b { font-weight:700; }
+  .db-tip .tk { color:#94A3B8; font-size:11.5px; }
+  .db-stack { display:flex; height:12px; border-radius:6px; overflow:hidden; gap:2px; background:#fff; margin:4px 0 12px; }
+  .db-stack span { display:block; min-width:3px; }
+  .db-rows { display:flex; flex-direction:column; }
+  .db-row { display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid #F1F5F9; font-size:13.5px; min-width:0; }
+  .db-row:first-child { border-top:0; }
+  .db-row[onclick] { cursor:pointer; }
+  .db-row[onclick]:hover .r-n { color:var(--ob-acc); }
+  .db-row .dot { width:9px; height:9px; border-radius:3px; flex:none; }
+  .db-row .r-n { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--ob-ink); font-weight:600; }
+  .db-row .r-s { font-size:12px; color:var(--ob-ink3); font-weight:500; }
+  .db-row .r-v { font-weight:700; color:var(--ob-ink); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .db-row .r-m { font-size:12px; color:var(--ob-ink2); white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .db-fn { display:flex; flex-direction:column; gap:8px; }
+  .db-fn-r { display:grid; grid-template-columns:150px minmax(0,1fr) 54px; align-items:center; gap:10px; font-size:13px; }
+  .db-fn-r .l { color:var(--ob-ink2); font-weight:600; }
+  .db-fn-r .bar { height:26px; background:#F1F5F9; border-radius:6px; overflow:hidden; }
+  .db-fn-r .bar span { display:flex; align-items:center; height:100%; border-radius:6px; padding-left:8px; color:#fff; font-weight:700; font-size:12.5px; min-width:28px; }
+  .db-fn-r .c { text-align:right; font-size:12px; color:var(--ob-ink3); font-weight:600; font-variant-numeric:tabular-nums; }
+  @media (max-width:520px) { .db-fn-r { grid-template-columns:110px minmax(0,1fr) 44px; } }
+  .db-tbl { width:100%; border-collapse:collapse; font-size:13px; }
+  .db-tbl th { text-align:right; font-size:11.5px; color:var(--ob-ink3); font-weight:600; padding:0 0 8px 10px; white-space:nowrap; }
+  .db-tbl th:first-child, .db-tbl td:first-child { text-align:left; }
+  .db-tbl td { text-align:right; padding:8px 0 8px 10px; border-top:1px solid #F1F5F9; font-variant-numeric:tabular-nums; color:var(--ob-ink); }
+  .db-tbl td:first-child { font-weight:600; }
+  .db-tbl .camp { font-size:11.5px; color:var(--ob-ink3); font-weight:500; }
+  .db-empty { font-size:13px; color:var(--ob-ink3); padding:14px 0; text-align:center; }
+  .db-mini { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; }
+  .db-mini div { background:var(--ob-soft); border-radius:12px; padding:10px; }
+  .db-mini b { display:block; font-size:16px; color:var(--ob-ink); font-variant-numeric:tabular-nums; }
+  .db-mini span { font-size:11.5px; color:var(--ob-ink3); }
+  .db-feed .db-row i.fi { width:28px; height:28px; border-radius:8px; display:inline-flex; align-items:center; justify-content:center; font-size:12px; flex:none; }
+  .db-sub2 { font-size:12.5px; font-weight:700; color:var(--ob-ink2); margin:14px 0 4px; }
+  .db-note { font-size:12px; color:var(--ob-ink3); background:var(--ob-soft); border-radius:10px; padding:10px 12px; margin-top:10px; line-height:1.5; }
+  .sec-ev { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:10px; align-items:center; padding:9px 0; border-top:1px solid #F1F5F9; font-size:13px; }
+  .sec-ev .sv { font-size:11px; font-weight:700; padding:2px 8px; border-radius:6px; }
+  .sec-ev .sv.high { background:var(--ob-bad-bg); color:var(--ob-bad); }
+  .sec-ev .sv.medium { background:var(--ob-warn-bg); color:var(--ob-warn); }
+  .sec-ev .sv.low { background:#F1F5F9; color:var(--ob-ink2); }
+  .sec-ev .m { font-size:11.5px; color:var(--ob-ink3); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  @media (prefers-reduced-motion: reduce) { .db-skel, .db-ref.spin i { animation:none; } }
 </style>
 </head>
 <body>
 <div class="speedline"></div>
 <div class="container">
   <div class="topbar">
-    <div style="display:flex; align-items:center; gap:10px;">
-      <div class="logo-badge"><i class="fa-solid fa-droplet"></i></div>
+    <div class="ob-tb-l">
+      <div class="logo-badge ob-mob"><i class="fa-solid fa-droplet"></i></div>
       <div>
-        <h1 style="margin:0; line-height:1;"><span class="wordmark" style="font-size:28px;"><span class="wm-oil">Oil</span><span class="wm-book">Book</span></span></h1>
-        <div class="logo-sub">Админ-панель платформы</div>
+        <div class="ob-crumb"><span class="wordmark"><span class="wm-oil">Oil</span><span class="wm-book">Book</span></span> · админ-панель</div>
+        <h1 class="ob-h" id="obTitle">Дашборд</h1>
       </div>
     </div>
-    <div style="display:flex; align-items:center; gap:14px;">
-      <a class="logout" href="/admin/help"><i class="fa-solid fa-circle-question"></i> Справка</a>
-      <a class="logout" href="/logout"><i class="fa-solid fa-arrow-right-from-bracket"></i> Выйти</a>
+    <div class="ob-tb-r">
+      <a class="logout ob-mob" href="/admin/help" aria-label="Справка"><i class="fa-solid fa-circle-question"></i></a>
+      <a class="logout ob-mob" href="/logout" aria-label="Выйти"><i class="fa-solid fa-arrow-right-from-bracket"></i></a>
     </div>
   </div>
+
+  <aside class="ob-side" id="obSide">
+    <div class="ob-brand">
+      <div class="logo-badge"><i class="fa-solid fa-droplet"></i></div>
+      <div>
+        <div class="wordmark" style="font-size:21px;"><span class="wm-oil">Oil</span><span class="wm-book">Book</span></div>
+        <div class="ob-brand-sub">Админ-панель платформы</div>
+      </div>
+    </div>
+    <nav class="ob-nav" id="admTabs" aria-label="Разделы">
+      <div class="ob-nav-h">Обзор</div>
+      <button class="on" data-t="dash" onclick="admTab('dash')"><i class="fa-solid fa-gauge-high"></i><span>Дашборд</span></button>
+      <div class="ob-nav-h">Работа</div>
+      <button data-t="main" onclick="admTab('main')"><i class="fa-solid fa-store"></i><span>Точки</span></button>
+      <button data-t="regs" onclick="admTab('regs')"><i class="fa-solid fa-user-plus"></i><span>Заявки</span><span class="cnt" id="navRegCnt" hidden></span></button>
+      <button data-t="income" onclick="admTab('income')"><i class="fa-solid fa-sack-dollar"></i><span>Доходы</span></button>
+      <button data-t="refs" onclick="admTab('refs')"><i class="fa-solid fa-gift"></i><span>Рефералы</span><span class="cnt" id="navRefCnt" hidden></span></button>
+      <div class="ob-nav-h">Анализ</div>
+      <button data-t="map" onclick="admTab('map')"><i class="fa-solid fa-map-location-dot"></i><span>Карта</span></button>
+      <button data-t="analytics" onclick="admTab('analytics')"><i class="fa-solid fa-chart-pie"></i><span>Товары</span></button>
+      <div class="ob-nav-h">Сервис</div>
+      <button data-t="system" onclick="admTab('system')"><i class="fa-solid fa-shield-halved"></i><span>Система</span><span class="cnt" id="navSecCnt" hidden></span></button>
+    </nav>
+    <div class="ob-side-foot">
+      <a href="/admin/help"><i class="fa-solid fa-circle-question"></i> Справка</a>
+      <a href="/logout"><i class="fa-solid fa-arrow-right-from-bracket"></i> Выйти</a>
+    </div>
+  </aside>
 
   <div id="msg"></div>
 
-  <div class="adm-tabs" id="admTabs">
-    <button class="on" data-t="main" onclick="admTab('main')"><i class="fa-solid fa-store"></i> Точки</button>
-    <button data-t="income" onclick="admTab('income')"><i class="fa-solid fa-sack-dollar"></i> Доходы</button>
-    <button data-t="map" onclick="admTab('map')"><i class="fa-solid fa-map-location-dot"></i> Карта</button>
-    <button data-t="analytics" onclick="admTab('analytics')"><i class="fa-solid fa-chart-pie"></i> Аналитика</button>
+  <div id="admDash">
+    <div class="db-head">
+      <div>
+        <div class="db-hello" id="dbHello">Сводка по платформе</div>
+        <div class="db-sub" id="dbSub">Загружаю…</div>
+      </div>
+      <div class="db-ctl">
+        <div class="db-seg" id="dbSeg" role="group" aria-label="Период">
+          <button data-d="7" onclick="dbSetDays(7)">7 дней</button>
+          <button data-d="30" class="on" onclick="dbSetDays(30)">30 дней</button>
+          <button data-d="90" onclick="dbSetDays(90)">3 мес</button>
+          <button data-d="365" onclick="dbSetDays(365)">Год</button>
+        </div>
+        <button class="db-ref" onclick="loadDash(true)" aria-label="Обновить"><i class="fa-solid fa-rotate-right"></i></button>
+      </div>
+    </div>
+    <div id="dbBody"><div class="db-skel"></div><div class="db-skel"></div><div class="db-skel tall"></div></div>
   </div>
-  <div id="admMain">
+
+  <div id="admMain" style="display:none;">
 
   <div class="adm-stats" id="admStats">
     <div class="adm-stat"><b>—</b><span>точек</span></div>
@@ -469,19 +652,6 @@ if ('serviceWorker' in navigator) {
     <div class="adm-stat"><b>—</b><span>клиентов</span></div>
   </div>
 
-  <details class="adm-sec" id="secReg">
-    <summary>
-      <span class="ic" style="background:#EFF6FF; color:#1D4ED8;"><i class="fa-solid fa-user-plus"></i></span>
-      <span>Заявки на регистрацию<span class="sub" id="regSecSub">точки, которые зарегистрировались сами</span></span>
-      <i class="fa-solid fa-chevron-down chev"></i>
-    </summary>
-    <div class="sec-body">
-      <div id="regPending"><div class="hint-text">Загружаю…</div></div>
-      <div style="font-weight:700; font-size:13px; margin:14px 0 8px;">Последние решения</div>
-      <div id="regDone"></div>
-      <div class="hint-text" style="margin-top:10px;">Ссылка для владельцев точек: <b id="regLink"></b></div>
-    </div>
-  </details>
 
   <details class="adm-sec" id="secAdd">
     <summary>
@@ -534,7 +704,44 @@ if ('serviceWorker' in navigator) {
     </div>
   </details>
 
-  <details class="adm-sec" id="secRef">
+
+
+
+  <div class="list-head">
+    <h2>Все точки</h2>
+  </div>
+  <input id="shopSearch" type="search" name="oilbook_shop_q" autocomplete="off" spellcheck="false" placeholder="🔍 Поиск по названию, логину или телефону..." oninput="filterShops()">
+  <div class="adm-filters" id="admFilters">
+    <button class="on" data-f="all" onclick="setShopFilter('all')">Все</button>
+    <button data-f="active" onclick="setShopFilter('active')">Активные</button>
+    <button data-f="off" onclick="setShopFilter('off')">Выключенные</button>
+    <button data-f="notg" onclick="setShopFilter('notg')">Без Telegram</button>
+    <button data-f="debt" onclick="setShopFilter('debt')">Должники</button>
+    <button data-f="soon" onclick="setShopFilter('soon')">Скоро истекает</button>
+    <button data-f="check" onclick="setShopFilter('check')">Чек ждёт</button>
+    <button data-f="life" onclick="setShopFilter('life')">∞ Бессрочные</button>
+    <button data-f="unset" onclick="setShopFilter('unset')">Без даты</button>
+    <button data-f="trial" onclick="setShopFilter('trial')">🎁 Пробные</button>
+  </div>
+  <div id="shops-body"></div>
+  </div>
+  <div id="admRegs" style="display:none;">
+  <details class="adm-sec" id="secReg" open>
+    <summary>
+      <span class="ic" style="background:#EFF6FF; color:#1D4ED8;"><i class="fa-solid fa-user-plus"></i></span>
+      <span>Заявки на регистрацию<span class="sub" id="regSecSub">точки, которые зарегистрировались сами</span></span>
+      <i class="fa-solid fa-chevron-down chev"></i>
+    </summary>
+    <div class="sec-body">
+      <div id="regPending"><div class="hint-text">Загружаю…</div></div>
+      <div style="font-weight:700; font-size:13px; margin:14px 0 8px;">Последние решения</div>
+      <div id="regDone"></div>
+      <div class="hint-text" style="margin-top:10px;">Ссылка для владельцев точек: <b id="regLink"></b></div>
+    </div>
+  </details>
+  </div>
+  <div id="admRefs" style="display:none;">
+  <details class="adm-sec" id="secRef" open>
     <summary>
       <span class="ic" style="background:#FEF9C3; color:#A16207;"><i class="fa-solid fa-gift"></i></span>
       <span>Реферальная программа<span class="sub" id="refSecSub">бонусы за приглашённые точки</span></span>
@@ -561,8 +768,9 @@ if ('serviceWorker' in navigator) {
       <div class="hint-text" style="margin-top:10px;">Нужно, если точку создали в админке, а не по ссылке. Если точка уже платила — бонус начислится с её первой оплаты. Бонус = <span id="refPct">50</span>% от первой оплаты подписки, один раз. Деньги переводишь сам на карту из списка и нажимаешь «Выплачено» — точке придёт сообщение в Telegram.</div>
     </div>
   </details>
-
-  <details class="adm-sec" id="secBackup">
+  </div>
+  <div id="admSys" style="display:none;">
+  <details class="adm-sec" id="secBackup" open>
     <summary>
       <span class="ic" style="background:#EFF6FF; color:var(--blue);"><i class="fa-solid fa-box-archive"></i></span>
       <span>Резервная копия<span class="sub">приходит в Telegram каждую ночь</span></span>
@@ -574,7 +782,6 @@ if ('serviceWorker' in navigator) {
       <div id="backupResult" style="margin-top:10px;"></div>
     </div>
   </details>
-
   <details class="adm-sec danger" id="secRestore">
     <summary>
       <span class="ic" style="background:#FEF2F2; color:#B3241C;"><i class="fa-solid fa-clock-rotate-left"></i></span>
@@ -599,24 +806,23 @@ if ('serviceWorker' in navigator) {
       <div id="restoreResult" style="margin-top:10px;"></div>
     </div>
   </details>
-
-  <div class="list-head">
-    <h2>Все точки</h2>
-  </div>
-  <input id="shopSearch" type="search" name="oilbook_shop_q" autocomplete="off" spellcheck="false" placeholder="🔍 Поиск по названию, логину или телефону..." oninput="filterShops()">
-  <div class="adm-filters" id="admFilters">
-    <button class="on" data-f="all" onclick="setShopFilter('all')">Все</button>
-    <button data-f="active" onclick="setShopFilter('active')">Активные</button>
-    <button data-f="off" onclick="setShopFilter('off')">Выключенные</button>
-    <button data-f="notg" onclick="setShopFilter('notg')">Без Telegram</button>
-    <button data-f="debt" onclick="setShopFilter('debt')">Должники</button>
-    <button data-f="soon" onclick="setShopFilter('soon')">Скоро истекает</button>
-    <button data-f="check" onclick="setShopFilter('check')">Чек ждёт</button>
-    <button data-f="life" onclick="setShopFilter('life')">∞ Бессрочные</button>
-    <button data-f="unset" onclick="setShopFilter('unset')">Без даты</button>
-    <button data-f="trial" onclick="setShopFilter('trial')">🎁 Пробные</button>
-  </div>
-  <div id="shops-body"></div>
+  <details class="adm-sec" id="secSecurity" open>
+    <summary>
+      <span class="ic" style="background:#FEF2F2; color:#B3241C;"><i class="fa-solid fa-shield-halved"></i></span>
+      <span>Журнал безопасности<span class="sub">неверные пароли, подбор кодов, подозрительные запросы</span></span>
+      <i class="fa-solid fa-chevron-down chev"></i>
+    </summary>
+    <div class="sec-body">
+      <div class="db-seg" id="secSevSeg" style="margin-bottom:12px;">
+        <button data-s="" class="on" onclick="loadSecurity('')">Все</button>
+        <button data-s="high" onclick="loadSecurity('high')">Серьёзные</button>
+        <button data-s="medium" onclick="loadSecurity('medium')">Средние</button>
+        <button data-s="low" onclick="loadSecurity('low')">Мелкие</button>
+      </div>
+      <div id="secEnv"></div>
+      <div id="secList"><div class="hint-text">Загружаю…</div></div>
+    </div>
+  </details>
   </div>
   <div id="admIncome" style="display:none;">
     <div class="ix-tabs" id="ixTabs">
@@ -902,6 +1108,7 @@ async function loadRegs() {
     document.getElementById('regDone').innerHTML = done.length ? done.map(r => regCard(r, false)).join('')
       : '<div class="hint-text">Пока пусто.</div>';
     document.getElementById('regSecSub').textContent = pend.length ? `ждут решения: ${pend.length}` : 'точки, которые зарегистрировались сами';
+    admNavCount('navRegCnt', pend.length);
     document.getElementById('regLink').textContent = location.origin + '/register';
     const sec = document.getElementById('secReg');
     if (pend.length && !sec.dataset.autoOpened) { sec.open = true; sec.dataset.autoOpened = '1'; }
@@ -942,6 +1149,7 @@ async function loadRefs() {
       `<div class="inc-row"><div>${escapeHtml(w.new_name || w.new_username)}<div class="r-s">пригласил: ${escapeHtml(w.ref_name || w.ref_username || '—')}</div></div>
        <div class="r-s">${escapeHtml(fmtDay(w.created_at))}</div></div>`).join('')
       : '<div class="hint-text">Пока пусто.</div>';
+    admNavCount('navRefCnt', d.pending.length);
     document.getElementById('refSecSub').textContent = d.pending.length
       ? `к выплате: ${d.pending.length} на ${fmtSum(d.pending_sum)} сум` : 'бонусы за приглашённые точки';
     const opt = s => `<option value="${s.id}">${escapeHtml(s.shop_name || s.username)} (@${escapeHtml(s.username)})</option>`;
@@ -1086,18 +1294,33 @@ async function markBranchPaid(shopId, branchId, name) {
   else showMsg('Ошибка: ' + data.error, false);
 }
 
+const ADM_VIEWS = {
+  dash: ['admDash', 'Дашборд'], main: ['admMain', 'Точки'], regs: ['admRegs', 'Заявки на регистрацию'],
+  income: ['admIncome', 'Доходы'], refs: ['admRefs', 'Реферальная программа'], map: ['admMap', 'Карта точек'],
+  analytics: ['admAna', 'Товары по всей сети'], system: ['admSys', 'Система и безопасность'],
+};
 function admTab(t) {
+  if (!ADM_VIEWS[t]) t = 'dash';
   document.querySelectorAll('#admTabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
-  document.getElementById('admMain').style.display = t === 'main' ? '' : 'none';
-  document.getElementById('admIncome').style.display = t === 'income' ? '' : 'none';
-  document.getElementById('admMap').style.display = t === 'map' ? '' : 'none';
-  document.getElementById('admAna').style.display = t === 'analytics' ? '' : 'none';
+  Object.entries(ADM_VIEWS).forEach(([k, v]) => { const el = document.getElementById(v[0]); if (el) el.style.display = k === t ? '' : 'none'; });
+  document.getElementById('obTitle').textContent = ADM_VIEWS[t][1];
+  document.title = ADM_VIEWS[t][1] + ' — OilBook';
   if (t !== 'map' && typeof mapPickCancel === 'function' && mapPickId) mapPickCancel();
-  try { history.replaceState(null, '', t === 'main' ? location.pathname : '#' + t); } catch (e) {}
+  try { history.replaceState(null, '', t === 'dash' ? location.pathname : '#' + t); } catch (e) {}
+  if (t === 'dash') loadDash();
   if (t === 'income') loadIncome();
   if (t === 'map') loadMap();
   if (t === 'analytics') loadAna();
+  if (t === 'regs') loadRegs();
+  if (t === 'refs') loadRefs();
+  if (t === 'system') loadSecurity();
+  const on = document.querySelector('#admTabs button.on');
+  if (on && window.innerWidth < 1024) on.scrollIntoView({ inline: 'center', block: 'nearest' });
   window.scrollTo(0, 0);
+}
+function admNavCount(id, n) {
+  const el = document.getElementById(id);
+  if (el) { el.hidden = !n; el.textContent = n > 99 ? '99+' : n; }
 }
 
 const MONTHS_RU = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
@@ -1230,7 +1453,7 @@ function ixRenderOv() {
   const alerts = [];
   if (d.pending.count) alerts.push(`<div class="inc-alert" onclick="ixPayStatus('pending'); ixTab('pays');">🧾 <span style="flex:1;">Чеков на проверке: ${d.pending.count} на ${fmtSum(d.pending.sum)} сум</span><i class="fa-solid fa-chevron-right"></i></div>`);
   if (c.blocked) alerts.push(`<div class="inc-alert" style="background:#FEF2F2; border-color:#FCA5A5;" onclick="ixGoShops('blocked')">🔒 <span style="flex:1;">Заблокированы, не продлили: ${c.blocked}</span><i class="fa-solid fa-chevron-right"></i></div>`);
-  if (d.ref_owed && d.ref_owed.count) alerts.push(`<div class="inc-alert" style="background:#F0F9FF; border-color:#7DD3FC;" onclick="admTab('main'); const s = document.getElementById('secRef'); if (s) { s.open = true; s.scrollIntoView({behavior: 'smooth'}); }">🎁 <span style="flex:1;">Реферальные бонусы к выплате: ${d.ref_owed.count} на ${fmtSum(d.ref_owed.sum)} сум</span><i class="fa-solid fa-chevron-right"></i></div>`);
+  if (d.ref_owed && d.ref_owed.count) alerts.push(`<div class="inc-alert" style="background:#F0F9FF; border-color:#7DD3FC;" onclick="admTab('refs')">🎁 <span style="flex:1;">Реферальные бонусы к выплате: ${d.ref_owed.count} на ${fmtSum(d.ref_owed.sum)} сум</span><i class="fa-solid fa-chevron-right"></i></div>`);
   const kpis = `
     <div class="inc-grid">
       <div class="inc-kpi main"><div class="k-l">Доход в месяц (подписки)</div><div class="k-v">${fmtSum(d.mrr)}</div><div class="k-s">${d.paying} точек платят · ${fmtShort(d.arr)} в год</div></div>
@@ -2382,6 +2605,362 @@ function guardOnce(names) {
     window[name] = wrapped;
   });
 }
+// ================= Дашборд: главный экран админки =================
+// Данные — /api/admin/dashboard (admin_dashboard.py). Только то, что админу
+// можно видеть по соглашению: аккаунты, подписки, оплаты платформы, заявки,
+// активность; без выручки, клиентов и продаж отдельных точек.
+const DB = { days: 30, data: null, loading: false, loadedAt: 0 };
+const DB_ST_ORDER = ['paying', 'soon', 'grace', 'trial', 'lifetime', 'unset', 'blocked', 'off'];
+const DB_ST_COLOR = { paying: '#15803D', soon: '#F59E0B', grace: '#EA580C', trial: '#7C3AED', lifetime: '#2563EB',
+  unset: '#94A3B8', blocked: '#DC2626', off: '#CBD5E1' };
+const DB_HEALTH = [['green', 'Работают', 'запись за последние 3 дня', '#16A34A'], ['yellow', 'Реже', '4–14 дней назад', '#EAB308'],
+  ['red', 'Молчат', 'больше 14 дней или ни разу', '#DC2626'], ['off', 'Выключены', 'точка отключена', '#CBD5E1']];
+const DB_SRC = { direct: 'Без метки (напрямую)', instagram: 'Instagram', ig: 'Instagram', facebook: 'Facebook', fb: 'Facebook',
+  telegram: 'Telegram', tg: 'Telegram', google: 'Google', youtube: 'YouTube', referral: 'Реферал' };
+
+function dbSetDays(d) {
+  DB.days = d;
+  document.querySelectorAll('#dbSeg button').forEach(b => b.classList.toggle('on', Number(b.dataset.d) === d));
+  loadDash(true);
+}
+async function loadDash(force) {
+  if (DB.loading) return;
+  if (!force && DB.data && Date.now() - DB.loadedAt < 60000) { dbRender(); return; }
+  DB.loading = true;
+  const btn = document.querySelector('.db-ref');
+  if (btn) btn.classList.add('spin');
+  try {
+    const r = await fetch('/api/admin/dashboard?days=' + DB.days);
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || 'ошибка');
+    DB.data = d; DB.loadedAt = Date.now();
+    dbRender();
+  } catch (e) {
+    document.getElementById('dbBody').innerHTML = '<div class="db-card db-empty">Не удалось загрузить данные: ' + escapeHtml(e.message || '') +
+      ' <button class="db-link" onclick="loadDash(true)">Повторить</button></div>';
+  } finally {
+    DB.loading = false;
+    if (btn) btn.classList.remove('spin');
+  }
+}
+
+// ----- форматирование -----
+const dbN = n => Number(n || 0).toLocaleString('ru-RU');
+function dbMoney(n) {
+  n = Number(n) || 0;
+  if (Math.abs(n) >= 1e9) return (n / 1e9).toFixed(2).replace('.', ',') + ' млрд';
+  if (Math.abs(n) >= 1e6) return (n / 1e6).toFixed(1).replace('.', ',').replace(',0', '') + ' млн';
+  if (Math.abs(n) >= 1e4) return Math.round(n / 1e3) + ' тыс';
+  return dbN(n);
+}
+function dbDelta(p, inverse) {
+  if (p === null || p === undefined) return '';
+  const good = inverse ? p < 0 : p > 0;
+  const cls = p === 0 ? 'flat' : (good ? 'up' : 'down');
+  const ic = p > 0 ? 'fa-arrow-up' : (p < 0 ? 'fa-arrow-down' : 'fa-minus');
+  return `<span class="db-d ${cls}" title="к прошлому такому же периоду"><i class="fa-solid ${ic}"></i>${Math.abs(p).toLocaleString('ru-RU')}%</span>`;
+}
+function dbDayLbl(s) { const p = String(s).slice(0, 10).split('-'); return p[2] + '.' + p[1]; }
+function dbMonLbl(ym) { const p = String(ym).split('-'); return MONTHS_RU[Number(p[1]) - 1] + (p[1] === '01' ? ' ' + p[0].slice(2) : ''); }
+function dbAgo(s) {
+  if (!s) return '';
+  const t = new Date(String(s).replace(' ', 'T'));
+  if (isNaN(t)) return fmtDay(s);
+  const ref = DB.data && DB.data.generated ? new Date(DB.data.generated.replace(' ', 'T')) : new Date();
+  const m = Math.round((ref.getTime() - t.getTime()) / 60000);
+  if (m < 1) return 'только что';
+  if (m < 60) return m + ' мин назад';
+  if (m < 60 * 24) return Math.round(m / 60) + ' ч назад';
+  const d = Math.round(m / 1440);
+  return d === 1 ? 'вчера' : (d < 7 ? d + ' дн назад' : fmtDay(s));
+}
+const dbEsc = s => escapeHtml(s == null ? '' : s);
+const dbAttr = s => dbEsc(s);
+
+// ----- всплывающая подсказка (одна на страницу) -----
+let dbTipEl = null;
+function dbTipInit() {
+  if (dbTipEl) return;
+  dbTipEl = document.createElement('div');
+  dbTipEl.className = 'db-tip';
+  document.body.appendChild(dbTipEl);
+  const body = document.getElementById('admDash');
+  const hideGuides = svg => body.querySelectorAll('.db-guide, .db-gdot').forEach(g => { if (g.ownerSVGElement !== svg) g.style.display = 'none'; });
+  const move = e => {
+    const t = e.target.closest && e.target.closest('[data-tip]');
+    hideGuides(t ? t.ownerSVGElement : null);
+    if (!t) { dbTipEl.classList.remove('on'); return; }
+    dbTipEl.innerHTML = t.getAttribute('data-tip');
+    dbTipEl.classList.add('on');
+    const gx = t.getAttribute('data-gx');
+    if (gx !== null) {
+      const svg = t.ownerSVGElement, g = svg && svg.querySelector('.db-guide'), dot = svg && svg.querySelector('.db-gdot');
+      if (g) { g.setAttribute('x1', gx); g.setAttribute('x2', gx); g.style.display = ''; }
+      if (dot) { dot.setAttribute('cx', gx); dot.setAttribute('cy', t.getAttribute('data-gy')); dot.style.display = ''; }
+    }
+    const w = dbTipEl.offsetWidth, h = dbTipEl.offsetHeight;
+    let x = e.clientX + 14, y = e.clientY - h - 12;
+    if (x + w > window.innerWidth - 8) x = e.clientX - w - 14;
+    if (y < 8) y = e.clientY + 16;
+    dbTipEl.style.left = Math.max(8, x) + 'px';
+    dbTipEl.style.top = y + 'px';
+  };
+  body.addEventListener('pointermove', move);
+  body.addEventListener('pointerdown', move);
+  body.addEventListener('pointerleave', () => { dbTipEl.classList.remove('on'); hideGuides(null); });
+  window.addEventListener('scroll', () => { dbTipEl.classList.remove('on'); hideGuides(null); }, { passive: true });
+}
+
+// ----- графики (SVG по ширине контейнера) -----
+function dbNiceMax(v) {
+  if (v <= 0) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(v)));
+  for (const k of [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (k * p >= v) return k * p;
+  return 10 * p;
+}
+function dbAxis(W, H, L, T, B, max, fmt) {
+  let s = '';
+  for (let i = 0; i <= 4; i++) {
+    const y = T + (H - T - B) * (1 - i / 4);
+    s += `<line x1="${L}" x2="${W}" y1="${y}" y2="${y}" stroke="${i === 0 ? '#E2E8F0' : '#EEF2F6'}" stroke-width="1"/>`;
+    s += `<text x="${L - 8}" y="${y + 4}" text-anchor="end">${fmt(max * i / 4)}</text>`;
+  }
+  return s;
+}
+// столбики по месяцам + линия «в пересчёте на месяц» (одна ось — обе в сумах)
+function dbRevChart(el, d) {
+  const W = Math.max(280, el.clientWidth), H = W < 500 ? 200 : 240, L = 50, T = 8, B = 26;
+  const rec = d.months_received, spr = d.months_spread, n = d.months.length;
+  const max = dbNiceMax(Math.max(1, ...rec, ...spr));
+  const step = (W - L) / n, bw = Math.max(6, Math.min(34, step * 0.56));
+  const y = v => T + (H - T - B) * (1 - v / max);
+  let s = dbAxis(W, H, L, T, B, max, v => v ? dbMoney(v) : '0');
+  const pts = [];
+  d.months.forEach((m, i) => {
+    const cx = L + step * i + step / 2, h = (H - T - B) * rec[i] / max, top = H - B - h;
+    if (rec[i] > 0) {
+      const r = Math.min(4, bw / 2, h);
+      s += `<path d="M${cx - bw / 2},${H - B} V${top + r} Q${cx - bw / 2},${top} ${cx - bw / 2 + r},${top} H${cx + bw / 2 - r} Q${cx + bw / 2},${top} ${cx + bw / 2},${top + r} V${H - B} Z" fill="var(--ob-s1)"/>`;
+    }
+    pts.push([cx, y(spr[i])]);
+    if (W > 520 || i % 2 === (n - 1) % 2) s += `<text x="${cx}" y="${H - 8}" text-anchor="middle">${dbMonLbl(m)}</text>`;
+  });
+  s += `<polyline points="${pts.map(p => p.join(',')).join(' ')}" fill="none" stroke="var(--ob-s2)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  s += `<line class="db-guide" y1="${T}" y2="${H - B}" stroke="#94A3B8" stroke-dasharray="3 3" style="display:none"/>`;
+  s += `<circle class="db-gdot" r="4.5" fill="var(--ob-s2)" stroke="#fff" stroke-width="2" style="display:none"/>`;
+  d.months.forEach((m, i) => {
+    const tip = `<div class="tk">${dbMonLbl(m)} ${m.slice(0, 4)}</div>Получено: <b>${dbN(rec[i])} сум</b><br>В пересчёте на месяц: <b>${dbN(spr[i])} сум</b>`;
+    s += `<rect x="${L + step * i}" y="${T}" width="${step}" height="${H - T - B}" fill="transparent" data-tip="${dbAttr(tip)}" data-gx="${pts[i][0]}" data-gy="${pts[i][1]}"/>`;
+  });
+  el.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="Доход по месяцам">${s}</svg>`;
+}
+// линия по дням с заливкой + перекрестие
+function dbLineChart(el, series, label, unit, color) {
+  const W = Math.max(280, el.clientWidth), H = W < 500 ? 170 : 200, L = 34, T = 8, B = 24;
+  const vals = series.map(p => p[1]), n = series.length;
+  if (!n) { el.innerHTML = ''; return; }
+  const max = dbNiceMax(Math.max(1, ...vals));
+  const x = i => L + (n === 1 ? (W - L) / 2 : (W - L - 6) * i / (n - 1));
+  const y = v => T + (H - T - B) * (1 - v / max);
+  let s = dbAxis(W, H, L, T, B, max, v => (Math.round(v * 10) / 10).toLocaleString('ru-RU'));
+  const line = series.map((p, i) => `${x(i)},${y(p[1])}`).join(' ');
+  s += `<polygon points="${x(0)},${H - B} ${line} ${x(n - 1)},${H - B}" fill="${color}" opacity=".10"/>`;
+  s += `<polyline points="${line}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  const ticks = Math.min(n, W < 500 ? 4 : 6);
+  for (let k = 0; k < ticks; k++) {
+    const i = Math.round((n - 1) * k / Math.max(1, ticks - 1));
+    s += `<text x="${x(i)}" y="${H - 6}" text-anchor="${k === 0 ? 'start' : (k === ticks - 1 ? 'end' : 'middle')}">${dbDayLbl(series[i][0])}</text>`;
+  }
+  s += `<line class="db-guide" y1="${T}" y2="${H - B}" stroke="#94A3B8" stroke-dasharray="3 3" style="display:none"/>`;
+  s += `<circle class="db-gdot" r="4.5" fill="${color}" stroke="#fff" stroke-width="2" style="display:none"/>`;
+  const cw = (W - L) / n, week = n > 1 && (new Date(series[1][0]) - new Date(series[0][0])) > 2 * 864e5;
+  series.forEach((p, i) => {
+    const tip = `<div class="tk">${week ? 'неделя с ' : ''}${fmtDay(p[0])}</div>${label}: <b>${(+p[1]).toLocaleString('ru-RU')}${unit}</b>`;
+    s += `<rect x="${x(i) - cw / 2}" y="${T}" width="${cw}" height="${H - T - B}" fill="transparent" data-tip="${dbAttr(tip)}" data-gx="${x(i)}" data-gy="${y(p[1])}"/>`;
+  });
+  el.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="${dbAttr(label)}">${s}</svg>`;
+}
+function dbSpark(vals, color) {
+  if (!vals || vals.length < 2) return '';
+  const W = 200, H = 30, max = Math.max(1, ...vals), n = vals.length;
+  const pts = vals.map((v, i) => `${(W * i / (n - 1)).toFixed(1)},${(H - 3 - (H - 6) * v / max).toFixed(1)}`).join(' ');
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+    <polygon points="0,${H} ${pts} ${W},${H}" fill="${color}" opacity=".1"/>
+    <polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+}
+
+// ----- блоки -----
+function dbKpi(icon, label, value, unit, sub, spark, click) {
+  return `<div class="db-kpi"${click ? ` onclick="${click}"` : ''}><div class="k-l"><i class="fa-solid ${icon}"></i>${label}</div>
+    <div class="k-v">${value}${unit ? `<small>${unit}</small>` : ''}</div><div class="k-s">${sub || ''}</div>${spark || ''}</div>`;
+}
+function dbCard(cls, title, sub, body, action) {
+  return `<section class="db-card ${cls}"><div class="db-ch"><div><div class="db-ct">${title}</div>${sub ? `<div class="db-cs">${sub}</div>` : ''}</div>${action || ''}</div>${body}</section>`;
+}
+function dbAlerts(a) {
+  const out = [];
+  const al = (cls, icon, n, text, click) => out.push(`<button class="db-alert ${cls}" onclick="${click}"><i class="lead fa-solid ${icon}"></i><b>${n}</b> ${text}<i class="fa-solid fa-chevron-right" style="color:#CBD5E1;font-size:11px;"></i></button>`);
+  if (a.pending_pay) al('bad', 'fa-receipt', a.pending_pay, 'чек(ов) ждут проверки · ' + dbMoney(a.pending_pay_sum) + ' сум', "admTab('income'); ixTab('pays'); ixPayStatus('pending');");
+  if (a.pending_regs) al('info', 'fa-user-plus', a.pending_regs, 'заявк(и) ждут решения', "admTab('regs')");
+  if (a.expiring_count) al('warn', 'fa-hourglass-half', a.expiring_count, 'подписок заканчивается', "document.getElementById('dbExp').scrollIntoView({behavior:'smooth', block:'center'})");
+  if (a.at_risk_count) al('warn', 'fa-person-walking-arrow-right', a.at_risk_count, 'платящих точек молчат больше 14 дней', "document.getElementById('dbRisk').scrollIntoView({behavior:'smooth', block:'center'})");
+  if (a.ref_owed) al('info', 'fa-gift', a.ref_owed, 'реферальных бонусов к выплате · ' + dbMoney(a.ref_owed_sum) + ' сум', "admTab('refs')");
+  if (a.security_high) al('bad', 'fa-shield-halved', a.security_high, 'серьёзных событий безопасности за неделю', "admTab('system')");
+  if (!out.length) out.push('<div class="db-alert ok"><i class="fa-solid fa-circle-check"></i> Всё спокойно — срочных дел нет</div>');
+  return `<div class="db-alerts">${out.join('')}</div>`;
+}
+function dbRender() {
+  const d = DB.data;
+  if (!d) return;
+  dbTipInit();
+  const m = d.money, sh = d.shops, ac = d.activity, a = d.attention;
+  const per = { 7: '7 дней', 30: '30 дней', 90: '3 месяца', 365: 'год' }[d.days] || d.days + ' дн';
+  const h = new Date().getHours();
+  document.getElementById('dbHello').textContent = (h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер') + ' 👋';
+  document.getElementById('dbSub').textContent = `Период: ${fmtDay(d.from)} — ${fmtDay(d.to)}, сравнение с предыдущими ${per} · обновлено в ${d.generated.slice(11)}`;
+  admNavCount('navRegCnt', a.pending_regs);
+  admNavCount('navRefCnt', a.ref_owed);
+  admNavCount('navSecCnt', a.security_high);
+
+  const regDelta = d.funnel_prev ? Math.round((d.funnel.created - d.funnel_prev) * 1000 / d.funnel_prev) / 10 : null;
+  const kpis = [
+    dbKpi('fa-arrows-rotate', 'Доход в месяц (MRR)', dbMoney(m.mrr), 'сум', `за год ≈ ${dbMoney(m.arr)} · ${dbMoney(m.arpu)} с точки`, dbSpark(m.months_spread, 'var(--ob-s1)'), "admTab('income')"),
+    dbKpi('fa-sack-dollar', 'Получено за ' + per, dbMoney(m.received), 'сум', `${dbDelta(m.received_delta)} ${dbN(m.payments)} оплат`, dbSpark(m.months_received, 'var(--ob-s1)'), "admTab('income')"),
+    dbKpi('fa-store', 'Платящие точки', dbN(m.paying), 'из ' + dbN(sh.mains), `+ ${dbN(sh.branches)} филиалов · ${dbN(sh.points)} адресов`, '', "admTab('main')"),
+    dbKpi('fa-seedling', 'Новые точки', dbN(sh.new), '', `${dbDelta(sh.new_delta)} начали платить: ${dbN(m.new_paying)}`, dbSpark(sh.new_series.map(p => p[1]), '#7C3AED')),
+    dbKpi('fa-bolt', 'Работали в программе', dbN(ac.active_shops), 'из ' + dbN(sh.points), `${dbDelta(ac.active_delta)} ~${dbN(ac.dau_avg)} в день`, dbSpark(ac.dau_series.map(p => p[1]), '#16A34A'), "admTab('map')"),
+    dbKpi('fa-user-plus', 'Заявки', dbN(d.funnel.created), '', `${dbDelta(regDelta)} одобрено ${dbN(d.funnel.approved)}`, dbSpark(d.reg_series.map(p => p[1]), '#2563EB'), "admTab('regs')"),
+    dbKpi('fa-gift', 'Пробные → оплата', m.trial_conv === null ? '—' : m.trial_conv + '%', '', m.trial_total ? `${dbN(m.trial_paid)} из ${dbN(m.trial_total)} оплатили` : 'новых пробных нет'),
+    dbKpi('fa-person-walking-arrow-right', 'Отток', dbN(m.churn_pct) + '%', '', m.churned_count ? `ушло ${dbN(m.churned_count)} · −${dbMoney(m.lost_mrr)}/мес` : 'никто не ушёл 🎉'),
+  ];
+
+  // статусы подписок
+  const st = d.statuses, stTotal = DB_ST_ORDER.reduce((s, k) => s + (st[k] || 0), 0) || 1;
+  const stack = DB_ST_ORDER.filter(k => st[k]).map(k => `<span style="flex:${st[k]};background:${DB_ST_COLOR[k]}" data-tip="${dbAttr(`<b>${IX_ST[k][0]}</b>: ${st[k]}`)}"></span>`).join('');
+  const stRows = DB_ST_ORDER.filter(k => st[k]).map(k => `<div class="db-row" onclick="admTab('income'); ixTab('shops'); ixSetStatus('${k}')">
+    <span class="dot" style="background:${DB_ST_COLOR[k]}"></span><span class="r-n">${IX_ST[k][0]}</span>
+    <span class="r-m">${Math.round(st[k] * 100 / stTotal)}%</span><span class="r-v">${st[k]}</span></div>`).join('') || '<div class="db-empty">Точек пока нет</div>';
+
+  // здоровье сети
+  const hl = d.health, hlTotal = DB_HEALTH.reduce((s, x) => s + (hl[x[0]] || 0), 0) || 1;
+  const hStack = DB_HEALTH.filter(x => hl[x[0]]).map(x => `<span style="flex:${hl[x[0]]};background:${x[3]}" data-tip="${dbAttr(`<b>${x[1]}</b>: ${hl[x[0]]}<div class=tk>${x[2]}</div>`)}"></span>`).join('');
+  const hRows = DB_HEALTH.map(x => `<div class="db-row"><span class="dot" style="background:${x[3]}"></span><span class="r-n">${x[1]} <span class="r-s">· ${x[2]}</span></span><span class="r-m">${Math.round((hl[x[0]] || 0) * 100 / hlTotal)}%</span><span class="r-v">${hl[x[0]] || 0}</span></div>`).join('');
+  const net = d.network
+    ? `<div class="db-sub2">Замен масла по всей сети за ${per}</div><div style="display:flex;align-items:baseline;gap:8px;"><b style="font-size:22px;" class="tnum">${dbN(d.network.total)}</b>${dbDelta(d.network.delta)}</div><div class="db-chart" id="dbNetChart"></div>`
+    : `<div class="db-note"><i class="fa-solid fa-lock"></i> Общее число замен по всей сети появится, когда за период в программе работали не меньше ${d.min_shops} точек — так записано в соглашении с точками.</div>`;
+
+  // воронка
+  const f = d.funnel, steps = [['Заполнили форму', f.created], ['Подтвердили в Telegram', f.confirmed], ['Одобрены', f.approved], ['Оплатили', f.paid]];
+  const fShades = ['#84B9F3', '#519CED', '#2370CD', '#0F4A96'];
+  const funnel = f.created ? `<div class="db-fn">${steps.map((s, i) => {
+    const w = Math.max(4, Math.round(s[1] * 100 / f.created));
+    const conv = i ? (steps[i - 1][1] ? Math.round(s[1] * 100 / steps[i - 1][1]) + '%' : '—') : '100%';
+    return `<div class="db-fn-r"><span class="l">${s[0]}</span><div class="bar"><span style="width:${w}%;background:${fShades[i]}">${s[1]}</span></div><span class="c" title="от предыдущего шага">${conv}</span></div>`;
+  }).join('')}</div><div class="db-cs" style="margin-top:10px;">Справа — процент от предыдущего шага. Итог: из ${f.created} заявок оплатили ${f.paid} (${Math.round(f.paid * 100 / f.created)}%).</div>`
+    : '<div class="db-empty">За этот период заявок не было</div>';
+
+  // источники
+  const src = d.sources.length ? `<table class="db-tbl"><thead><tr><th>Источник</th><th>Заявки</th><th>Одобр.</th><th>Оплат.</th><th>Конв.</th></tr></thead><tbody>${d.sources.map(s =>
+    `<tr><td>${dbEsc(DB_SRC[s.source] || s.source)}${s.campaigns.length ? `<div class="camp">${s.campaigns.map(c => dbEsc(c.name) + ' · ' + c.n).join(', ')}</div>` : ''}</td>
+     <td>${s.leads}</td><td>${s.approved}</td><td>${s.paid}</td><td>${s.leads ? Math.round(s.paid * 100 / s.leads) + '%' : '—'}</td></tr>`).join('')}</tbody></table>`
+    : '<div class="db-empty">Нет заявок за период</div>';
+  const cities = d.cities.length ? `<div class="db-sub2">Города заявок</div><div class="db-rows">${d.cities.map(c =>
+    `<div class="db-row"><span class="r-n">${dbEsc(c.city)}</span><span class="r-v">${c.n}</span></div>`).join('')}</div>` : '';
+
+  // прогноз и оплаты
+  const fc = m.forecast.map(x => `<div><b>${dbMoney(x.sum)}</b><span>${dbMonLbl(x.month)} · ${x.count} точ.</span></div>`).join('');
+  const meth = { card: 'Перевод (чек)', hamyon: 'Автооплата', cash: 'Наличные' };
+  const methTotal = Object.values(m.by_method).reduce((s, v) => s + v, 0);
+  const methRows = Object.keys(meth).map(k => `<div class="db-row"><span class="r-n">${meth[k]}</span><span class="r-m">${methTotal ? Math.round(m.by_method[k] * 100 / methTotal) + '%' : ''}</span><span class="r-v">${dbMoney(m.by_method[k])}</span></div>`).join('');
+  const terms = Object.entries(m.terms).filter(([, v]) => v).map(([k, v]) => `${k} мес — ${v}`).join(' · ');
+
+  // кому нужно внимание
+  const left = x => x.days_left < 0 ? `<span style="color:var(--ob-bad)">просрочено ${-x.days_left} дн</span>` : (x.days_left === 0 ? 'сегодня' : `через ${x.days_left} дн`);
+  const expRows = a.expiring.map(x => `<div class="db-row" onclick="ixOpenShop(${x.id})"><span class="r-n">${dbEsc(x.name)}${x.has_tg ? '' : ' <i class="fa-brands fa-telegram" style="color:#CBD5E1" title="нет Telegram"></i>'}</span><span class="r-m">${left(x)}</span><span class="r-v">${dbMoney(x.monthly)}</span></div>`).join('');
+  const trialRows = a.trials_ending.map(x => `<div class="db-row" onclick="ixOpenShop(${x.id})"><span class="r-n">${dbEsc(x.name)}</span><span class="r-m">${left(x)}</span></div>`).join('');
+  const riskRows = a.at_risk.map(x => `<div class="db-row" onclick="ixOpenShop(${x.id})"><span class="r-n">${dbEsc(x.name)}</span>${ixPill(x.status)}<span class="r-m">${x.idle === null ? 'ни разу' : x.idle + ' дн'}</span></div>`).join('');
+
+  // лента
+  const FEED = {
+    pay_confirmed: ['fa-circle-check', '#ECFDF5', '#15803D', e => `Оплата <b>${dbN(e.amount)} сум</b> · ${dbEsc(e.name)}`],
+    pay_pending: ['fa-receipt', '#FEF2F2', '#B91C1C', e => `Чек на проверке · ${dbEsc(e.name)}${e.amount ? ' · ' + dbN(e.amount) + ' сум' : ''}`],
+    reg_new: ['fa-pen', '#F1F5F9', '#475569', e => `Заявка (не подтверждена) · ${dbEsc(e.name)}`],
+    reg_pending: ['fa-user-clock', '#EFF6FF', '#2563EB', e => `Заявка ждёт решения · ${dbEsc(e.name)}`],
+    reg_approved: ['fa-user-check', '#ECFDF5', '#15803D', e => `Заявка одобрена · ${dbEsc(e.name)}`],
+    reg_rejected: ['fa-user-xmark', '#F1F5F9', '#475569', e => `Заявка отклонена · ${dbEsc(e.name)}`],
+    reg_expired: ['fa-clock', '#F1F5F9', '#94A3B8', e => `Заявка устарела · ${dbEsc(e.name)}`],
+    shop_new: ['fa-store', '#F5F3FF', '#7C3AED', e => `Новая точка · ${dbEsc(e.name)}`],
+  };
+  const feed = d.feed.map(e => {
+    const t = FEED[e.type] || FEED.reg_new;
+    const click = e.shop_id ? `ixOpenShop(${e.shop_id})` : (e.type.startsWith('reg_') ? "admTab('regs')" : '');
+    const extra = [e.city, e.source ? (DB_SRC[e.source] || e.source) : ''].filter(Boolean).map(dbEsc).join(' · ');
+    return `<div class="db-row"${click ? ` onclick="${click}"` : ''}><i class="fi fa-solid ${t[0]}" style="background:${t[1]};color:${t[2]}"></i>
+      <span class="r-n" style="font-weight:500;white-space:normal;">${t[3](e)}${extra ? `<div class="r-s">${extra}</div>` : ''}</span><span class="r-m">${dbAgo(e.at)}</span></div>`;
+  }).join('');
+
+  document.getElementById('dbBody').innerHTML = `
+    ${dbAlerts(a)}
+    <div class="db-kpis">${kpis.join('')}</div>
+    <div class="db-grid">
+      ${dbCard('s8', 'Доход платформы по месяцам', 'Подписки за 12 месяцев: сколько пришло и сколько это в пересчёте на месяц (оплата за год делится на 12)',
+        `<div class="db-legend"><span><i style="background:var(--ob-s1)"></i>Получено</span><span><i class="ln" style="background:var(--ob-s2)"></i>В пересчёте на месяц</span></div><div class="db-chart" id="dbRevChart"></div>`,
+        `<button class="db-link" onclick="admTab('income')">Все доходы →</button>`)}
+      ${dbCard('s4', 'Подписки', `${dbN(sh.mains)} главных точек по статусу`, `<div class="db-stack">${stack}</div><div class="db-rows">${stRows}</div>`)}
+      ${dbCard('s8', 'Активность точек', 'Сколько разных точек в день вносили записи в программу' + (d.days > 92 ? ' (в среднем за неделю)' : ''),
+        `<div class="db-chart" id="dbDauChart"></div>${net}`, `<button class="db-link" onclick="admTab('map')">На карте →</button>`)}
+      ${dbCard('s4', 'Здоровье сети', `${dbN(sh.points)} точек и филиалов — когда последний раз работали`, `<div class="db-stack">${hStack}</div><div class="db-rows">${hRows}</div>`)}
+      ${dbCard('s6', 'Воронка регистрации', 'Путь самостоятельной регистрации за период', funnel)}
+      ${dbCard('s6', 'Откуда приходят точки', 'По меткам рекламы (UTM) в ссылке на регистрацию', src + cities)}
+      ${dbCard('s4', 'Подписка заканчивается', a.expiring_count ? `${a.expiring_count} точек · справа — сумма в месяц` : 'на ближайшую неделю — никто',
+        `<div id="dbExp" class="db-rows">${expRows || '<div class="db-empty">Нет точек с истекающей подпиской</div>'}</div>${trialRows ? `<div class="db-sub2">Пробный период заканчивается</div><div class="db-rows">${trialRows}</div>` : ''}`)}
+      ${dbCard('s4', 'Могут уйти', 'Подписка есть, но больше 14 дней нет записей в программе — стоит позвонить',
+        `<div id="dbRisk" class="db-rows">${riskRows || '<div class="db-empty">Все точки с подпиской работают 👍</div>'}</div>`)}
+      ${dbCard('s4', 'Прогноз и оплаты', 'Сколько должно прийти от продлений', `<div class="db-mini">${fc}</div>
+        <div class="db-sub2">Способы оплаты за ${per}</div><div class="db-rows">${methRows}</div>${terms ? `<div class="db-cs" style="margin-top:8px;">Сроки продлений: ${terms}</div>` : ''}`)}
+      ${dbCard('s12 db-feed', 'Последние события', 'Оплаты, заявки и новые точки', `<div class="db-rows">${feed || '<div class="db-empty">Пока пусто</div>'}</div>`)}
+    </div>`;
+  dbDrawCharts();
+}
+function dbDrawCharts() {
+  const d = DB.data;
+  if (!d || document.getElementById('admDash').style.display === 'none') return;
+  const rc = document.getElementById('dbRevChart');
+  if (rc) dbRevChart(rc, d.money);
+  const dc = document.getElementById('dbDauChart');
+  if (dc) dbLineChart(dc, d.activity.dau_series, 'Работали точек', '', '#16A34A');
+  const nc = document.getElementById('dbNetChart');
+  if (nc && d.network) dbLineChart(nc, d.network.series, 'Замен по сети', '', '#257DE0');
+}
+let dbResizeT = null;
+window.addEventListener('resize', () => { clearTimeout(dbResizeT); dbResizeT = setTimeout(dbDrawCharts, 150); });
+
+// ----- Система: журнал безопасности -----
+const SEC_SEV = { high: 'серьёзно', medium: 'средне', low: 'мелочь' };
+async function loadSecurity(sev) {
+  if (sev !== undefined) document.querySelectorAll('#secSevSeg button').forEach(b => b.classList.toggle('on', b.dataset.s === sev));
+  else { const on = document.querySelector('#secSevSeg button.on'); sev = on ? on.dataset.s : ''; }
+  const list = document.getElementById('secList');
+  try {
+    const d = await (await fetch('/api/admin/security_events?limit=150' + (sev ? '&severity=' + sev : ''))).json();
+    document.getElementById('secEnv').innerHTML = (d.env || []).map(e =>
+      `<div class="db-note" style="margin:0 0 8px;background:${e.level === 'high' ? 'var(--ob-bad-bg)' : 'var(--ob-warn-bg)'};color:var(--ob-ink);"><i class="fa-solid fa-triangle-exclamation"></i> ${dbEsc(e.message)}</div>`).join('');
+    const ev = d.events || [];
+    list.innerHTML = ev.length ? ev.map(e => `<div class="sec-ev"><span class="sv ${dbEsc(e.severity)}">${SEC_SEV[e.severity] || dbEsc(e.severity)}</span>
+      <div style="min-width:0;"><div style="font-weight:600;">${dbEsc(e.title)}</div><div class="m">${[e.username ? '@' + e.username : '', e.ip, e.path, e.details].filter(Boolean).map(dbEsc).join(' · ')}</div></div>
+      <span style="font-size:12px;color:var(--ob-ink3);white-space:nowrap;">${dbAgo(e.created_at)}</span></div>`).join('')
+      : '<div class="db-empty">Событий нет 👍</div>';
+  } catch (e) { list.innerHTML = '<div class="db-empty">Не удалось загрузить журнал</div>'; }
+}
+
+// при открытии страницы — раздел из адреса (#income-pays, #map, …), иначе дашборд
+function admRestoreHash() {
+  const h = (location.hash || '').replace('#', '');
+  const [t, sub] = h.split('-');
+  admTab(ADM_VIEWS[t] ? t : 'dash');
+  if (t === 'income' && sub && ['shops', 'pays', 'set'].includes(sub)) ixTab(sub);
+}
+
 guardOnce(['refMarkPaid', 'saveReferrer', 'createShop', 'createBranch', 'createEmployee', 'toggleEmployeeActive', 'saveBranchEdit', 'deleteBranch',
   'deleteEmployee', 'resetPassword', 'resetEmployeePassword', 'saveIdentity', 'saveNotifyTelegram',
   'triggerBackupNow', 'triggerRestore', 'toggleShop', 'toggleSms', 'toggleWarehouse', 'toggleBranchField',
@@ -2392,6 +2971,7 @@ guardOnce(['refMarkPaid', 'saveReferrer', 'createShop', 'createBranch', 'createE
 loadShops();
 loadSubPanel();
 loadRegs();
+setTimeout(admRestoreHash, 0);  // после всего скрипта: ниже ещё объявляются переменные карты
 setInterval(() => { if (!document.hidden) loadRegs(); }, 60000);
 loadRefs();
 // ---------- Карта точек с аналитикой ----------
