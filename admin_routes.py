@@ -126,6 +126,18 @@ def api_admin_analytics():
     return jsonify(db.get_admin_analytics(days))
 
 
+@app.route("/api/admin/dashboard")
+@admin_required
+def api_admin_dashboard():
+    """Главный экран админки: точки, деньги платформы, заявки, активность сети."""
+    import admin_dashboard
+    try:
+        days = int(request.args.get("days") or 30)
+    except ValueError:
+        days = 30
+    return jsonify(admin_dashboard.build(days))
+
+
 def _int_arg(name, default):
     try:
         return max(1, min(int(request.args.get(name) or default), 730))
