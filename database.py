@@ -8017,6 +8017,12 @@ def _migrate_registration(conn):
     for col in ("lat", "lon"):
         if col not in reg_cols:
             conn.execute(f"ALTER TABLE registration_requests ADD COLUMN {col} REAL")
+    # откуда пришла заявка (реклама Instagram и т.п.) + куки пикселя Meta для склейки событий;
+    # auto_creds=1 — логин/пароль придумала система (короткая форма), пароль уходит в бот при одобрении
+    for col in REG_TRACK_FIELDS + ("auto_creds",):
+        if col not in reg_cols:
+            conn.execute(f"ALTER TABLE registration_requests ADD COLUMN {col} "
+                         f"{'INTEGER DEFAULT 0' if col == 'auto_creds' else 'TEXT'}")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_reg_status ON registration_requests(status, created_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_reg_code ON registration_requests(code, status)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_reg_tg ON registration_requests(tg_id, status)")
@@ -8334,6 +8340,37 @@ def find_referrer_by_code(code):
         row = conn.execute("SELECT * FROM shops WHERE ref_code=? AND role='shop' AND is_active=1",
                            (code,)).fetchone()
         return dict(row) if row else None
+
+
+REG_TRACK_FIELDS = ("utm_source", "utm_medium", "utm_campaign", "utm_content", "fbp", "fbc")
+
+
+def set_registration_tracking(req_id: int, track: dict, auto_creds: bool = False):
+    """Источник заявки (UTM) и куки пикселя Meta; пустые значения не пишутся."""
+    vals = {k: str(track.get(k) or "").strip()[:300] for k in REG_TRACK_FIELDS}
+    vals = {k: v for k, v in vals.items() if v}
+    if auto_creds:
+        vals["auto_creds"] = 1
+    if not vals:
+        return
+    with get_conn() as conn:
+        conn.execute(f"UPDATE registration_requests SET {', '.join(k + '=?' for k in vals)} WHERE id=?",
+                     (*vals.values(), req_id))
+        conn.commit()
+
+
+def get_registration_by_shop(shop_id: int):
+    """Одобренная заявка, из которой создана точка (для событий рекламы при оплате)."""
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM registration_requests WHERE shop_id=? AND status='approved' "
+                           "ORDER BY id DESC LIMIT 1", (shop_id,)).fetchone()
+        return dict(row) if row else None
+
+
+def set_shop_password(shop_id: int, password: str):
+    with get_conn() as conn:
+        conn.execute("UPDATE shops SET password_hash=? WHERE id=?", (generate_password_hash(password), shop_id))
+        conn.commit()
 
 
 @_serialized

@@ -7,6 +7,7 @@
 вызывает bot.py через webapp, _ref_sync — subscription.py."""
 import json
 import re
+import secrets
 from urllib.parse import quote
 
 from flask import g, jsonify, make_response, redirect, render_template_string, request
@@ -14,6 +15,7 @@ from flask import g, jsonify, make_response, redirect, render_template_string, r
 import apple_theme
 import database as db
 import i18n
+import meta_ads
 import security
 from webapp import (
     ADMIN_TELEGRAM_ID, BOT_TOKEN, BOT_USERNAME, PUBLIC_URL, _client_ip, _client_link,
@@ -538,10 +540,18 @@ def _reg_lang():
 
 @app.route("/welcome")
 def landing_page():
-    """Рекламная страница OilBook (ссылка для Instagram): static/landing.html."""
+    """Рекламная страница OilBook (ссылка для Instagram): static/landing.html.
+    Если задан META_PIXEL_ID — в <head> подставляется код пикселя Meta."""
     import os
-    from flask import send_from_directory
-    return send_from_directory(os.path.join(app.root_path, "static"), "landing.html", max_age=0)
+    with open(os.path.join(app.root_path, "static", "landing.html"), encoding="utf-8") as fh:
+        page = fh.read()
+    snippet = meta_ads.head_snippet()
+    if snippet:
+        page = page.replace("</head>", snippet + "</head>", 1)
+    resp = make_response(page)
+    resp.headers["Content-Type"] = "text/html; charset=utf-8"
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
 
 
 @app.route("/register")
@@ -591,6 +601,15 @@ def api_register():
     digits = "".join(ch for ch in str(data.get("phone") or "") if ch.isdigit())
     if len(digits) == 9:
         digits = "998" + digits
+    # короткая форма с лендинга (data.short): адрес — по желанию (место точки
+    # всё равно приходит геолокацией в боте), логин = номер телефона, пароль
+    # придумывает система и присылает в Telegram при одобрении
+    short = bool(data.get("short"))
+    auto_creds = short and not username and not password
+    if auto_creds and len(digits) == 12:
+        username = _reg_free_login(digits[3:])
+        # без похожих символов (0/O, 1/l) — пароль переписывают с экрана телефона
+        password = password2 = "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(8))
     if len(shop_name) < 2:
         return bad("shop_name", "reg_err_shop_name")
     if len(owner_name) < 2:
@@ -599,7 +618,7 @@ def api_register():
         return bad("city", "reg_err_city")
     if len(digits) != 12 or not digits.startswith("998"):
         return bad("phone", "reg_err_phone")
-    if len(address) < 3:
+    if len(address) < 3 and not (short and not address):
         return bad("address", "reg_err_address")
     if not _REG_USERNAME_RE.match(username):
         return bad("username", "reg_err_username")
@@ -617,7 +636,24 @@ def api_register():
     referrer = db.find_referrer_by_code(data.get("ref") or request.cookies.get(_REF_COOKIE))
     if referrer:
         db.set_registration_ref(req["id"], referrer["id"])
+    track = data.get("track") if isinstance(data.get("track"), dict) else {}
+    track = {**track, "fbp": request.cookies.get("_fbp") or track.get("fbp"),
+             "fbc": request.cookies.get("_fbc") or track.get("fbc")}
+    db.set_registration_tracking(req["id"], track, auto_creds=auto_creds)
+    meta_ads.send("Lead", event_id=f"lead-{req['token'][:16]}", phone=phone, external_id=f"reg{req['id']}",
+                  first_name=owner_name, city=city, fbp=track.get("fbp"), fbc=track.get("fbc"),
+                  client_ip=ip, user_agent=request.headers.get("User-Agent"),
+                  source_url=request.headers.get("Referer"))
     return jsonify(_reg_status_payload(req))
+
+
+def _reg_free_login(base: str) -> str:
+    """Логин для короткой формы — номер телефона без 998; если занят — с суффиксом."""
+    for i in range(50):
+        cand = base if i == 0 else f"{base}_{i + 1}"
+        if not db.registration_login_taken(cand):
+            return cand
+    return f"{base}_{secrets.token_hex(3)}"
 
 
 @app.route("/api/register/status")
@@ -647,7 +683,15 @@ def _reg_admin_text(req: dict) -> str:
         f"Локация: {_reg_map_link(req)}",
         f"Логин: {req['username']}",
         f"Язык: {(req.get('language') or 'ru').upper()}",
-    ] + _reg_ref_line(req))
+    ] + _reg_source_line(req) + _reg_ref_line(req))
+
+
+def _reg_source_line(req: dict) -> list:
+    """Откуда пришла заявка: метки UTM рекламной ссылки."""
+    parts = [req.get(k) for k in ("utm_source", "utm_campaign", "utm_content") if req.get(k)]
+    if parts:
+        return [f"Источник: {' / '.join(parts)}"]
+    return ["Источник: реклама Meta (fbclid)"] if req.get("fbc") else []
 
 
 def _reg_map_link(req: dict) -> str:
@@ -685,6 +729,12 @@ def reg_decide(req_id: int, approve: bool, auto: bool = False) -> dict:
     if not r["ok"]:
         return r
     shop = r.get("shop")
+    if approve and shop:
+        meta_ads.send("StartTrial", event_id=f"trial-{req['token'][:16]}", phone=req.get("tg_phone") or req.get("phone"),
+                      external_id=f"reg{req['id']}", first_name=req.get("owner_name"), city=req.get("city"),
+                      fbp=req.get("fbp"), fbc=req.get("fbc"), client_ip=req.get("ip"),
+                      source_url=(PUBLIC_URL.rstrip("/") + "/welcome") if PUBLIC_URL else None,
+                      custom={"predicted_ltv": 16, "currency": "USD"})
     if approve and shop and req.get("ref_shop_id"):
         try:
             if db.link_referred_shop(shop["id"], req["ref_shop_id"]):
@@ -705,6 +755,12 @@ def reg_decide(req_id: int, approve: bool, auto: bool = False) -> dict:
                 link += "?lang=uz"
             text = i18n.t("reg_bot_approved", lang, shop=req["shop_name"], date=_fmt_day(shop.get("paid_until")),
                           login=req["username"], link=link)
+            if req.get("auto_creds") and shop:
+                # короткая форма: пароль в заявке случайный и нигде не сохранён —
+                # задаём новый и отправляем только владельцу в его Telegram
+                pw = "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(8))
+                db.set_shop_password(shop["id"], pw)
+                text += "\n\n" + i18n.t("reg_bot_auto_pw", lang, password=pw)
         else:
             text = i18n.t("reg_bot_rejected", lang, shop=req["shop_name"])
         # убираем кнопку «Поделиться номером», если она ещё висит

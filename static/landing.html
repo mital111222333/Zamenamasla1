@@ -361,10 +361,8 @@ footer a{color:var(--muted);display:inline-flex;align-items:center;min-height:44
         <label class="l" for="n">Ismingiz</label><input type="text" id="n" autocomplete="given-name" placeholder="Aziz">
         <label class="l" for="p">Punkt nomi</label><input type="text" id="p" autocomplete="organization" placeholder="Aziz Moy Almashtirish">
         <label class="l" for="t">Telefon raqam</label><input type="tel" id="t" inputmode="tel" autocomplete="tel" value="+998 ">
-        <div class="two"><div><label class="l" for="c">Shahar</label><input type="text" id="c" list="cl" autocomplete="address-level2" placeholder="Fargʻona"><datalist id="cl"><option>Andijon</option><option>Asaka</option><option>Xonobod</option><option>Shahrixon</option><option>Farg'ona</option><option>Marg'ilon</option><option>Qo'qon</option><option>Quvasoy</option><option>Namangan</option><option>Chust</option><option>Chortoq</option><option>Toshkent</option><option>Samarqand</option><option>Buxoro</option></datalist></div>
-        <div><label class="l" for="a">Manzil</label><input type="text" id="a" autocomplete="street-address" placeholder="Koʻcha, moʻljal"></div></div>
-        <label class="l" for="u">Login — kirish uchun (lotin harf, raqam, _)</label><input type="text" id="u" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" placeholder="aziz_moy">
-        <label class="l" for="pw">Parol (kamida 6 belgi)</label><div class="pwr"><input type="password" id="pw" autocomplete="new-password"><button type="button" id="pwt" aria-pressed="false">Koʻrsatish</button></div>
+        <label class="l" for="c">Shahar</label><input type="text" id="c" list="cl" autocomplete="address-level2" placeholder="Fargʻona"><datalist id="cl"><option>Andijon</option><option>Asaka</option><option>Xonobod</option><option>Shahrixon</option><option>Farg'ona</option><option>Marg'ilon</option><option>Qo'qon</option><option>Quvasoy</option><option>Namangan</option><option>Chust</option><option>Chortoq</option><option>Toshkent</option><option>Samarqand</option><option>Buxoro</option></datalist>
+        <p class="fine" style="margin:8px 0 0">Login va parol Telegramga keladi — oʻylab topish shart emas.</p>
         <input class="hp" type="text" id="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
         <p class="fine" id="err" role="alert" style="color:#ff8a80;min-height:1.2em"></p>
         <button class="btn w" type="submit" id="sb">Bepul sinab koʻrishni boshlash</button>
@@ -372,7 +370,7 @@ footer a{color:var(--muted);display:inline-flex;align-items:center;min-height:44
         <a class="btn ghost sm w" style="margin-top:14px" href="https://t.me/Saidbonur405" target="_blank" rel="noopener"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#send"/></svg>Savol bormi? Yozing: @Saidbonur405</a>
       </form>
       <div class="step" id="s2"><div class="big"><svg class="i" width="30" height="30" aria-hidden="true"><use href="#send"/></svg></div><h3>Telegramni tasdiqlang</h3><p class="sub" style="margin:0 0 14px">Botni oching va “Start” ni bosing. Telefon raqamingizni yuboring — shundan soʻng arizangiz koʻrib chiqiladi.</p><a class="btn w" id="tgl" href="#" target="_blank" rel="noopener">Telegram botni ochish</a><div class="fine" id="tgs" style="margin-top:14px" aria-live="polite">Tasdiqlash kutilmoqda…</div></div>
-      <div class="step" id="s3"><div class="big"><svg class="i" width="30" height="30" aria-hidden="true"><use href="#ok"/></svg></div><h3>Punkt tasdiqlandi!</h3><p class="sub" style="margin:0 0 14px">3 kunlik bepul davr boshlandi. Login va parolingiz bilan kiring.</p><a class="btn w" href="/login?lang=uz">Kirish</a></div>
+      <div class="step" id="s3"><div class="big"><svg class="i" width="30" height="30" aria-hidden="true"><use href="#ok"/></svg></div><h3>Punkt tasdiqlandi!</h3><p class="sub" style="margin:0 0 14px">Bepul sinov davri boshlandi. Login va parol Telegram botga yuborildi.</p><a class="btn w" href="/login?lang=uz">Kirish</a></div>
       <div class="step" id="s4"><div class="big"><svg class="i" width="30" height="30" aria-hidden="true"><use href="#no"/></svg></div><h3>Ariza qabul qilinmadi</h3><p class="sub" style="margin:0">Savollar boʻlsa, Telegramda yozing: @Saidbonur405</p></div>
     </div>
   </section>
@@ -436,21 +434,25 @@ footer a{color:var(--muted);display:inline-flex;align-items:center;min-height:44
   var GID='4p436_6TxIM',gd=$('guide');poster(gd,GID);
   $('gb').onclick=function(){this.style.display='none';frame(gd,GID,false,false);if(vf)cmd(vf,'pauseVideo')};
   // форма
-  var n=$('n'),p=$('p'),t=$('t'),c=$('c'),a=$('a'),u=$('u'),pw=$('pw');
-  var uTouched=false;
-  var TR={'ʻ':'','ʼ':'',"'":'','’':'','‘':'','а':'a','б':'b','в':'v','г':'g','д':'d','е':'e','ё':'yo','ж':'j','з':'z','и':'i','й':'y','к':'k','л':'l','м':'m','н':'n','о':'o','п':'p','р':'r','с':'s','т':'t','у':'u','ф':'f','х':'x','ц':'ts','ч':'ch','ш':'sh','щ':'sh','ъ':'','ы':'i','ь':'','э':'e','ю':'yu','я':'ya','ў':'o','қ':'q','ғ':'g','ҳ':'h'};
-  function slug(s){s=s.toLowerCase().split('').map(function(ch){return TR.hasOwnProperty(ch)?TR[ch]:ch}).join('');
-    return s.replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,24)}
-  u.addEventListener('input',function(){uTouched=true});
-  p.addEventListener('input',function(){if(!uTouched){u.value=slug(p.value)}});
-  $('pwt').onclick=function(){var s=pw.type==='password';pw.type=s?'text':'password';this.textContent=s?'Yashirish':'Koʻrsatish';this.setAttribute('aria-pressed',s?'true':'false')};
-  document.querySelectorAll('[data-plan]').forEach(function(b){b.addEventListener('click',function(){try{sessionStorage.setItem('ob_plan',b.getAttribute('data-plan'))}catch(e){}})});
+  var n=$('n'),p=$('p'),t=$('t'),c=$('c');
+  // реклама: метки UTM и fbclid из ссылки запоминаем на 30 дней — заявка может прийти позже
+  var fb=window.fbq||function(){};
+  var TRK={};try{TRK=JSON.parse(localStorage.getItem('ob_trk')||'{}')||{}}catch(e){}
+  if(['utm_source','utm_medium','utm_campaign','utm_content','fbclid'].some(function(k){return q.get(k)})||!TRK.at||Date.now()-TRK.at>2592e6){
+    var nt={at:Date.now()};['utm_source','utm_medium','utm_campaign','utm_content'].forEach(function(k){if(q.get(k))nt[k]=q.get(k).slice(0,100)});
+    if(q.get('fbclid'))nt.fbc='fb.1.'+Date.now()+'.'+q.get('fbclid');
+    if(q.get('utm_source')||q.get('fbclid')||!TRK.at){TRK=nt;try{localStorage.setItem('ob_trk',JSON.stringify(TRK))}catch(e){}}}
+  function ck(k){var m=document.cookie.match(new RegExp('(?:^|; )'+k+'=([^;]*)'));return m?decodeURIComponent(m[1]):''}
+  // просмотр цен — сигнал «тёплого» интереса для рекламы
+  var prc=document.querySelector('[data-plan]');prc=prc&&prc.closest('section');
+  if(prc&&'IntersectionObserver' in window){var pio=new IntersectionObserver(function(es){if(es[0].isIntersecting){fb('track','ViewContent',{content_name:'tariflar'});pio.disconnect()}},{threshold:.4});pio.observe(prc)}
+  document.querySelectorAll('[data-plan]').forEach(function(b){b.addEventListener('click',function(){fb('trackCustom','PlanSelect',{plan:b.getAttribute('data-plan')});try{sessionStorage.setItem('ob_plan',b.getAttribute('data-plan'))}catch(e){}})});
   // регистрация: реальный /api/register работает на oilbook.uz; в превью — демо
   var LIVE=/(^|\.)(oilbook\.uz|moybook\.onrender\.com|localhost|127\.0\.0\.1)$/.test(location.hostname);
   var f=$('f'),err=$('err'),sb=$('sb'),tok=null,tm=null;
   function show(id){f.style.display='none';['s2','s3','s4'].forEach(function(x){$(x).style.display=x===id?'block':'none'})}
   function apply(d){
-    if(d.status==='approved'){show('s3');clearInterval(tm)}
+    if(d.status==='approved'){show('s3');clearInterval(tm);if(tok&&!sessionStorage.getItem('ob_st'+tok)){try{sessionStorage.setItem('ob_st'+tok,1)}catch(e){}fb('track','StartTrial',{},{eventID:'trial-'+tok.slice(0,16)})}}
     else if(d.status==='rejected'){show('s4');clearInterval(tm)}
     else if(d.status==='new'){show('s2');if(d.bot_link)$('tgl').href=d.bot_link;
       $('tgs').textContent=d.phone_ok?'Raqam qabul qilindi, ariza koʻrib chiqilmoqda…':(d.tg_bound?'Telegram ulandi. Endi telefon raqamingizni yuboring.':'Tasdiqlash kutilmoqda…')}
@@ -459,7 +461,7 @@ footer a{color:var(--muted);display:inline-flex;align-items:center;min-height:44
   function poll(){if(!tok)return;fetch('/api/register/status?t='+encodeURIComponent(tok)).then(function(r){return r.json()}).then(function(d){if(d&&d.status)apply(d)}).catch(function(){})}
   try{var old=localStorage.getItem('ob_reg');if(LIVE&&old){tok=old;poll();tm=setInterval(poll,3000)}}catch(e){}
   document.addEventListener('visibilitychange',function(){if(!document.hidden)poll()});
-  function fail(el,msg){[n,p,t,c,a,u,pw].forEach(function(x){x.classList.remove('bad')});if(el){el.classList.add('bad');el.focus()}err.textContent=msg}
+  function fail(el,msg){[n,p,t,c].forEach(function(x){x.classList.remove('bad')});if(el){el.classList.add('bad');el.focus()}err.textContent=msg}
   f.onsubmit=function(e){
     e.preventDefault();fail(null,'');if(sb.disabled)return;
     var dg=t.value.replace(/\D/g,'');if(dg.length===9)dg='998'+dg;
@@ -467,18 +469,17 @@ footer a{color:var(--muted);display:inline-flex;align-items:center;min-height:44
     if(p.value.trim().length<2)return fail(p,'Punkt nomini yozing');
     if(dg.length!==12||dg.indexOf('998')!==0)return fail(t,'Telefon raqamni toʻliq yozing: +998 90 123 45 67');
     if(c.value.trim().length<2)return fail(c,'Shaharni yozing');
-    if(a.value.trim().length<3)return fail(a,'Manzilni yozing');
-    if(!/^[A-Za-z0-9_]{3,30}$/.test(u.value.trim()))return fail(u,'Login: 3–30 ta lotin harf, raqam yoki _');
-    if(pw.value.length<6)return fail(pw,'Parol kamida 6 belgi boʻlsin');
-    var d={lang:'uz',shop_name:p.value,owner_name:n.value,city:c.value,phone:t.value,address:a.value,username:u.value.trim(),password:pw.value,password2:pw.value,website:$('hp').value,ref:q.get('ref')||''};
+    var tr={};['utm_source','utm_medium','utm_campaign','utm_content','fbc'].forEach(function(k){if(TRK[k])tr[k]=TRK[k]});
+    tr.fbp=ck('_fbp');if(ck('_fbc'))tr.fbc=ck('_fbc');
+    var d={lang:'uz',short:1,shop_name:p.value,owner_name:n.value,city:c.value,phone:t.value,website:$('hp').value,ref:q.get('ref')||'',track:tr};
     if(!LIVE){sb.disabled=true;setTimeout(function(){show('s2');$('tgs').textContent='Demo rejim: haqiqiy roʻyxatdan oʻtish oilbook.uz da ishlaydi'},400);return}
     sb.disabled=true;sb.textContent='Yuborilmoqda…';
     function back(){sb.disabled=false;sb.textContent='Bepul sinab koʻrishni boshlash'}
     fetch('/api/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)})
       .then(function(r){return r.json().catch(function(){return{ok:false}})})
       .then(function(r){
-        if(r&&r.ok&&r.token){tok=r.token;try{localStorage.setItem('ob_reg',tok)}catch(e){}apply(r);tm=setInterval(poll,3000);$('register').scrollIntoView()}
-        else{back();var m={shop_name:p,owner_name:n,city:c,phone:t,address:a,username:u,password:pw,password2:pw};fail(r&&m[r.field]||null,(r&&r.error)||'Xatolik yuz berdi. Qayta urinib koʻring yoki Telegramda yozing.')}})
+        if(r&&r.ok&&r.token){tok=r.token;fb('track','Lead',{content_name:'trial'},{eventID:'lead-'+tok.slice(0,16)});try{localStorage.setItem('ob_reg',tok)}catch(e){}apply(r);tm=setInterval(poll,3000);$('register').scrollIntoView()}
+        else{back();var m={shop_name:p,owner_name:n,city:c,phone:t};fail(r&&m[r.field]||null,(r&&r.error)||'Xatolik yuz berdi. Qayta urinib koʻring yoki Telegramda yozing.')}})
       .catch(function(){back();fail(null,'Internet bilan muammo. Qayta urinib koʻring.')});
   };
 })();
