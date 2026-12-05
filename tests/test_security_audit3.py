@@ -63,7 +63,7 @@ PUBLIC = {
     "/passport/<token>", "/passport/<token>/pdf", "/display/<anpr_token>", "/scanner/<anpr_token>", "/kiosk/<anpr_token>",
     "/api/display_state/<anpr_token>", "/api/display_queue/<anpr_token>", "/q/<token>", "/api/q/<token>",
     "/api/anpr/<anpr_token>", "/api/anpr/<anpr_token>/ping", "/api/hamyon/complete",
-    "/api/hamyon/prepare", "/api/register", "/api/register/status", "/api/forgot_password/request",
+    "/api/hamyon/prepare", "/api/register", "/api/register/status", "/api/register/enter", "/go/<key>", "/api/forgot_password/request",
     "/api/forgot_password/confirm", "/download/plate-agent.zip", "/download/oilbook-tv.bat", "/course/<int:n>", "/tg",
     "/subscription", "/api/arrival", "/api/car_specs", "/api/vin/decode", "/oferta",
 }

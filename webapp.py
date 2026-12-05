@@ -6446,7 +6446,9 @@ def run_webapp_in_thread():
 import display  # noqa: E402,F401
 import registration  # noqa: E402,F401
 import oferta  # noqa: E402,F401  (соглашение /oferta и согласие перед оплатой)
-from registration import reg_decide, reg_notify_admin  # noqa: E402,F401  (их вызывает bot.py)
+from registration import (  # noqa: E402,F401  (их вызывает bot.py)
+    reg_decide, reg_notify_admin, reg_notify_location, reg_notify_stalled,
+)
 import subscription  # noqa: E402,F401
 from subscription import (  # noqa: E402,F401  (нужны остальной программе и bot.py)
     _admin_sub_summary, _sub_owner_link, _sub_ro_ctx, notify_sub_decision, sub_decide,
