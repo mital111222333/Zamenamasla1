@@ -16,9 +16,11 @@ from flask import g, jsonify, render_template_string, request, send_file
 import database as db
 import i18n
 from webapp import (
-    DISPLAY_SHOW_SECONDS, PLATE_DECODE_JS, _display_lock, _display_states, app,
-    employee_blocked, login_required,
+    DISPLAY_SHOW_SECONDS, PLATE_DECODE_JS, PUBLIC_URL, _camera_seen, _can_edit_contacts,
+    _display_lock, _display_states, app, employee_blocked, login_required,
 )
+
+CAMERA_SOURCES = ("webcam", "laptop", "ipcam", "anpr")
 
 
 # ============ ТАБЛО (для ANPR-камеры + телевизора у входа, своё на каждую точку) ============
@@ -57,10 +59,29 @@ def api_anpr(anpr_token):
         return jsonify({"ok": False, "error": "no plate found in request"}), 400
 
     plate = db.normalize_plate(str(plate))[:20]
+    now = time.time()
     with _display_lock:
-        _display_states[shop["id"]] = {"plate": plate, "shown_at": time.time()}
+        _display_states[shop["id"]] = {"plate": plate, "shown_at": now}
+        seen = _camera_seen.get(shop["id"]) or {"source": "anpr"}
+        _camera_seen[shop["id"]] = {"at": now, "source": seen.get("source") or "anpr", "camera": True}
 
     return jsonify({"ok": True, "plate": plate})
+
+
+@app.route("/api/anpr/<anpr_token>/ping", methods=["POST"])
+def api_anpr_ping(anpr_token):
+    """«Я работаю» от сканера в браузере, ноутбука-табло или программы для
+    IP-камеры — раз в минуту. По этому владелец в «Моя точка» видит, жива ли
+    камера (camera=false — программа работает, но камера не отвечает)."""
+    shop = db.get_shop_by_anpr_token(anpr_token)
+    if not shop or not shop["is_active"]:
+        return jsonify({"ok": False, "error": "invalid shop token"}), 403
+    data = request.get_json(silent=True) or {}
+    source = data.get("source") if data.get("source") in CAMERA_SOURCES else "webcam"
+    with _display_lock:
+        _camera_seen[shop["id"]] = {"at": time.time(), "source": source,
+                                    "camera": data.get("camera") is not False}
+    return jsonify({"ok": True})
 
 
 @app.route("/api/display_state/<anpr_token>")
@@ -390,11 +411,34 @@ SCANNER_PAGE = """
   #c { display:none; }
   #peekBox { flex:none; text-align:center; font-size:11px; color:#9AA3B2; }
   #peek { display:block; width:128px; height:64px; border:1px solid #444; border-radius:4px; background:#000; margin-top:2px; }
+{% if kiosk %}
+  /* Ноутбук-табло: на весь экран — табло (его же страница во фрейме), камера
+     работает в маленьком окошке в углу. Нажали на окошко — открываются
+     настройки сканера (выбор камеры, «что видит модель»), «Табло» — обратно. */
+  #tv { position:fixed; inset:0; width:100%; height:100%; border:0; background:#DCEBF7; }
+  #shield { position:fixed; inset:0; z-index:1; }
+  body.kiosk:not(.big) #wrap { inset:auto; right:1.2vw; bottom:1.6vh; width:17vw; min-width:170px; height:auto; aspect-ratio:16/9;
+    border-radius:10px; overflow:hidden; z-index:5; box-shadow:0 4px 18px rgba(0,0,0,.3); cursor:pointer; background:#000; touch-action:auto; }
+  body.kiosk:not(.big) #bar, body.kiosk:not(.big) #zone, body.kiosk:not(.big) #hint { display:none; }
+  body.kiosk.big #wrap { z-index:10; }
+  #mini { position:absolute; left:0; right:0; bottom:0; padding:3px 7px; font-size:11px; line-height:1.35; background:rgba(0,0,0,.62);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; pointer-events:none; }
+  #mini b { font-family:ui-monospace, Menlo, Consolas, monospace; letter-spacing:1px; }
+  body.big #mini { display:none; }
+  /* «Скрыть камеру»: вместо окошка — зелёная точка (видео продолжает работать) */
+  body.kiosk.hidecam:not(.big) #wrap { width:16px; min-width:0; aspect-ratio:1; border-radius:50%; background:#3FBE7E; opacity:.7; }
+  body.kiosk.hidecam:not(.big) #wrap > * { opacity:0; }
+  #fsTip { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); z-index:20; height:auto; padding:22px 34px;
+    font-size:22px; font-weight:700; border-radius:16px; background:#185FA5; border:0; color:#fff; box-shadow:0 10px 40px rgba(0,0,0,.3); cursor:pointer; }
+{% endif %}
 </style>
 </head>
-<body>
+<body{% if kiosk %} class="kiosk"{% endif %}>
+{% if kiosk %}<iframe id="tv" src="/display/{{ anpr_token }}" title="tablo"></iframe><div id="shield"></div>
+<button type="button" id="fsTip">⛶ {{ T.scn_fs_tip }}</button>{% endif %}
 <div id="wrap">
   <video id="v" playsinline muted autoplay></video>
+  {% if kiosk %}<div id="mini"></div>{% endif %}
   <div id="zone"></div>
   <div id="hint">{{ T.scn_zone_hint }}</div>
   <div id="bar">
@@ -402,6 +446,8 @@ SCANNER_PAGE = """
     <div id="info"><div id="status">{{ T.scn_loading }}</div><div id="live"></div></div>
     <select id="cam" hidden aria-label="{{ T.scn_camera }}"></select>
     <button type="button" id="zoneBtn">{{ T.scn_zone_btn }}</button>
+    {% if kiosk %}<button type="button" id="hideBtn"></button>
+    <button type="button" id="tvBtn" class="on">📺 {{ T.scn_back_tv }}</button>{% endif %}
     <button type="button" id="fsBtn" aria-label="fullscreen">⛶</button>
   </div>
 </div>
@@ -410,6 +456,7 @@ SCANNER_PAGE = """
 <script>
 const T = {{ t_json|safe }};
 const TOKEN = {{ anpr_token|tojson }};
+const KIOSK = {{ 'true' if kiosk else 'false' }};
 const ZONE_KEY = 'oilbook_scn_zone_' + TOKEN.slice(0, 8);
 const CAM_KEY = 'oilbook_scn_cam_' + TOKEN.slice(0, 8);
 // распознавание — как у сканера в панели (psDecode): модель читает вырезанный
@@ -433,6 +480,8 @@ function status(html, err) {
   const el = document.getElementById('status');
   el.classList.toggle('err', !!err);
   el.innerHTML = html;
+  const mini = document.getElementById('mini');
+  if (mini) { mini.innerHTML = html; mini.style.color = err ? '#FF8A80' : ''; }
 }
 function pretty(p) { return platePretty(p); }
 
@@ -519,7 +568,18 @@ async function fillCameras() {
     const sel = document.getElementById('cam');
     sel.innerHTML = list.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || (T.scn_camera + ' ' + (i + 1)))}</option>`).join('');
     const track = S.stream && S.stream.getVideoTracks()[0];
-    const cur = track && track.getSettings ? track.getSettings().deviceId : null;
+    let cur = track && track.getSettings ? track.getSettings().deviceId : null;
+    // ноутбук: камера, подключённая по USB, обычно и есть та, что смотрит на
+    // въезд, — берём её сама, если владелец ещё не выбирал камеру вручную
+    let saved = null;
+    try { saved = localStorage.getItem(CAM_KEY); } catch (e) {}
+    if (KIOSK && !saved) {
+      const ext = list.find(d => /usb|logi|external/i.test(d.label))
+        || list.filter(d => d.label && !/integrated|built-?in|facetime|front|ir camera|встроен/i.test(d.label)).pop();
+      if (ext && ext.deviceId !== cur) {
+        try { await startCamera(ext.deviceId); cur = ext.deviceId; } catch (e) {}
+      }
+    }
     if (cur) sel.value = cur;
     sel.hidden = false;
     sel.onchange = async () => {
@@ -768,7 +828,53 @@ async function tick() {
   setTimeout(tick, FRAME_MS);
 }
 
+// раз в минуту «я работаю» — владелец видит в «Моя точка», что камера жива
+async function ping() {
+  const track = S.stream && S.stream.getVideoTracks()[0];
+  try {
+    await fetch('/api/anpr/' + encodeURIComponent(TOKEN) + '/ping', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ source: KIOSK ? 'laptop' : 'webcam', camera: !!(track && track.readyState === 'live') })
+    });
+  } catch (e) {}
+}
+function setupKiosk() {
+  const body = document.body;
+  const HIDE_KEY = 'oilbook_kiosk_hide_' + TOKEN.slice(0, 8);
+  const hideBtn = document.getElementById('hideBtn');
+  const applyHide = on => {
+    body.classList.toggle('hidecam', on);
+    hideBtn.textContent = on ? T.scn_show_cam : T.scn_hide_cam;
+    try { localStorage.setItem(HIDE_KEY, on ? '1' : ''); } catch (e) {}
+  };
+  let hidden = false;
+  try { hidden = localStorage.getItem(HIDE_KEY) === '1'; } catch (e) {}
+  applyHide(hidden);
+  hideBtn.onclick = () => applyHide(!body.classList.contains('hidecam'));
+  document.getElementById('wrap').addEventListener('click', e => {
+    if (body.classList.contains('big')) return;
+    body.classList.add('big');
+    setTimeout(drawZone, 50);
+  });
+  document.getElementById('tvBtn').onclick = e => {
+    e.stopPropagation();
+    if (S.editing) document.getElementById('zoneBtn').click();
+    body.classList.remove('big');
+  };
+  const fs = () => { const d = document.documentElement; if (d.requestFullscreen) d.requestFullscreen().catch(() => {}); };
+  const tip = document.getElementById('fsTip');
+  const hideTip = () => { tip.style.display = 'none'; };
+  tip.onclick = () => { fs(); hideTip(); };
+  // уже на весь экран (ярлык открывает браузер сразу во весь экран) — кнопка не нужна
+  if (window.innerHeight >= screen.height - 2) hideTip();
+  setTimeout(hideTip, 30000);
+  document.getElementById('shield').addEventListener('dblclick', () => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else fs();
+  });
+}
+
 (async function init() {
+  if (KIOSK) setupKiosk();
   S.zone = loadZone();
   setupZoneEditing();
   window.addEventListener('resize', drawZone);
@@ -798,6 +904,8 @@ async function tick() {
   startDetector();
   status(esc(T.scn_waiting));
   tick();
+  ping();
+  setInterval(ping, 60000);
 })();
 </script>
 </body>
@@ -806,10 +914,33 @@ async function tick() {
 
 
 # Программа для IP-камеры (tools/plate_agent): отдаём архивом прямо из панели,
-# чтобы владельцу не ходить на GitHub. .bat — всегда с CRLF, иначе Windows
+# чтобы владельцу не ходить на GitHub. В архив сразу кладём config.json с
+# адресом сайта и токеном табло ЭТОЙ точки — ссылку копировать не нужно,
+# программа спросит только пароль камеры. .bat — всегда с CRLF, иначе Windows
 # ломается на метках/goto, как бы файлы ни лежали на сервере.
 PLATE_AGENT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools", "plate_agent")
-PLATE_AGENT_FILES = ("plate_agent.py", "requirements.txt", "install.bat", "setup.bat", "start.bat", "README.md")
+PLATE_AGENT_FILES = ("plate_agent.py", "requirements.txt", "OilBook-kamera.bat", "Sozlash.bat",
+                     "YORIQNOMA.txt")
+
+
+def _public_origin():
+    origin = (PUBLIC_URL or request.host_url).rstrip("/")
+    # за прокси хостинга запрос приходит как http — программе нужен https
+    # (POST на http перенаправляется и теряет номер)
+    if origin.startswith("http://") and not re.match(r"^http://(localhost|127\.|192\.168\.|10\.)", origin):
+        origin = "https://" + origin[len("http://"):]
+    return origin
+
+
+def _download_shop():
+    """Точка, для которой скачивают: ?shop=<id> — своя или свой филиал."""
+    try:
+        shop_id = int(request.args.get("shop") or g.shop_id)
+    except ValueError:
+        shop_id = g.shop_id
+    if not _can_edit_contacts(shop_id):
+        shop_id = g.shop_id
+    return db.get_shop(shop_id)
 
 
 @app.route("/download/plate-agent.zip")
@@ -818,28 +949,87 @@ PLATE_AGENT_FILES = ("plate_agent.py", "requirements.txt", "install.bat", "setup
 def download_plate_agent():
     import io
     import zipfile
+    shop = _download_shop()
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         for name in PLATE_AGENT_FILES:
             with open(os.path.join(PLATE_AGENT_DIR, name), "rb") as f:
                 data = f.read()
-            if name.endswith(".bat"):
+            if name.endswith((".bat", ".txt")):
                 data = data.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
-            zf.writestr("OilBook-camera/" + name, data)
+            zf.writestr("OilBook-kamera/" + name, data)
+        if shop and shop.get("anpr_token"):
+            cfg = {"server": _public_origin(), "token": shop["anpr_token"]}
+            zf.writestr("OilBook-kamera/config.json", json.dumps(cfg, ensure_ascii=False, indent=2))
     buf.seek(0)
-    return send_file(buf, mimetype="application/zip", as_attachment=True, download_name="OilBook-camera.zip")
+    return send_file(buf, mimetype="application/zip", as_attachment=True, download_name="OilBook-kamera.zip")
+
+
+# Ноутбук-табло одним файлом: открывает /kiosk/<токен> в Edge или Chrome на
+# весь экран и сам добавляет себя в автозапуск — после включения ноутбука
+# табло и камера заработают без единого нажатия.
+TV_BAT = r"""@echo off
+chcp 65001 >nul
+title OilBook tablo
+set "URL=__URL__"
+set "AUTO=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\OilBook-tablo.bat"
+if /i not "%~f0"=="%AUTO%" (
+  copy /y "%~f0" "%AUTO%" >nul 2>nul && echo Avtoyuklash yoqildi: kompyuter yonganda tablo o'zi ochiladi.
+)
+rem Internet va Wi-Fi ulanishini kutamiz (kompyuter endi yongan bo'lsa)
+timeout /t 5 >nul
+set "EDGE=%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"
+if not exist "%EDGE%" set "EDGE=%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"
+set "CHROME=%ProgramFiles%\Google\Chrome\Application\chrome.exe"
+if not exist "%CHROME%" set "CHROME=%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"
+if not exist "%CHROME%" set "CHROME=%LocalAppData%\Google\Chrome\Application\chrome.exe"
+if exist "%CHROME%" (
+  start "" "%CHROME%" --app="%URL%" --start-fullscreen --autoplay-policy=no-user-gesture-required
+) else if exist "%EDGE%" (
+  start "" "%EDGE%" --app="%URL%" --start-fullscreen --autoplay-policy=no-user-gesture-required
+) else (
+  start "" "%URL%"
+)
+"""
+
+
+@app.route("/download/oilbook-tv.bat")
+@login_required
+@employee_blocked
+def download_tv_bat():
+    import io
+    shop = _download_shop()
+    if not shop or not shop.get("anpr_token"):
+        return "Табло не найдено", 404
+    url = f"{_public_origin()}/kiosk/{shop['anpr_token']}"
+    data = TV_BAT.replace("__URL__", url).replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-8")
+    return send_file(io.BytesIO(data), mimetype="application/octet-stream", as_attachment=True,
+                     download_name="OilBook-tablo.bat")
 
 
 SCANNER_PAGE = SCANNER_PAGE.replace("/*__PLATE_DECODE_JS__*/", PLATE_DECODE_JS)
 
 
-@app.route("/scanner/<anpr_token>")
-def scanner_page(anpr_token):
+def _scanner(anpr_token, kiosk):
     shop = db.get_shop_by_anpr_token(anpr_token)
     if not shop or not shop["is_active"]:
         return "Сканер не найден — проверьте ссылку.", 404
     lang = shop.get("language") or "ru"
     T = i18n.get_texts(lang)
     t_scn = {k: v for k, v in T.items() if k.startswith("scn_")}
-    return render_template_string(SCANNER_PAGE, T=T, lang=lang, anpr_token=anpr_token,
+    return render_template_string(SCANNER_PAGE, T=T, lang=lang, anpr_token=anpr_token, kiosk=kiosk,
                                   t_json=json.dumps(t_scn, ensure_ascii=False))
+
+
+@app.route("/scanner/<anpr_token>")
+def scanner_page(anpr_token):
+    """Телефон или веб-камера у въезда: только распознаёт и шлёт номер."""
+    return _scanner(anpr_token, kiosk=False)
+
+
+@app.route("/kiosk/<anpr_token>")
+def kiosk_page(anpr_token):
+    """Ноутбук + веб-камера: и распознаёт номер, и сам показывает табло на
+    своём экране (или на телевизоре, подключённом к ноутбуку по HDMI).
+    Одна ссылка — ничего устанавливать не нужно."""
+    return _scanner(anpr_token, kiosk=True)

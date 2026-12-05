@@ -193,6 +193,7 @@ RATE_RULES = (
     ("/passport/", "passport", 60, 60),
     ("/display/", "pages", 60, 60),
     ("/scanner/", "pages", 60, 60),
+    ("/kiosk/", "pages", 60, 60),
     ("/r/", "pages", 60, 60),
 )
 GLOBAL_RATE = (1500, 60)  # любой адрес сайта: не больше 1500 запросов в минуту с одного IP

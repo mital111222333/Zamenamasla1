@@ -312,6 +312,93 @@ uz=("Davlat raqamini kamera bilan skanerlash", """
 <p>Kamera ochilmasa — OilBook'ni Chrome (Android) yoki Safari (iPhone) da oching va brauzer sozlamalarida saytga kamera ruxsatini bering.</p>
 """)),
 
+dict(id="tablo", sec="service", roles=NOT_EMP, go="myshop",
+kw="табло телевизор камера веб-камера ноутбук hikvision dahua ip-камера номер tablo televizor kamera veb-kamera noutbuk",
+ru=("Табло у входа: как подключить камеру и телевизор", """
+<p>Машина заезжает на бокс — камера сама узнаёт госномер, а телевизор показывает клиенту приветствие, прошлую замену и совет, что пора поменять. Мастер в панели видит карточку «Подъехал …». Все ссылки и файлы — в разделе <b>«Моя точка» → «Табло у входа»</b>.</p>
+<p><b>Выберите один из трёх способов:</b></p>
+<ul>
+<li><b>1. Ноутбук + веб-камера</b> — проще всего, ничего не устанавливается.</li>
+<li><b>2. Телефон + Smart TV</b> — если есть старый телефон и телевизор с браузером.</li>
+<li><b>3. IP-камера (Hikvision, Dahua и др.) + компьютер.</b></li>
+</ul>
+<p><b>1. Ноутбук + веб-камера</b></p>
+<ol class="hp-steps">
+<li>Подключите веб-камеру к ноутбуку по USB и направьте на место остановки машины (2–4 м, на высоте номера).</li>
+<li>Есть телевизор — подключите его к ноутбуку кабелем HDMI (Win + P → «Повторяющийся»).</li>
+<li>Нажмите «Скачать файл для ноутбука» и дважды щёлкните скачанный <b>OilBook-tablo.bat</b>. Если Windows пишет «Система Windows защитила компьютер» — «Подробнее» → «Выполнить в любом случае». Можно и без файла: откройте ссылку «Ноутбук + веб-камера» в Chrome.</li>
+<li>Браузер спросит доступ к камере — «Разрешить».</li>
+<li>Табло откроется на весь экран, камера — маленьким окошком в углу. Нажмите на окошко — откроются настройки (выбор камеры, «Что видит модель»), кнопка «Табло» — обратно.</li>
+</ol>
+<div class="hp-tip">Файл сам добавляется в автозапуск — табло откроется само при включении ноутбука. В настройках Windows → «Питание» поставьте «Спящий режим: никогда».</div>
+<p><b>2. Телефон + Smart TV</b></p>
+<ol class="hp-steps">
+<li>На телевизоре откройте в браузере ссылку «Для Smart TV».</li>
+<li>Телефон закрепите у въезда, откройте в Chrome ссылку «Для телефона у въезда», разрешите камеру. Телефон держите на зарядке.</li>
+</ol>
+<p><b>3. IP-камера + компьютер</b></p>
+<ol class="hp-steps">
+<li>Нужен компьютер с Windows 10/11, который работает весь день, подключённый к тому же роутеру, что и камера. И пароль камеры (его знает мастер, который ставил камеру).</li>
+<li>На этом компьютере нажмите «Скачать программу для IP-камеры».</li>
+<li>Правой кнопкой по архиву → «Извлечь все» (например, в папку OilBook-kamera на диске C). Из архива напрямую не запускайте.</li>
+<li>Дважды щёлкните <b>OilBook-kamera.bat</b>. В первый раз программа 5–10 минут сама скачивает всё нужное — просто подождите.</li>
+<li>Программа сама найдёт камеры в сети и покажет список. Введите номер своей камеры (одна — просто Enter), затем логин (обычно admin — Enter) и пароль камеры. Канал — Enter (для регистратора — номер канала камеры).</li>
+<li>Откроется окно с видом камеры, затем «ГОТОВО» и «Жду машину…». Окно не закрывайте (можно свернуть). Программа сама запускается при включении компьютера.</li>
+<li>Телевизор: ссылка «Для Smart TV» в браузере телевизора или телевизор по HDMI к этому компьютеру и ссылка в Chrome на весь экран (F11).</li>
+</ol>
+<div class="hp-tip">Работает ли камера, видно в «Моя точка»: зелёная точка «Камера работает». Видео никуда не отправляется — на сервер уходит только текст номера.</div>
+<p><b>Если не работает</b></p>
+<ul>
+<li><b>«Камера не найдена»</b> — камера и компьютер не в одной сети или камера без питания. Знаете IP — введите его вручную.</li>
+<li><b>«Видео с камеры не получено»</b> — чаще всего неверный пароль: откройте IP камеры в браузере и войдите тем же логином. Hikvision: Конфигурация → Сеть → Расширенные → включите RTSP. После 5–7 неверных паролей Hikvision блокирует вход на 30 минут.</li>
+<li><b>Номер не появляется на табло</b> — номер мелкий или виден под углом: поставьте камеру ближе, угол к номеру не больше 30°, ночью нужна подсветка.</li>
+<li><b>«Камера не на связи»</b> в «Моя точка» — выключен компьютер/ноутбук, закрыта программа или нет интернета.</li>
+<li><b>Браузер не показывает камеру</b> — нажмите на замок слева от адреса → «Камера» → «Разрешить».</li>
+</ul>
+"""),
+uz=("Kirishdagi tablo: kamera va televizorni ulash", """
+<p>Mashina boksga kirganda kamera davlat raqamini o'zi taniydi, televizorda esa mijozga salom, oldingi almashtirish va nimani almashtirish vaqti kelgani chiqadi. Usta panelda «Mashina keldi …» kartochkasini ko'radi. Barcha havola va fayllar — <b>«Mening nuqtam» → «Kirishdagi tablo»</b> bo'limida.</p>
+<p><b>Uchta usuldan birini tanlang:</b></p>
+<ul>
+<li><b>1. Noutbuk + veb-kamera</b> — eng oson, hech narsa o'rnatilmaydi.</li>
+<li><b>2. Telefon + Smart TV</b> — eski telefon va brauzerli televizor bo'lsa.</li>
+<li><b>3. IP-kamera (Hikvision, Dahua va boshqalar) + kompyuter.</b></li>
+</ul>
+<p><b>1. Noutbuk + veb-kamera</b></p>
+<ol class="hp-steps">
+<li>Veb-kamerani noutbukka USB orqali ulang va mashina to'xtaydigan joyga qarating (2–4 metr, raqam balandligida).</li>
+<li>Televizor bo'lsa — uni noutbukka HDMI kabel bilan ulang (Win + P → «Takrorlash / Повторяющийся»).</li>
+<li>«Noutbuk uchun faylni yuklab olish» tugmasini bosing va yuklangan <b>OilBook-tablo.bat</b> faylini ikki marta bosing. Windows «Компьютер защищён» desa — «Подробнее» → «Выполнить в любом случае». Faylsiz ham bo'ladi: «Noutbuk + veb-kamera» havolasini Chrome'da oching.</li>
+<li>Brauzer kameraga ruxsat so'raydi — «Ruxsat berish / Разрешить» ni bosing.</li>
+<li>Tablo butun ekranda ochiladi, kamera — burchakda kichik oynada. Kamera oynasini bossangiz, sozlamalar ochiladi (boshqa kamerani tanlash, «Model nimani ko'radi»). «Tablo» tugmasi — orqaga qaytish.</li>
+</ol>
+<div class="hp-tip">Fayl o'zini avtoyuklashga qo'shadi — noutbuk yoqilganda tablo o'zi ochiladi. Windows sozlamalari → «Quvvat / Питание» da «Uyqu rejimi: hech qachon» ni qo'ying.</div>
+<p><b>2. Telefon + Smart TV</b></p>
+<ol class="hp-steps">
+<li>Televizor brauzerida «Smart TV uchun» havolasini oching.</li>
+<li>Telefonni kirish joyiga mahkamlang, «Kirishdagi telefon uchun» havolasini Chrome'da oching, kameraga ruxsat bering. Telefon zaryadga ulangan bo'lsin.</li>
+</ol>
+<p><b>3. IP-kamera + kompyuter</b></p>
+<ol class="hp-steps">
+<li>Kerak: kun bo'yi yoqiq turadigan Windows 10/11 kompyuter, kamera bilan bitta routerga ulangan bo'lsin. Va kamera paroli (kamerani o'rnatgan usta biladi).</li>
+<li>Shu kompyuterda «IP-kamera uchun dasturni yuklab olish» ni bosing.</li>
+<li>Arxiv ustida sichqonchaning o'ng tugmasi → «Hammasini chiqarish / Извлечь все» (masalan, C diskidagi OilBook-kamera papkasiga). Arxiv ichidan to'g'ridan-to'g'ri ishga tushirmang.</li>
+<li><b>OilBook-kamera.bat</b> ni ikki marta bosing. Birinchi marta dastur 5–10 daqiqa kerakli hamma narsani o'zi yuklaydi — shunchaki kuting.</li>
+<li>Dastur tarmoqdagi kameralarni o'zi topib, ro'yxatini chiqaradi. Kamerangiz raqamini yozing (bitta bo'lsa — Enter), keyin login (odatda admin — Enter) va kamera parolini yozing. Kanal — Enter (registrator orqali bo'lsa — kamera ulangan kanal raqami).</li>
+<li>Kamera ko'rinishi oynada ochiladi, keyin «TAYYOR» va «Mashina kutilmoqda…» chiqadi. Oynani yopmang (kichraytirish mumkin). Kompyuter yoqilganda dastur o'zi ishga tushadi.</li>
+<li>Televizor: Smart TV brauzerida «Smart TV uchun» havolasi, yoki televizorni shu kompyuterga HDMI bilan ulang va havolani Chrome'da butun ekranda oching (F11).</li>
+</ol>
+<div class="hp-tip">Kamera ishlayotganini «Mening nuqtam» da ko'rasiz: yashil nuqta «Kamera ishlayapti». Video hech qayerga yuborilmaydi — serverga faqat raqam matni boradi.</div>
+<p><b>Ishlamasa</b></p>
+<ul>
+<li><b>«Kamera topilmadi»</b> — kamera va kompyuter bitta tarmoqda emas yoki kameraga tok kelmayapti. IP manzilni bilsangiz, qo'lda yozing.</li>
+<li><b>«Kameradan video olib bo'lmadi»</b> — ko'pincha parol noto'g'ri: kamera IP manzilini brauzerda oching va shu login bilan kiring. Hikvision: Konfiguratsiya → Tarmoq → Kengaytirilgan → RTSP ni yoqing. 5–7 marta noto'g'ri parol kiritilsa, Hikvision 30 daqiqaga bloklaydi.</li>
+<li><b>Raqam tabloda chiqmayapti</b> — raqam kichik yoki qiyshiq ko'rinyapti: kamerani yaqinroq qo'ying, raqamga burchak 30° dan oshmasin, kechasi yoritish kerak.</li>
+<li>«Mening nuqtam» da <b>«Kamera aloqada emas»</b> — kompyuter/noutbuk o'chgan, dastur yopilgan yoki internet yo'q.</li>
+<li><b>Brauzer kamerani ko'rsatmayapti</b> — manzil satri chapidagi qulf belgisini bosing → «Kamera» → «Ruxsat berish».</li>
+</ul>
+""")),
+
 dict(id="repeat", sec="service", roles=ALL, go="add",
 kw="повторить прошлую замену постоянный клиент takrorlash doimiy mijoz",
 ru=("Постоянный клиент: повторить прошлую замену", """

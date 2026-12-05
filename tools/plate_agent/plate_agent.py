@@ -7,16 +7,23 @@
 телевизоре и карточка мастеру в панели. Видео никуда не отправляется, на
 сервер уходит только текст номера.
 
-    python plate_agent.py setup   — первая настройка (ссылка, камера, зона)
-    python plate_agent.py         — работа (запускайте start.bat)
+Владельцу ничего не нужно знать про Python: OilBook-kamera.bat сам скачивает
+маленький Python в эту папку, ставит компоненты и запускает программу. При
+первом запуске программа сама ищет камеры в сети и спрашивает только пароль
+камеры (адрес сайта и токен точки уже лежат в config.json из панели).
+
+    python plate_agent.py setup   — настройка заново (Sozlash.bat)
+    python plate_agent.py         — работа (OilBook-kamera.bat)
 """
 import json
 import math
 import os
 import re
+import socket
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -146,9 +153,13 @@ WIN_INSETS = ((0.0, 0.0), (0.06, 0.14))
 LOCK_MISSES = 15      # столько кадров подряд без номера — отпускаем «удачную» рамку
 
 
+HEARTBEAT = 60        # секунды: «я работаю» на сайт — владелец видит в панели, что камера жива
+
+
 def parse_scanner_link(link):
-    """Ссылка из «Моя точка» → (адрес сайта, токен табло)."""
-    m = re.match(r"^\s*(https?://[^/\s]+)/scanner/([A-Za-z0-9_\-]+)\s*$", link or "")
+    """Любая ссылка табло из «Моя точка» (/scanner/, /display/, /kiosk/) →
+    (адрес сайта, токен табло)."""
+    m = re.match(r"^\s*(https?://[^/\s]+)/(?:scanner|display|kiosk)/([A-Za-z0-9_\-]+)/?\s*$", link or "")
     return (m.group(1), m.group(2)) if m else (None, None)
 
 
@@ -156,8 +167,96 @@ def hikvision_rtsp(ip, user, password, channel="101"):
     return f"rtsp://{quote(user, safe='')}:{quote(password, safe='')}@{ip}:554/Streaming/Channels/{channel}"
 
 
-def dahua_rtsp(ip, user, password):
-    return f"rtsp://{quote(user, safe='')}:{quote(password, safe='')}@{ip}:554/cam/realmonitor?channel=1&subtype=0"
+def dahua_rtsp(ip, user, password, channel=1):
+    return f"rtsp://{quote(user, safe='')}:{quote(password, safe='')}@{ip}:554/cam/realmonitor?channel={channel}&subtype=0"
+
+
+HIK_MARKERS = ("hikvision", "hiwatch", "app-webs", "dnvrs-webs", "doc/page/login.asp", "/doc/index.html", "/isapi/")
+DAHUA_MARKERS = ("dahua", "rpc2_login", "web service", "imou", "/rpc2")
+
+
+def camera_brand(ip):
+    """Фирма камеры по её веб-странице (без пароля): "hik", "dahua" или None.
+    Нужна, чтобы с неверным паролем не перебирать много адресов: Hikvision
+    после нескольких неверных паролей блокирует вход на 30 минут."""
+    import requests
+    try:
+        r = requests.get(f"http://{ip}/", timeout=3, allow_redirects=True)
+        text = (" ".join(f"{k}: {v}" for k, v in r.headers.items()) + " " + r.url + " " + r.text[:20000]).lower()
+    except Exception:
+        return None
+    if any(m in text for m in HIK_MARKERS):
+        return "hik"
+    if any(m in text for m in DAHUA_MARKERS):
+        return "dahua"
+    return None
+
+
+BRAND_NAMES = {"hik": "Hikvision / HiWatch", "dahua": "Dahua / Imou"}
+
+
+def rtsp_candidates(ip, user, password, channel=1, brand=None):
+    """Какой фирмы камера — не спрашиваем. Фирма известна — один-два адреса
+    её видео; неизвестна — пробуем адреса самых частых фирм по очереди
+    (Hikvision/HiWatch, Dahua/Imou, старые Hikvision, общие варианты)."""
+    u, pw = quote(user, safe=""), quote(password, safe="")
+    base = f"rtsp://{u}:{pw}@{ip}:554"
+    if brand == "hik":
+        return [hikvision_rtsp(ip, user, password, f"{channel}01"), f"{base}/h264/ch{channel}/main/av_stream"]
+    if brand == "dahua":
+        return [dahua_rtsp(ip, user, password, channel)]
+    return [
+        hikvision_rtsp(ip, user, password, f"{channel}01"),
+        dahua_rtsp(ip, user, password, channel),
+        f"{base}/h264/ch{channel}/main/av_stream",
+        f"{base}/Streaming/Channels/{channel}",
+        f"{base}/live/ch{channel - 1}",
+        f"{base}/stream1",
+        f"{base}/11",
+        f"{base}/",
+    ]
+
+
+def local_networks():
+    """Сети, в которых этот компьютер (192.168.1.x и т.п.) — там и ищем камеры."""
+    ips = set()
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))   # пакет не отправляется — только узнаём свой адрес
+        ips.add(s.getsockname()[0])
+        s.close()
+    except OSError:
+        pass
+    try:
+        for ip in socket.gethostbyname_ex(socket.gethostname())[2]:
+            ips.add(ip)
+    except OSError:
+        pass
+    nets = []
+    for ip in sorted(ips):
+        if ip.startswith(("127.", "169.254.")):
+            continue
+        net = ip.rsplit(".", 1)[0]
+        if net not in nets:
+            nets.append(net)
+    return nets
+
+
+def find_cameras():
+    """Адреса в локальной сети, где открыт порт видео 554 (RTSP), — это
+    камеры и видеорегистраторы. Занимает несколько секунд."""
+    def probe(ip):
+        try:
+            with socket.create_connection((ip, 554), timeout=0.6):
+                return ip
+        except OSError:
+            return None
+    targets = [f"{net}.{i}" for net in local_networks() for i in range(1, 255)]
+    if not targets:
+        return []
+    with ThreadPoolExecutor(max_workers=128) as pool:
+        found = [ip for ip in pool.map(probe, targets) if ip]
+    return sorted(found, key=lambda a: tuple(int(x) for x in a.split(".")))
 
 
 def hide_password(url):
@@ -255,11 +354,11 @@ class FrameReader(threading.Thread):
             cap = cv2.VideoCapture(self.url, cv2.CAP_FFMPEG)
             if not cap.isOpened():
                 self.connected = False
-                log("Камера не отвечает — проверьте IP, логин и пароль. Повтор через 10 с…")
+                log("Kamera javob bermayapti — quvvat va kabelni tekshiring, 10 soniyadan keyin qayta… / Камера не отвечает, повтор через 10 с")
                 time.sleep(10)
                 continue
             self.connected = True
-            log("Камера подключена: " + hide_password(self.url))
+            log("Kamera ulandi / Камера подключена: " + hide_password(self.url))
             fails = 0
             while fails < 50:
                 ok, frame = cap.read()
@@ -273,7 +372,7 @@ class FrameReader(threading.Thread):
                     self.frame_no += 1
             cap.release()
             self.connected = False
-            log("Связь с камерой потеряна — переподключаюсь…")
+            log("Kamera bilan aloqa uzildi — qayta ulanmoqda… / Связь с камерой потеряна — переподключаюсь…")
             time.sleep(3)
 
     def latest(self):
@@ -281,16 +380,81 @@ class FrameReader(threading.Thread):
             return self.frame, self.frame_no
 
 
-def grab_one_frame(url, timeout=20):
-    reader = FrameReader(url)
-    reader.start()
-    end = time.time() + timeout
-    while time.time() < end:
-        frame, _ = reader.latest()
-        if frame is not None:
-            return frame
-        time.sleep(0.2)
-    return None
+def grab_one_frame(url, timeout=10):
+    """Один кадр с камеры или None (неверный пароль/адрес, RTSP выключен)."""
+    import cv2
+    params = [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, timeout * 1000, cv2.CAP_PROP_READ_TIMEOUT_MSEC, timeout * 1000]
+    try:
+        cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG, params)
+    except (TypeError, cv2.error):   # старый OpenCV без параметров
+        cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG)
+    try:
+        if not cap.isOpened():
+            return None
+        end = time.time() + timeout
+        while time.time() < end:
+            ok, frame = cap.read()
+            if ok and frame is not None:
+                return frame
+        return None
+    finally:
+        cap.release()
+
+
+def show_preview(frame, box):
+    """Окно «что видит камера» — владелец сразу видит, туда ли она смотрит.
+    Номер, если он есть в кадре, обведён зелёной рамкой."""
+    try:
+        import cv2
+        img = frame.copy()
+        if box:
+            x1, y1, x2, y2 = (int(v) for v in box)
+            cv2.rectangle(img, (x1, y1), (x2, y2), (0, 220, 0), 3)
+        h, w = img.shape[:2]
+        k = min(1.0, 1000 / max(w, 1))
+        if k < 1:
+            img = cv2.resize(img, (int(w * k), int(h * k)))
+        title = "OilBook - kamera (oynani yoping / any key)"
+        cv2.imshow(title, img)
+        cv2.waitKey(12000)
+        cv2.destroyAllWindows()
+    except Exception:
+        pass
+
+
+def install_autostart():
+    """Программа запускается сама при включении компьютера: в папку
+    «Автозагрузка» Windows кладём маленький .bat, который открывает
+    OilBook-kamera.bat свёрнутым."""
+    if os.name != "nt":
+        return False
+    startup = os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Start Menu",
+                           "Programs", "Startup")
+    main_bat = os.path.join(HERE, "OilBook-kamera.bat")
+    if not os.path.isdir(startup) or not os.path.exists(main_bat):
+        return False
+    try:
+        with open(os.path.join(startup, "OilBook-kamera.bat"), "w", encoding="utf-8", newline="") as f:
+            f.write(f'@echo off\r\nstart "OilBook kamera" /min "{main_bat}"\r\n')
+        return True
+    except OSError:
+        return False
+
+
+def heartbeat(cfg, reader):
+    """Раз в минуту «я работаю» — в «Моя точка» видно, что камера на связи."""
+    import requests
+    for _ in range(30):   # сначала даём камере подключиться (до 30 с), иначе первый сигнал — «камера не отвечает»
+        if reader.connected:
+            break
+        time.sleep(1)
+    while True:
+        try:
+            requests.post(f"{cfg['server']}/api/anpr/{cfg['token']}/ping",
+                          json={"source": "ipcam", "camera": bool(reader.connected)}, timeout=10)
+        except Exception:
+            pass
+        time.sleep(HEARTBEAT)
 
 
 # --- первая настройка ---
@@ -301,57 +465,95 @@ def ask(prompt, default=None):
 
 
 def setup():
-    import cv2
     cfg = load_config() or {}
     print()
-    print("=== Настройка камеры для табло OilBook / OilBook tablosi uchun kamerani sozlash ===")
-    print("1) Панель OilBook → «Моя точка» → «Табло у входа»: скопируйте ссылку для телефона (/scanner/…).")
-    print("   OilBook paneli → «Mening nuqtam» → «Kirishdagi tablo»: telefon uchun havolani (/scanner/…) nusxalang.")
-    while True:
-        link = ask("Вставьте ссылку / Havolani joylang")
-        server, token = parse_scanner_link(link)
-        if server:
-            break
-        print("   Нужна ссылка вида / Havola shunday bo'lishi kerak: https://oilbook.uz/scanner/AbC123…")
+    print("=" * 64)
+    print("  OilBook — kamerani tabloga ulash / подключение камеры к табло")
+    print("=" * 64)
+    server, token = cfg.get("server"), cfg.get("token")
+    if not (server and token):
+        # архив скачан не из панели (или старый) — нужна ссылка табло
+        print("Panel → «Mening nuqtam» → «Kirishdagi tablo»: istalgan havolani nusxalang.")
+        print("Панель → «Моя точка» → «Табло у входа»: скопируйте любую ссылку.")
+        while True:
+            server, token = parse_scanner_link(ask("Havola / Ссылка"))
+            if server:
+                break
+            print("   Masalan / Например: https://oilbook.uz/scanner/AbC123…")
+        cfg.update({"server": server, "token": token})
+        save_config(cfg)
 
-    print()
-    print("2) Какая камера? / Qaysi kamera?   1 — Hikvision   2 — Dahua   3 — другая / boshqa (RTSP)")
-    kind = ask("Номер варианта / Variant raqami", "1")
-    if kind in ("1", "2"):
-        ip = ask("IP камеры / Kamera IP manzili (192.168.1.64)")
-        user = ask("Логин / Login", "admin")
-        password = ask("Пароль / Parol")
-        url = hikvision_rtsp(ip, user, password) if kind == "1" else dahua_rtsp(ip, user, password)
-    else:
-        url = ask("RTSP-адрес / RTSP manzil (rtsp://…)")
+    url, frame = None, None
+    while frame is None:
+        print()
+        log("Tarmoqda kameralar qidirilmoqda… / Ищу камеры в сети…")
+        cams = find_cameras()
+        brands = {}
+        if cams:
+            with ThreadPoolExecutor(max_workers=16) as pool:
+                brands = dict(zip(cams, pool.map(camera_brand, cams)))
+            print("Topilgan kameralar / Найдены камеры:")
+            for n, ip in enumerate(cams, 1):
+                name = BRAND_NAMES.get(brands.get(ip), "")
+                print(f"   {n}) {ip}" + (f"  — {name}" if name else ""))
+            print("Kerakli kamera raqamini yoki IP manzilini yozing (Enter — 1).")
+            print("Введите номер камеры из списка или её IP (Enter — 1).")
+            pick = ask("Kamera / Камера", "1")
+            ip = cams[int(pick) - 1] if pick.isdigit() and 1 <= int(pick) <= len(cams) else pick
+        else:
+            print("Kamera topilmadi. Kamera va kompyuter bitta routerga ulanganini tekshiring.")
+            print("Камера не найдена. Проверьте, что камера и компьютер подключены к одному роутеру.")
+            print("IP manzilni bilsangiz, yozing (masalan 192.168.1.64) yoki Enter — qayta qidirish.")
+            ip = ask("IP")
+            if not ip:
+                continue
+        if ip.lower().startswith("rtsp://"):
+            candidates = [ip]
+        else:
+            user = ask("Login", "admin")
+            password = ask("Kamera paroli / Пароль камеры")
+            ch = ask("Kanal (registrator bo'lsa; kamera — Enter) / Канал (для регистратора)", "1")
+            ch = int(ch) if ch.isdigit() and int(ch) > 0 else 1
+            ip = ip.strip()
+            brand = brands.get(ip) if ip in brands else camera_brand(ip)
+            candidates = rtsp_candidates(ip, user, password, ch, brand)
+        log("Kameraga ulanmoqda… / Подключаюсь к камере…")
+        for cand in candidates:
+            frame = grab_one_frame(cand, timeout=8)
+            if frame is not None:
+                url = cand
+                break
+        if frame is None:
+            print()
+            print("Kameradan video olib bo'lmadi. Ko'pincha sabab — parol noto'g'ri.")
+            print("Parolni tekshiring: kompyuter brauzerida kamera IP manzilini oching va shu login/parol bilan kiring.")
+            print("Видео с камеры не получено. Чаще всего — неверный пароль: откройте IP камеры")
+            print("в браузере и войдите тем же логином/паролем. Пробуем ещё раз.")
 
-    print()
-    log("Подключаюсь к камере (до 20 с)… / Kameraga ulanmoqda (20 soniyagacha)…")
-    frame = grab_one_frame(url)
-    if frame is None:
-        print("Не удалось получить кадр с камеры. Проверьте IP, логин, пароль и что компьютер в той же сети.")
-        print("Kameradan kadr olib bo'lmadi. IP, login, parolni va kompyuter shu tarmoqdaligini tekshiring.")
-        sys.exit(1)
-
-    # рамку больше не рисуем: номер в кадре находит «искатель» сам
-    cfg.update({"server": server, "token": token, "rtsp": url})
-    cfg.pop("zone", None)
+    cfg.update({"rtsp": url})
+    cfg.pop("zone", None)   # рамку не рисуем: номер находит «искатель» сам
     save_config(cfg)
-    ensure_model(server)
+    log("Kamera ulandi / Камера подключена: " + hide_password(url))
+    ensure_model(cfg["server"])
     import onnxruntime as ort
     det = ort.InferenceSession(DET_PATH, providers=["CPUExecutionProvider"])
     box = detect_plate(det, frame)
     print()
     if box:
         plate_px = int(box[2] - box[0])
-        print(f"Номер на кадре найден автоматически (~{plate_px} пикс.). / Raqam avtomatik topildi (~{plate_px} piksel).")
+        print(f"Raqam kadrda topildi (~{plate_px} piksel). / Номер в кадре найден (~{plate_px} пикс.).")
         if plate_px < 120:
-            print("Номер мелкий — лучше поставить камеру ближе. / Raqam kichik — kamerani yaqinroq qo'ying.")
+            print("Raqam kichik — kamerani yaqinroq qo'ying yoki zum qiling. / Номер мелкий — поставьте камеру ближе.")
     else:
-        print("Сейчас номера в кадре нет — это нормально, если машины нет. Рамку рисовать не нужно, номер найдётся сам.")
-        print("Hozir kadrda raqam yo'q — mashina bo'lmasa, bu normal. Ramka chizish shart emas, raqam o'zi topiladi.")
+        print("Hozir kadrda raqam yo'q — mashina bo'lmasa, bu normal. Raqamni dastur o'zi topadi.")
+        print("Сейчас номера в кадре нет — это нормально, если машины нет. Номер найдётся сам.")
+    print("Kamera ko'rinishi oynada ochiladi (12 soniya). / Открываю окно с видом камеры.")
+    show_preview(frame, box)
+    if install_autostart():
+        print("Avtoyuklash yoqildi: kompyuter yonganda dastur o'zi ishga tushadi.")
+        print("Автозапуск включён: программа сама запустится при включении компьютера.")
     print()
-    print("Готово! Теперь запустите start.bat. / Tayyor! Endi start.bat ni ishga tushiring.")
+    print("TAYYOR! / ГОТОВО! Bu oynani yopmang — dastur ishlayapti. / Не закрывайте это окно.")
 
 
 # --- работа ---
@@ -402,8 +604,8 @@ def send_plate(cfg, plate):
 def run():
     cfg = load_config()
     if not cfg or not all(cfg.get(k) for k in ("server", "token", "rtsp")):
-        print("Сначала настройка: запустите setup.bat / Avval sozlash: setup.bat ni ishga tushiring")
-        sys.exit(1)
+        setup()   # первый запуск — сразу настройка, отдельный файл запускать не нужно
+        cfg = load_config()
     import onnxruntime as ort
     ensure_model(cfg["server"])
     sess = ort.InferenceSession(MODEL_PATH, providers=["CPUExecutionProvider"])
@@ -414,12 +616,13 @@ def run():
     except Exception as e:
         log(f"«Искатель» номера не загрузился ({e}) — работаю по зоне из настройки")
         if not cfg.get("zone"):
-            print("Запустите setup.bat ещё раз. / setup.bat ni qayta ishga tushiring.")
+            print("Sozlash.bat ni ishga tushiring. / Запустите Sozlash.bat.")
             sys.exit(1)
 
     reader = FrameReader(cfg["rtsp"])
     reader.start()
-    log("Жду машину… / Mashina kutilmoqda… (закройте окно, чтобы остановить)")
+    threading.Thread(target=heartbeat, args=(cfg, reader), daemon=True).start()
+    log("Mashina kutilmoqda… / Жду машину… (to'xtatish uchun oynani yoping)")
     hits, last_hit, last_sent, last_no, tick = {}, 0.0, {}, 0, 0
     lock_idx, lock_miss = 0, 0
     while True:
@@ -477,7 +680,7 @@ def run():
                     last_sent[plate] = now
                     log(f"На табло / Tabloda: {pretty(plate)}  ({round(conf * 100)}%)")
                 except Exception as e:
-                    log(f"Не удалось отправить номер ({e}) — проверьте интернет / Internetni tekshiring")
+                    log(f"Raqamni yuborib bo'lmadi — internetni tekshiring / Нет интернета ({e})")
         time.sleep(FRAME_PAUSE)
 
 
