@@ -4539,12 +4539,28 @@ async function loadMyShop() {
       ${s.anpr_token ? `<div style="margin-top:18px; padding-top:14px; border-top:1px solid var(--border);">
         <div style="font-weight:600; color:var(--text); margin-bottom:4px;"><i class="fa-solid fa-tv"></i> ${escapeHtml(T.myshop_display_title)}</div>
         <div class="hint-text" style="margin:0 0 6px;">${escapeHtml(T.myshop_display_hint)}</div>
+        ${myShopCameraHtml(s.camera)}
         ${myShopLinkRow(T.myshop_display_tv, '/display/' + encodeURIComponent(s.anpr_token))}
         ${myShopLinkRow(T.myshop_display_scanner, '/scanner/' + encodeURIComponent(s.anpr_token))}
+        ${myShopLinkRow(T.myshop_kiosk, '/kiosk/' + encodeURIComponent(s.anpr_token))}
+        <div class="hint-text" style="margin:8px 0 6px;">${escapeHtml(T.myshop_tv_bat_hint)}</div>
+        <a href="/download/oilbook-tv.bat?shop=${s.id}" style="display:inline-flex; align-items:center; gap:6px; height:40px; padding:0 14px; border-radius:10px; border:1px solid var(--border); background:#fff; color:var(--blue); font-weight:600; font-size:14px; text-decoration:none;"><i class="fa-solid fa-laptop"></i> ${escapeHtml(T.myshop_tv_bat_btn)}</a>
         <div class="hint-text" style="margin:12px 0 6px;">${escapeHtml(T.myshop_agent_hint)}</div>
-        <a href="/download/plate-agent.zip" style="display:inline-flex; align-items:center; gap:6px; height:40px; padding:0 14px; border-radius:10px; border:1px solid var(--border); background:#fff; color:var(--blue); font-weight:600; font-size:14px; text-decoration:none;"><i class="fa-solid fa-download"></i> ${escapeHtml(T.myshop_agent_btn)}</a>
+        <a href="/download/plate-agent.zip?shop=${s.id}" style="display:inline-flex; align-items:center; gap:6px; height:40px; padding:0 14px; border-radius:10px; border:1px solid var(--border); background:#fff; color:var(--blue); font-weight:600; font-size:14px; text-decoration:none;"><i class="fa-solid fa-download"></i> ${escapeHtml(T.myshop_agent_btn)}</a>
       </div>` : ''}
     </div>`).join('');
+}
+// «Камера работает / не на связи» — по сигналу «я работаю», который камера
+// (сканер, ноутбук-табло или программа для IP-камеры) шлёт раз в минуту
+function myShopCameraHtml(c) {
+  const box = (color, text) => `<div style="display:flex; align-items:center; gap:8px; margin:8px 0 2px; font-size:14px; color:var(--text);"><span style="flex:none; width:10px; height:10px; border-radius:50%; background:${color};"></span><span>${escapeHtml(text)}</span></div>`;
+  if (!c) return box('#B4B2A9', T.myshop_cam_never);
+  const src = T['myshop_cam_src_' + c.source] || '';
+  const ago = c.ago < 3600 ? staffFmt(T.myshop_cam_min, { n: Math.max(1, Math.round(c.ago / 60)) })
+                           : staffFmt(T.myshop_cam_hours, { n: Math.round(c.ago / 3600) });
+  if (c.ago > 180) return box('#E24B4A', staffFmt(T.myshop_cam_off, { ago: ago }) + (src ? ' · ' + src : ''));
+  if (!c.camera) return box('#BA7517', T.myshop_cam_nocam);
+  return box('#1D9E75', T.myshop_cam_ok + (src ? ' · ' + src : ''));
 }
 function myShopLinkRow(label, path) {
   const url = location.origin + path;

@@ -1,0 +1,105 @@
+OILBOOK — IP-KAMERANI TABLOGA ULASH (Hikvision, Dahua va boshqalar)
+=====================================================================
+
+Mashina boksga kirganda kamera davlat raqamini o'zi taniydi, televizorda
+mijozga salom, oldingi almashtirish va tavsiya chiqadi. Video hech qayerga
+yuborilmaydi — serverga faqat raqam matni boradi.
+
+NIMA KERAK
+----------
+  * Windows 10 yoki 11 kompyuter (kun bo'yi yoqiq turadigan).
+  * Kompyuter va kamera BITTA routerga ulangan bo'lsin (kabel yoki Wi-Fi).
+  * Kamera paroli (kamerani o'rnatgan usta biladi).
+  * Internet (birinchi ishga tushirishda ~150 MB yuklanadi).
+
+O'RNATISH (bir marta, 10 daqiqa)
+--------------------------------
+  1. Bu arxivni oching: arxiv ustida sichqonchaning o'ng tugmasi ->
+     "Hammasini chiqarish / Извлечь все" -> masalan C:\OilBook-kamera.
+     MUHIM: arxiv ichidan to'g'ridan-to'g'ri ishga tushirmang.
+
+  2. Papkadagi  OilBook-kamera.bat  faylini ikki marta bosing.
+     Windows "Компьютер защищён / Windows protected your PC" desa:
+     "Подробнее / More info" -> "Выполнить в любом случае / Run anyway".
+
+  3. Birinchi marta dastur 5-10 daqiqa kerakli hamma narsani (Python va
+     komponentlar) o'zi yuklaydi. Hech narsa bosmang, kuting.
+
+  4. Dastur tarmoqdagi kameralarni o'zi qidiradi va ro'yxat chiqaradi:
+         1) 192.168.1.64
+         2) 192.168.1.65
+     Kerakli kamera raqamini yozing va Enter bosing
+     (bitta kamera bo'lsa — shunchaki Enter).
+
+  5. Login — odatda "admin", shunchaki Enter bosing.
+     Kamera parolini yozing va Enter bosing.
+     Kanal — oddiy kamera uchun Enter. Kamera registrator (NVR) orqali
+     ulangan bo'lsa, kamera ulangan kanal raqamini yozing (1, 2, 3...).
+
+  6. Dastur kameraga ulanadi va kamera ko'rinishini oynada ko'rsatadi
+     (raqam bo'lsa, yashil ramka bilan). Keyin "TAYYOR" va
+     "Mashina kutilmoqda..." yoziladi.
+
+  7. Qora oynani YOPMANG — dastur shu oynada ishlaydi (kichraytirish
+     mumkin). Kompyuter yoqilganda dastur o'zi ishga tushadi.
+
+  Raqam tanilganda oynada shunday qator chiqadi:
+         10:42:15 Tabloda: 01 A 123 BC (96%)
+
+TELEVIZOR
+---------
+  * Smart TV: televizor brauzerida OilBook panelidagi
+    "Mening nuqtam" -> "Kirishdagi tablo" -> "Smart TV uchun" havolasini oching.
+  * Oddiy televizor: uni shu kompyuterga HDMI kabel bilan ulang, havolani
+    Chrome'da oching va F11 ni bosing (butun ekran).
+
+TEKSHIRISH
+----------
+  OilBook paneli -> "Mening nuqtam" -> "Kirishdagi tablo":
+  yashil nuqta "Kamera ishlayapti" bo'lsa — hammasi joyida.
+
+KAMERANI QANDAY QO'YISH KERAK
+-----------------------------
+  * Mashina to'xtaydigan joygacha 2-4 metr, raqam balandligida yoki biroz yuqori.
+  * Raqamga burchak 30 darajadan oshmasin (yon tomondan emas, oldidan).
+  * Kechasi yoritish yoki IK-yoritgichli kamera kerak.
+  * Polga "stop-chiziq" chizib qo'ysangiz, raqam doim yaxshi ko'rinadi.
+
+ISHLAMASA
+---------
+  "Kamera topilmadi"
+      Kamera va kompyuter bitta routerda emas yoki kameraga tok kelmayapti.
+      Kamera IP manzilini bilsangiz, qo'lda yozing.
+
+  "Kameradan video olib bo'lmadi"
+      Ko'pincha parol noto'g'ri. Kompyuter brauzerida kamera IP manzilini
+      oching (masalan http://192.168.1.64) va shu login/parol bilan kiring.
+      Hikvision: Konfiguratsiya -> Tarmoq -> Kengaytirilgan sozlamalar ->
+      RTSP ni yoqing. Diqqat: 5-7 marta noto'g'ri parol kiritilsa, Hikvision
+      kamerasi 30 daqiqaga bloklanadi — kuting.
+
+  Raqam tabloda chiqmayapti
+      Raqam kichik yoki qiyshiq ko'rinyapti: kamerani yaqinroq qo'ying yoki
+      zum qiling. Sozlash.bat ni ishga tushirib, kamera ko'rinishini tekshiring.
+
+  Panelda "Kamera aloqada emas"
+      Kompyuter o'chgan, qora oyna yopilgan yoki internet yo'q.
+      OilBook-kamera.bat ni qayta ishga tushiring.
+
+  Boshqa kamera yoki yangi parol
+      Qora oynani yoping va Sozlash.bat ni ishga tushiring.
+
+Sozlamalar shu papkadagi config.json faylida (kamera paroli ham shu yerda) —
+bu faylni begonalarga bermang.
+
+
+КРАТКО ПО-РУССКИ
+----------------
+  1. Распакуйте архив (правой кнопкой -> «Извлечь все»), например в C:\OilBook-kamera.
+  2. Запустите OilBook-kamera.bat. В первый раз программа 5-10 минут сама
+     скачивает всё нужное — подождите.
+  3. Программа сама найдёт камеры в сети: выберите свою, логин — Enter (admin),
+     введите пароль камеры, канал — Enter (для регистратора — номер канала).
+  4. Окно не закрывайте. Программа сама запускается при включении компьютера.
+  5. Телевизор: ссылка «Для Smart TV» из «Моя точка» -> «Табло у входа».
+  Сменить камеру или пароль — закройте окно и запустите Sozlash.bat.

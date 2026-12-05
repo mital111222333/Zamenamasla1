@@ -536,6 +536,20 @@ def _send_telegram_message(chat_id, text) -> bool:
 # одной точки не могла подсветить экран другой.
 _display_lock = threading.Lock()
 _display_states = {}
+# Когда камера точки последний раз дала о себе знать (сканер в браузере,
+# ноутбук-табло или программа для IP-камеры шлют «я работаю» раз в минуту):
+# shop_id -> {"at": time, "source": "webcam"|"laptop"|"ipcam", "camera": bool}.
+# Владелец видит в «Моя точка», работает ли камера, — не выезжая на точку.
+_camera_seen = {}
+
+
+def camera_status(shop_id):
+    with _display_lock:
+        st = _camera_seen.get(shop_id)
+    if not st:
+        return None
+    return {"ago": int(time.time() - st["at"]), "source": st.get("source") or "",
+            "camera": bool(st.get("camera", True))}
 
 # Марки и их модели — для кнопок-подсказок под полем «Модель» (самые
 # частые в Узбекистане — первыми). Названия марок не менять: они уже
@@ -4721,7 +4735,7 @@ TG_PANEL_JS = """<script>
     if (location.hash.indexOf('tgWebAppData') !== -1) sessionStorage.setItem('ob_tg', '1');
     inTg = !!(window.TelegramWebviewProxy || location.hash.indexOf('tgWebApp') !== -1 || sessionStorage.getItem('ob_tg') === '1');
   } catch (e) {}
-  var DL_RE = /^[/](api[/]export(_excel)?|api[/]products[/]import_template|api[/]suppliers[/][0-9]+[/]statement[.]xlsx|api[/]admin[/]income[/]export|download[/]plate-agent[.]zip)$/;
+  var DL_RE = /^[/](api[/]export(_excel)?|api[/]products[/]import_template|api[/]suppliers[/][0-9]+[/]statement[.]xlsx|api[/]admin[/]income[/]export|download[/]plate-agent[.]zip|download[/]oilbook-tv[.]bat)$/;
   function tg() { var w = window.Telegram && window.Telegram.WebApp; return (w && w.initData) ? w : null; }
   window.obDownload = function (u) { if (!(tg() && route(u, false))) location.href = u; };
   if (!inTg) return;
@@ -5657,6 +5671,7 @@ def _shop_contacts(shop: dict) -> dict:
             "hours": shop.get("hours") or "", "lat": shop.get("lat"), "lon": shop.get("lon"),
             # токен табло/сканера — только своей точке и её владельцу
             "anpr_token": shop.get("anpr_token") or "",
+            "camera": camera_status(shop["id"]),
             "offer_pct": int(shop.get("offer_pct") or 0)}
 
 
@@ -5780,7 +5795,7 @@ def tg_panel_entry():
 
 _TG_DL_PATH_RE = re.compile(r"^/(api/export(_excel)?|api/products/import_template|"
                             r"api/suppliers/\d+/statement\.xlsx|api/admin/income/export|"
-                            r"download/plate-agent\.zip)(\?[^#]*)?$")
+                            r"download/plate-agent\.zip|download/oilbook-tv\.bat)(\?[^#]*)?$")
 _TG_DL_MAX_BYTES = 45 * 1024 * 1024  # бот может отправить файл до 50 МБ
 
 
