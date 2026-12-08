@@ -40,7 +40,7 @@ def _login(env, employee=False):
 def test_home_texts_in_both_languages():
     import panel_template
     src = open(panel_template.__file__, encoding="utf-8").read()
-    keys = set(re.findall(r"\bT\.(home_[a-z_]+|tab_home)\b", src))
+    keys = set(re.findall(r"\bT\.(home_[a-z_]+|tab_home|st_[a-z0-9_]+|dow_short)\b", src))
     assert "tab_home" in keys and len(keys) > 15
     for k in keys:
         assert i18n.RU.get(k) and i18n.UZ.get(k), k

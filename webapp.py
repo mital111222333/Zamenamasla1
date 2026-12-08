@@ -1867,6 +1867,7 @@ def index():
     import json as _json
     shop = db.get_shop(g.shop_id)
     _has_staff = (not g.is_employee) and bool(db.list_shop_employees(g.shop_id))
+    _ff = features.for_shop(shop)
     html = render_template_string(
         PAGE, brands=CAR_BRANDS, car_models=CAR_MODELS, service_types=SERVICE_TYPES,
         shop_name=session.get("shop_name") or "Замена масла",
@@ -1889,8 +1890,10 @@ def index():
         sub_banner=_sub_banner(shop),
         sub_ro=_sub_ro_ctx(),
         is_sub_owner=_is_sub_owner(),
-        a3d=features.enabled("design_a3d", shop),
+        a3d=_ff["design_a3d"],
         a3d_v=A3D_CSS_V,
+        home_on=_ff["design_a3d"] or _ff["home_widgets"],
+        steps_on=_ff["add_steps"],
         **_help_context(shop),
     )
     resp = make_response(html)
@@ -6414,6 +6417,10 @@ security.set_notifier(_security_notify)
 def run_webapp():
     port = int(os.environ.get("PORT", 8000))
     db.init_db()
+    try:
+        features.migrate()
+    except Exception as e:
+        logger.error(f"Переключатели бета-теста: {e}")
     # проверка переменных окружения — итог в логах сервера при каждом запуске
     problems = security.log_env_report()
     crit = [m for lvl, m in problems if lvl == "critical"]

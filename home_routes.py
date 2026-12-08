@@ -27,6 +27,21 @@ def _recent(shop_id: int, limit: int = 4) -> list:
              "at": r["created_at"], "cost": r["cost"] or 0} for r in rows]
 
 
+def _week(shop_id: int) -> list:
+    """Выручка по дням за последние 7 дней (сегодня — последний столбик)."""
+    from datetime import datetime, timedelta
+    days = [(datetime.now() - timedelta(days=i)).strftime("%Y-%m-%d") for i in range(6, -1, -1)]
+    with db.get_conn() as conn:
+        rows = conn.execute("""
+            SELECT oc.change_date AS d, COALESCE(SUM(oc.cost), 0) AS t
+            FROM oil_changes oc JOIN cars c ON c.id = oc.car_id
+            WHERE c.shop_id=? AND oc.cost IS NOT NULL AND oc.change_date >= ?
+            GROUP BY oc.change_date
+        """, (shop_id, days[0])).fetchall()
+    got = {r["d"]: r["t"] or 0 for r in rows}
+    return [{"d": d, "t": got.get(d, 0)} for d in days]
+
+
 @app.route("/api/home")
 @login_required
 def api_home():
@@ -43,6 +58,10 @@ def api_home():
         out["revenue_today"] = t
         out["revenue_yesterday"] = y
         out["pct"] = round((t - y) * 100.0 / y, 1) if y else None
+        out["week"] = _week(sid)
+        mon = rev.get("month") or {}
+        out["avg_today"] = round(t / out["cars_today"]) if out["cars_today"] else 0
+        out["month_total"] = mon.get("total") or 0
 
     due = db.base_due(sid)
     counts = due.get("counts") or {}

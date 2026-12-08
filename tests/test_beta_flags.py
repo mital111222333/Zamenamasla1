@@ -54,7 +54,8 @@ def _is_new(html):
 
 
 def test_off_by_default_everyone_sees_old_design(env):
-    db.set_feature_mode("design_a3d", "off")
+    for k in ("design_a3d", "home_widgets", "add_steps"):
+        db.set_feature_mode(k, "off")
     db.set_shop_beta(env["a"], True)
     for sid in (env["a"], env["b"]):
         html = _client(env, sid).get("/").get_data(as_text=True)
@@ -136,14 +137,47 @@ def test_ensure_test_account_once_and_notifies(env):
     assert first is None and not sent
 
 
-def test_design_default_is_beta_only(env):
+def test_design_default_is_off_new_parts_beta(env):
     with db.get_conn() as conn:
-        conn.execute("DELETE FROM feature_flags WHERE key='design_a3d'")
+        conn.execute("DELETE FROM feature_flags WHERE key IN ('design_a3d','home_widgets','add_steps')")
         conn.commit()
     import features
-    assert features.modes()["design_a3d"] == "beta"
+    ms = features.modes()
+    assert ms["design_a3d"] == "off" and ms["home_widgets"] == "beta" and ms["add_steps"] == "beta"
     db.set_shop_beta(env["b"], False)
     assert '/ui/a3d.css' not in _client(env, env["b"]).get("/").get_data(as_text=True)
+
+
+def test_migration_turns_glass_off_once(env):
+    import features
+    with db.get_conn() as conn:
+        conn.execute("DELETE FROM feature_flags WHERE key LIKE '_mig_%'")
+        conn.commit()
+    db.set_feature_mode("design_a3d", "beta")
+    features.migrate()
+    assert features.modes()["design_a3d"] == "off"
+    db.set_feature_mode("design_a3d", "beta")   # владелец включил снова — повторно не выключаем
+    features.migrate()
+    assert features.modes()["design_a3d"] == "beta"
+    db.set_feature_mode("design_a3d", "off")
+
+
+def test_home_and_steps_only_for_beta(env):
+    db.set_feature_mode("design_a3d", "off")
+    db.set_feature_mode("home_widgets", "beta")
+    db.set_feature_mode("add_steps", "beta")
+    db.set_shop_beta(env["a"], True)
+    db.set_shop_beta(env["b"], False)
+    beta = _client(env, env["a"]).get("/").get_data(as_text=True)
+    plain = _client(env, env["b"]).get("/").get_data(as_text=True)
+    assert 'id="view-home"' in beta and 'class="hw-grid"' in beta and "/ui/a3d.css" not in beta
+    assert 'id="stBar"' in beta and 'st-on' in beta and 'data-cur="1"' in beta
+    assert 'id="view-home"' not in plain and 'id="stBar"' not in plain and 'data-tab="home"' not in plain
+    # «+ Замена» на главной больше нет — новая запись только кнопкой внизу
+    home = beta[beta.index('id="view-home"'):beta.index('id="view-add"')]
+    assert "openAddChooser" not in home and "showTab('add')" not in home
+    for k in ("home_widgets", "add_steps"):
+        db.set_feature_mode(k, "off")
 
 
 def test_sections_restyled_only_for_beta(env):
