@@ -2638,6 +2638,7 @@ if ('serviceWorker' in navigator) {
   </div>
 
   <div id="view-table" style="display:none;">
+    {% if a3d %}<h2 class="a3-title">{{ T.tab_table }}</h2>{% endif %}
     <div id="baseDue"></div>
     <div id="baseClientCount" style="font-size:13px; color:var(--hint); margin-bottom:8px;"></div>
     <div style="position:relative;">
@@ -2649,6 +2650,7 @@ if ('serviceWorker' in navigator) {
   </div>
 
   <div id="view-debts" style="display:none;">
+    {% if a3d %}<h2 class="a3-title">{{ T.tab_debts }}</h2>{% endif %}
     <div id="debtsSummary" class="dsum"></div>
     <div class="dtabs">
       <button type="button" id="dtab_active" class="on" onclick="setDebtTab('active')">{{ T.debts_tab_active }}</button>
@@ -2887,6 +2889,7 @@ if ('serviceWorker' in navigator) {
   </div>
 
   <div id="view-stats" style="display:none;">
+    {% if a3d %}<h2 class="a3-title">{{ T.home_reports }}</h2>{% endif %}
     <div class="subtabs">
       <div class="subtab active" id="substat-own" onclick="showStatsSubTab('own')">{{ T.stats_sub_own }}</div>
       <div class="subtab" id="substat-branches" onclick="showStatsSubTab('branches')" style="display:none;">{{ T.stats_sub_branches }}</div>
@@ -3060,6 +3063,7 @@ if ('serviceWorker' in navigator) {
 
   {% if warehouse_enabled and (not is_employee or store_enabled) %}
   <div id="view-warehouse" style="display:none;">
+    {% if a3d %}<h2 class="a3-title">{{ T.tab_warehouse }}</h2>{% endif %}
 
     {% if not is_employee %}
     <div class="subtabs">

@@ -144,3 +144,16 @@ def test_design_default_is_beta_only(env):
     assert features.modes()["design_a3d"] == "beta"
     db.set_shop_beta(env["b"], False)
     assert '/ui/a3d.css' not in _client(env, env["b"]).get("/").get_data(as_text=True)
+
+
+def test_sections_restyled_only_for_beta(env):
+    db.set_feature_mode("design_a3d", "beta")
+    db.set_shop_beta(env["a"], True)
+    db.set_shop_beta(env["b"], False)
+    beta = _client(env, env["a"]).get("/").get_data(as_text=True)
+    plain = _client(env, env["b"]).get("/").get_data(as_text=True)
+    assert beta.count('class="a3-title"') >= 4 and 'class="a3-title"' not in plain
+    css = env["webapp"].app.test_client().get("/ui/a3d.css").get_data(as_text=True)
+    for sel in (".plate-wrap", ".car-card::before", ".st-money", "#whSummaryCard::after", ".dsum", ".more-gl"):
+        assert sel in css, sel
+    db.set_feature_mode("design_a3d", "off")
