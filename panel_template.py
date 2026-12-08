@@ -2133,6 +2133,24 @@ if ('serviceWorker' in navigator) {
 
   /* ===== «Главная» с виджетами (нынешний дизайн) ===== */
   .hw { display:flex; flex-direction:column; gap:14px; }
+  .ws-grp { display:flex; gap:8px; overflow-x:auto; margin:0 0 10px; padding:2px 0 4px; scrollbar-width:none; }
+  .ws-grp::-webkit-scrollbar { display:none; }
+  .ws-grp button { flex:none; height:38px; padding:0 15px; border-radius:19px; border:1px solid #E2E8F0; background:#fff; color:#334155; font:inherit; font-size:14px; font-weight:700; cursor:pointer; }
+  .ws-grp button.on { background:#1D4ED8; border-color:#1D4ED8; color:#fff; }
+  .demo-bar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:0 0 12px; padding:10px 14px; border-radius:16px; background:#FFF7E6;
+    border:1px solid #FDE2B5; color:#7C4A03; font-size:13.5px; font-weight:600; }
+  .demo-bar span { flex:1; min-width:160px; }
+  .demo-bar a { flex:none; padding:7px 12px; border-radius:12px; background:#1D4ED8; color:#fff; text-decoration:none; font-weight:800; font-size:13px; }
+  .demo-tg { position:fixed; right:16px; bottom:calc(96px + env(safe-area-inset-bottom, 0px)); z-index:150; display:flex; align-items:center; gap:8px;
+    height:48px; padding:0 16px 0 12px; border-radius:24px; background:#229ED9; color:#fff; text-decoration:none; font-weight:800; font-size:14.5px;
+    box-shadow:0 10px 24px -6px rgba(34,158,217,.6); animation:hwIn .5s ease both .6s; }
+  .demo-tg i { font-size:24px; }
+  .demo-tg:active { transform:scale(.96); }
+  @media (min-width:900px) { .demo-tg { bottom:24px; right:24px; } }
+  @media (max-width:899px) { .demo-tg { display:none; } }
+  .demo-bar .demo-ask { background:#229ED9; display:inline-flex; align-items:center; gap:6px; }
+  .demo-tg-top { display:none; width:40px; height:40px; border-radius:20px; background:#229ED9; color:#fff; align-items:center; justify-content:center; font-size:22px; text-decoration:none; flex:none; }
+  @media (max-width:899px) { .demo-tg-top { display:flex; } }
   .bottom-bar .bb-dots { justify-content:center; }
   .bottom-bar .bb-dots i { font-size:24px; }
   .hw-top { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; }
@@ -2171,12 +2189,15 @@ if ('serviceWorker' in navigator) {
   .hw-body { display:flex; flex-direction:column; justify-content:flex-end; flex:1; min-width:0; gap:3px; margin-top:10px; }
   .hw-big { font-size:28px; font-weight:800; letter-spacing:-.02em; line-height:1.1; font-family:var(--font-mono); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; font-variant-numeric:tabular-nums; }
   .hw-big.xl { font-size:34px; }
+  .hw-big.md { font-size:23px; }
+  .hw-big.sm { font-size:20px; }
   .hw-big.neg { color:#DC2626; }
   .hw-sumrow { display:flex; align-items:baseline; gap:6px; min-width:0; }
   .hw-sumrow small { font-size:14px; color:#64748B; font-weight:600; flex:none; }
   .hw-ts { font-size:12.5px; font-weight:600; color:#64748B; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
   .hw-ts.bad { color:#DC2626; } .hw-ts.warn { color:#C2410C; } .hw-ts.ok { color:#15803D; }
-  @media (max-width:430px) { .hw-chev { display:none; } .hw-th { gap:8px; } .hw-tn { font-size:14.5px; } .hw-big { font-size:25px; } .hw-big.xl { font-size:30px; } }
+  @media (max-width:430px) { .hw-chev { display:none; } .hw-th { gap:8px; } .hw-tn { font-size:14.5px; } .hw-big { font-size:25px; } .hw-big.xl { font-size:30px; } .hw-big.md { font-size:21px; } .hw-big.sm { font-size:18px; }
+    .hw-sg { grid-template-columns:repeat(2,minmax(0,1fr)); } .hw-sc { flex-direction:row; align-items:baseline; gap:8px; } }
   /* выручка */
   .hw-rev { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
   .hw-rev-l { display:flex; flex-direction:column; gap:3px; min-width:0; }
@@ -2229,6 +2250,17 @@ if ('serviceWorker' in navigator) {
   .hw-oil b small { font-family:var(--font-body); color:#94A3B8; font-weight:600; }
   .hw-br .hw-oiln small { color:#94A3B8; font-weight:600; font-size:12px; }
   .hw-br { grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr) auto; }
+  .hw-brd .hw-oiln { display:flex; align-items:center; gap:8px; }
+  .hw-brd .hw-pl { width:22px; height:22px; font-size:11.5px; }
+  .hw-brd .hw-oilb i { background:linear-gradient(90deg,#FCD34D,#F59E0B); }
+  .hw-sg { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+  .hw-sc { display:flex; flex-direction:column; gap:2px; padding:9px 8px; border-radius:14px; background:#F8FAFC; min-width:0; }
+  .hw-sc b { font-size:22px; font-weight:800; font-family:var(--font-mono); line-height:1.1; }
+  .hw-sc small { font-size:11.5px; font-weight:700; line-height:1.2; color:#64748B; overflow-wrap:anywhere; }
+  .hw-sc.warn b { color:#C2410C; } .hw-sc.bad b { color:#DC2626; } .hw-sc.ok b { color:#15803D; } .hw-sc.mute b { color:#64748B; }
+  .hw-sc.warn { background:#FFF7ED; } .hw-sc.bad { background:#FEF2F2; } .hw-sc.ok { background:#F0FDF4; }
+  .hw-sv { display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-top:8px; font-size:13px; color:#64748B; font-weight:600; }
+  .hw-sv b { font-size:18px; color:#0F172A; font-family:var(--font-mono); white-space:nowrap; }
   .hw-recent { display:flex; flex-direction:column; }
   .hw-recent .hm-li { border-top:1px solid #EEF0F4; }
   .hw-recent .hm-li:first-child { border-top:0; }
@@ -2441,6 +2473,7 @@ if ('serviceWorker' in navigator) {
   </div>
 </div>
 
+{% if demo_tg %}<a class="demo-tg" href="https://t.me/{{ demo_tg }}" target="_blank" rel="noopener" aria-label="{{ T.demo_tg }}"><i class="fa-brands fa-telegram"></i><span>{{ T.demo_tg }}</span></a>{% endif %}
 <div class="container">
   <div class="topbar">
     <div style="display:flex; align-items:center; gap:10px; min-width:0;">
@@ -2450,9 +2483,10 @@ if ('serviceWorker' in navigator) {
         <div class="logo-sub brand-line"><span class="wordmark"><span class="wm-oil">Oil</span><span class="wm-book">Book</span></span>{% if is_employee %} · <span class="role-tag">{{ T.role_employee }}</span>{% elif is_branch %} · <span class="role-tag">{{ T.role_branch }}</span>{% endif %}</div>
       </div>
     </div>
-    <button class="lang-btn" onclick="switchLanguage()">{{ T.lang_switch_short }}</button>
+    <span style="display:flex; align-items:center; gap:8px;">{% if demo_tg %}<a class="demo-tg-top" href="https://t.me/{{ demo_tg }}" target="_blank" rel="noopener" aria-label="{{ T.demo_tg }}"><i class="fa-brands fa-telegram"></i></a>{% endif %}<button class="lang-btn" onclick="switchLanguage()">{{ T.lang_switch_short }}</button></span>
   </div>
 
+  {% if demo_session %}<div class="demo-bar"><i class="fa-solid fa-flask"></i><span>{{ T.demo_banner }}</span><a href="/register?lang={{ lang }}">{{ T.demo_reg }}</a>{% if demo_tg %}<a class="demo-ask" href="https://t.me/{{ demo_tg }}" target="_blank" rel="noopener"><i class="fa-brands fa-telegram"></i> {{ T.demo_tg }}</a>{% endif %}</div>{% endif %}
   {% if sub_banner %}{% if sub_banner.link %}<a class="sub-banner{% if sub_banner.ro %} ro{% endif %}" href="/subscription"><i class="fa-solid fa-credit-card"></i><span>{{ sub_banner.text }}</span><i class="fa-solid fa-chevron-right"></i></a>{% else %}<div class="sub-banner{% if sub_banner.ro %} ro{% endif %}"><i class="fa-solid fa-circle-info"></i><span>{{ sub_banner.text }}</span></div>{% endif %}{% endif %}
   <button type="button" class="ob-pill" id="obPill" onclick="obOpen()"></button>
   <div id="msg"></div>
@@ -2507,7 +2541,7 @@ if ('serviceWorker' in navigator) {
     };
     </script>
     {% endif %}
-    <div class="af-title"><span class="dot"></span><span class="af-t">{{ T.tab_add }}</span><span class="af-acts"><button type="button" class="af-price" onclick="showTab('price')"><i class="fa-solid fa-tags"></i><span>{{ T.tab_price }}</span></button><button type="button" class="af-price af-queue" onclick="showTab('queue')"><i class="fa-solid fa-list-ol"></i><span>{{ T.tab_queue }}</span><b id="afQueueN"></b></button></span><span class="af-keys">{{ T.rcpt_keys }}</span></div>
+    <div class="af-title"><span class="dot"></span><span class="af-t">{{ T.tab_add }}</span>{% if not steps_on %}<span class="af-acts"><button type="button" class="af-price" onclick="showTab('price')"><i class="fa-solid fa-tags"></i><span>{{ T.tab_price }}</span></button><button type="button" class="af-price af-queue" onclick="showTab('queue')"><i class="fa-solid fa-list-ol"></i><span>{{ T.tab_queue }}</span><b id="afQueueN"></b></button></span>{% endif %}<span class="af-keys">{{ T.rcpt_keys }}</span></div>
     {% if steps_on %}
     <div class="st-bar" id="stBar" role="tablist" aria-label="{{ T.tab_add }}">
       <button type="button" class="st-seg" data-go="1" onclick="stSet(1)"><span class="st-n">1</span><span class="st-l">{{ T.st_1 }}</span></button>
@@ -4215,16 +4249,16 @@ function hmSet(id, html) { const el = document.getElementById(id); if (el) el.in
 const HW = { layout: [], avail: [], data: {}, emp: false, edit: false, seq: 0, saveT: null, drag: null, lp: null, suppress: 0, loaded: false };
 const HW_DEF = {
   rev: { ic: 'fa-coins', c: 'hm-sgreen', size: 'full', tab: 'stats', tabEmp: 'table' },
-  branches: { ic: 'fa-sitemap', c: 'hm-spurple', size: 'w2', tab: 'stats' },
+  branches: { ic: 'fa-sitemap', c: 'hm-spurple', size: 'w2', tab: 'stats', sub: 'branches' },
   clients: { ic: 'fa-user-group', c: 'hm-sblue', tab: 'table' },
   due: { ic: 'fa-bell', c: 'hm-sred', tab: 'table' },
   queue: { ic: 'fa-list-ol', c: 'hm-sgreen', tab: 'queue' },
   debts: { ic: 'fa-wallet', c: 'hm-spurple', tab: 'debts' },
-  stock: { ic: 'fa-boxes-stacked', c: 'hm-sorange', tab: 'warehouse' },
-  month: { ic: 'fa-chart-column', c: 'hm-sblue', tab: 'stats' },
-  profit: { ic: 'fa-sack-dollar', c: 'hm-sgreen', tab: 'stats' },
-  newrep: { ic: 'fa-user-plus', c: 'hm-sblue', size: 'w2', tab: 'stats', tabEmp: 'table' },
-  avg: { ic: 'fa-receipt', c: 'hm-sorange', tab: 'stats' },
+  stock: { ic: 'fa-boxes-stacked', c: 'hm-sorange', size: 'w2', tab: 'warehouse' },
+  month: { ic: 'fa-chart-column', c: 'hm-sblue', tab: 'stats', period: 'month' },
+  profit: { ic: 'fa-sack-dollar', c: 'hm-sgreen', tab: 'stats', period: 'month', anchor: 'stPeriodCard' },
+  newrep: { ic: 'fa-user-plus', c: 'hm-sblue', size: 'w2', tab: 'stats', tabEmp: 'table', period: 'week' },
+  avg: { ic: 'fa-receipt', c: 'hm-sorange', tab: 'stats', period: 'month' },
   dayclose: { ic: 'fa-lock', c: 'hm-spurple', tab: 'dayclose' },
   usedoil: { ic: 'fa-fill-drip', c: 'hm-sorange', tab: 'usedoil' },
   cash: { ic: 'fa-cash-register', c: 'hm-sgreen', tab: 'cash' },
@@ -4232,6 +4266,7 @@ const HW_DEF = {
   suppliers: { ic: 'fa-truck-field', c: 'hm-sblue', tab: 'suppliers' },
   expenses: { ic: 'fa-file-invoice-dollar', c: 'hm-sred', tab: 'expenses' },
   topoils: { ic: 'fa-oil-can', c: 'hm-sblue', size: 'w2', tab: 'warehouse' },
+  brands: { ic: 'fa-award', c: 'hm-sorange', size: 'w2', tab: 'stats', tabEmp: 'table', anchor: 'brandBody' },
   lost: { ic: 'fa-user-clock', c: 'hm-sred', tab: 'table' },
   course: { ic: 'fa-graduation-cap', c: 'hm-spurple', tab: 'course' },
   rate: { ic: 'fa-dollar-sign', c: 'hm-sgreen', tab: 'rate' },
@@ -4240,7 +4275,11 @@ const HW_DEF = {
 function hwF(s, k, v) { return String(s).split('{' + k + '}').join(v); }
 function hwTitle(id) { return (id === 'rev' && HW.emp) ? T.w_rev_te : (T['w_' + id + '_t'] || id); }
 function hwTab(id) { const d = HW_DEF[id] || {}; return (HW.emp && d.tabEmp) ? d.tabEmp : d.tab; }
-function hwNum(v, cls) { const n = Math.round(Number(v) || 0); return `<b class="hw-big${cls ? ' ' + cls : ''}" data-n="${n}">${fmtNum(n)}</b>`; }
+function hwNum(v, cls) {
+  const n = Math.round(Number(v) || 0), len = fmtNum(n).length;
+  const fit = cls === 'xl' ? '' : (len >= 12 ? ' sm' : (len >= 10 ? ' md' : ''));
+  return `<b class="hw-big${cls ? ' ' + cls : ''}${fit}" data-n="${n}">${fmtNum(n)}</b>`;
+}
 function hwSub(text, cls) { return `<span class="hw-ts${cls ? ' ' + cls : ''}">${escapeHtml(text)}</span>`; }
 function hwChips(d) {
   return `<span class="hw-nr"><span class="hw-chip new"><i></i>${escapeHtml(T.hw_new)} <b>${d.new || 0}</b></span><span class="hw-chip ret"><i></i>${escapeHtml(T.hw_ret)} <b>${d.returning || 0}</b></span></span>`;
@@ -4275,7 +4314,17 @@ function hwBody(id, d) {
     case 'lost': return hwNum(d.n) + hwSub(T.hw_lost_sub, d.n ? 'warn' : '');
     case 'queue': return `<span class="hw-qrow">${hwNum(d.n)}${d.work ? '<span class="hw-live" aria-hidden="true"></span>' : ''}</span>` + hwSub(d.next ? hwF(T.hw_next, 'plate', d.next) : (d.work ? hwF(T.hw_inwork, 'n', d.work) : T.hw_free), d.n ? 'ok' : '');
     case 'debts': return hwNum(d.total) + (d.overdue ? hwSub(hwF(T.hw_overdue, 'v', money(d.overdue)), 'bad') : hwSub(d.n ? hwF(T.hw_debtors, 'n', d.n) : T.home_no_debts, d.n ? '' : 'ok'));
-    case 'stock': return hwNum((d.low || 0) + (d.out || 0)) + (d.out ? hwSub(hwF(T.hw_out, 'n', d.out), 'bad') : (d.low ? hwSub(hwF(T.hw_low, 'n', d.low), 'warn') : hwSub(T.hw_ok_stock, 'ok')));
+    case 'stock': {
+      const cell = (n, lbl, cls) => `<span class="hw-sc ${cls}"><b>${n || 0}</b><small>${escapeHtml(lbl)}</small></span>`;
+      const val = d.usd !== null && d.usd !== undefined ? '$ ' + fmtNum(d.usd) : (d.uzs ? fmtNum(d.uzs) + ' ' + T.currency : '');
+      return `<span class="hw-sg">${cell(d.low, T.hw_s_low, 'warn')}${cell(d.out, T.hw_s_out, 'bad')}${cell(d.dead, T.hw_s_dead, 'mute')}${cell(d.ok, T.hw_s_ok, 'ok')}</span>` +
+        (val ? `<span class="hw-sv"><span>${escapeHtml(d.by === 'retail' ? T.hw_s_val_retail : T.hw_s_val)}</span><b>${escapeHtml(val)}</b></span>` : '');
+    }
+    case 'brands': {
+      const it = d.items || [];
+      if (!it.length) return hwSub(T.hw_no_items);
+      return '<span class="hw-list">' + it.map((x, i) => `<span class="hw-oil hw-brd"><span class="hw-oiln"><span class="hw-pl p${i + 1}">${i + 1}</span>${escapeHtml(x.name)}</span><span class="hw-oilb"><i style="width:${Math.max(4, x.pct || 0)}%"></i></span><b>${x.pct || 0}%</b></span>`).join('') + '</span>' + hwSub(T.hw_brands_sub);
+    }
     case 'month': return hwNum(d.total) + hwSub(hwF(T.hw_cars_month, 'n', d.cars || 0));
     case 'profit': return hwNum(d.month, d.month < 0 ? 'neg' : '') + hwSub(T.hw_profit_sub, d.month >= 0 ? 'ok' : 'bad');
     case 'avg': return hwNum(d.today) + hwSub(hwF(T.hw_avg_month, 'v', money(d.month)));
@@ -4328,6 +4377,29 @@ function hwTile(id) {
     <span class="hw-th"><span class="hw-ic ${def.c || 'hm-sblue'}"><i class="fa-solid ${def.ic || 'fa-square'}"></i></span><span class="hw-tn">${escapeHtml(hwTitle(id))}</span><i class="fa-solid fa-chevron-right hw-chev"></i></span>
     <span class="hw-body">${hwBody(id, HW.data[id])}</span>
   </div>`;
+}
+function hwGo(id) {
+  const def = HW_DEF[id] || {}, t = hwTab(id);
+  if (!t || !document.getElementById('view-' + t)) return;
+  if (t === 'stats' && def.period) {
+    try { localStorage.setItem('st_period', def.period); } catch (e) { /* приватный режим */ }
+    if (typeof STP !== 'undefined' && STP.cards.stPeriodCard) STP.cards.stPeriodCard.period = def.period;
+  }
+  showTab(t);
+  if (t === 'stats' && document.getElementById('substat-own') && typeof showStatsSubTab === 'function') {
+    const sub = def.sub === 'branches' && document.getElementById('substat-branches') ? 'branches' : 'own';
+    showStatsSubTab(sub);
+  }
+  window.scrollTo(0, 0);
+  if (def.anchor) {
+    let n = 0;
+    const go = () => {
+      const el = document.getElementById(def.anchor);
+      if (el && el.offsetParent !== null) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+      if (++n < 12) setTimeout(go, 250);
+    };
+    setTimeout(go, 300);
+  }
 }
 function hwRender() {
   const grid = document.getElementById('hwGrid');
@@ -4422,8 +4494,7 @@ function hwInitGrid() {
     const tile = e.target.closest('.hw-tile');
     if (!tile || e.target.closest('.hw-x') || tile.classList.contains('hw-skel')) return;
     if (HW.edit || Date.now() < HW.suppress) { e.preventDefault(); return; }
-    const t = hwTab(tile.dataset.w);
-    if (t && document.getElementById('view-' + t)) showTab(t);
+    hwGo(tile.dataset.w);
   });
   grid.addEventListener('keydown', e => {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('hw-tile')) { e.preventDefault(); e.target.click(); }
@@ -12048,9 +12119,14 @@ function wsRender() {
   const box = document.getElementById('wsBody');
   if (!box) return;
   const words = String(WS.q || '').trim().split(' ').map(pickNorm).filter(Boolean);
-  const prods = productsCache.filter(p => !words.length || words.every(w => pickNorm(p.name).includes(w) || pickNorm(T[p.category] || '').includes(w)))
+  const grpOf = p => String(p.category || '') === 'fluid_0' ? 'oil' : (String(p.category || '').startsWith('fluid_') ? 'fluid' : (String(p.category || '').startsWith('filter_') ? 'filter' : 'other'));
+  const G = WS.grp || 'all';
+  const GR = [['all', T.ws_grp_all], ['oil', T.ws_grp_oil], ['fluid', T.ws_grp_fluid], ['filter', T.ws_grp_filter], ['other', T.ws_grp_other]]
+    .filter(([k]) => k === 'all' || productsCache.some(p => grpOf(p) === k));
+  const chips = GR.length > 2 ? `<div class="ws-grp" role="tablist">${GR.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === G}" class="${k === G ? 'on' : ''}" onclick="WS.grp = '${k}'; wsRenderList()">${escapeHtml(l)}</button>`).join('')}</div>` : '';
+  const prods = productsCache.filter(p => (G === 'all' || grpOf(p) === G) && (!words.length || words.every(w => pickNorm(p.name).includes(w) || pickNorm(T[p.category] || '').includes(w))))
     .slice().sort((a, b) => ((wsAvail(b) > 0) - (wsAvail(a) > 0)) || String(a.name).localeCompare(String(b.name)));
-  const unitOf = p => p.unit === 'pc' ? T.unit_pc : T.unit_l;
+  const unitOf = p => (p.unit === 'pc' || p.unit === 'pcs') ? T.unit_pc : T.unit_l;
   const inCart = new Set(WS.cart.map(c => c.pid));
   const list = prods.slice(0, 40).map(p => {
     const q = wsAvail(p);
@@ -12065,6 +12141,7 @@ function wsRender() {
     </div>`).join('') : `<div class="pr-empty" style="padding:12px;">${escapeHtml(T.ws_empty)}</div>`;
   box.innerHTML = `
     <div class="pr-search"><i class="fa-solid fa-magnifying-glass"></i><input id="wsQ" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${escapeHtml(T.ws_search_ph)}" aria-label="${escapeHtml(T.ws_search_ph)}" value="${escapeHtml(WS.q)}" oninput="WS.q = this.value; wsRenderList()"></div>
+    ${chips}
     <div id="wsList" class="ws-list">${list}</div>
     <div class="ws-cart">
       <div class="dc-lbl">${escapeHtml(T.rcpt_title)}</div>

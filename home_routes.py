@@ -22,9 +22,9 @@ from webapp import app, login_required
 
 # порядок = порядок в списке «+ Виджет»
 WIDGETS = ("rev", "branches", "clients", "due", "queue", "debts", "stock", "month", "profit", "newrep", "avg",
-           "dayclose", "usedoil", "cash", "team", "suppliers", "expenses", "topoils", "lost", "course",
+           "dayclose", "usedoil", "cash", "team", "suppliers", "expenses", "topoils", "brands", "lost", "course",
            "rate", "recent")
-DEFAULT_OWNER = ["rev", "branches", "clients", "due", "queue", "debts", "stock", "month", "profit", "dayclose", "recent"]
+DEFAULT_OWNER = ["rev", "branches", "clients", "due", "queue", "debts", "stock", "month", "profit", "brands", "dayclose", "recent"]
 DEFAULT_EMPLOYEE = ["rev", "due", "queue", "debts", "cash", "team", "usedoil", "recent"]
 
 
@@ -128,6 +128,54 @@ def _top_products(shop_id: int, limit: int = 3) -> list:
     return top
 
 
+_JOIN_2ND = {"OIL", "FILTER", "LUBE", "LUBRICANTS", "MOTOR"}
+
+
+def _maker(name: str):
+    """Производитель из названия товара: «Mitanol 5W-30» → Mitanol,
+    «Liman OIL 10W-40» → Liman OIL, «ECO FILTER Spark» → ECO FILTER.
+    Общие названия на кириллице («Воздушный фильтр») — без бренда."""
+    t = str(name or "").split()
+    if not t or any("а" <= ch.lower() <= "я" or ch.lower() == "ё" for ch in t[0]):
+        return None
+    if len(t) > 1 and t[1].isalpha() and (t[1].upper() in _JOIN_2ND or (t[0].isupper() and t[1].isupper())):
+        return f"{t[0]} {t[1]}"
+    return t[0]
+
+
+def _top_brands(shop_id: int, limit: int = 4) -> list:
+    """Какие бренды продаются лучше всего за 30 дней: доля в продажах товаров."""
+    import json
+    d_from = (datetime.now() - timedelta(days=29)).strftime("%Y-%m-%d")
+    with db.get_conn() as conn:
+        rows = conn.execute("""
+            SELECT oc.items_json FROM oil_changes oc JOIN cars c ON c.id = oc.car_id
+            WHERE c.shop_id=? AND oc.change_date >= ? AND oc.items_json IS NOT NULL
+        """, (shop_id, d_from)).fetchall()
+    tot, all_sum = {}, 0.0
+    for r in rows:
+        try:
+            items = json.loads(r["items_json"]) or []
+        except (TypeError, ValueError):
+            continue
+        for it in items:
+            if not isinstance(it, dict) or not it.get("brand"):
+                continue
+            mk = _maker(it["brand"])
+            try:
+                money = float(it.get("total") or 0)
+            except (TypeError, ValueError):
+                money = 0.0
+            all_sum += money
+            if not mk:
+                continue
+            cur = tot.setdefault(mk, {"name": mk, "sum": 0.0, "n": 0})
+            cur["sum"] += money
+            cur["n"] += 1
+    top = sorted(tot.values(), key=lambda x: -x["sum"])[:limit]
+    return [{"name": x["name"], "pct": round(x["sum"] * 100 / all_sum) if all_sum else 0, "n": x["n"]} for x in top]
+
+
 def _split(c) -> dict:
     return {"new": (c or {}).get("new") or 0, "returning": (c or {}).get("returning") or 0}
 
@@ -188,7 +236,15 @@ def _data(w: str, c: dict, cache: dict):
                 "n": d.get("count") or 0}
     if w == "stock":
         s = (db.get_warehouse_overview(sid).get("summary") or {})
-        return {"low": s.get("low_count") or 0, "out": s.get("out_count") or 0}
+        low, out, dead = s.get("low_count") or 0, s.get("out_count") or 0, s.get("dead_count") or 0
+        n = s.get("product_count") or 0
+        # стоимость склада: главной — по закупке, филиалу — по цене продажи (закупку филиал не видит)
+        value = (s.get("retail_value") if c["branch"] else s.get("stock_value")) or 0
+        from webapp import _effective_usd_rate
+        rate = _effective_usd_rate(c["shop"])
+        return {"low": low, "out": out, "dead": dead, "ok": max(0, n - low - out - dead), "total": n,
+                "usd": round(value / float(rate)) if rate else None, "uzs": None if rate else round(value),
+                "by": "retail" if c["branch"] else "cost"}
     if w == "month":
         m = rev().get("month") or {}
         return {"total": m.get("total") or 0, "cars": m.get("count") or 0}
@@ -241,6 +297,8 @@ def _data(w: str, c: dict, cache: dict):
         return {"total": sum(by.values()), "top": top}
     if w == "topoils":
         return {"items": _top_products(sid)}
+    if w == "brands":
+        return {"items": _top_brands(sid)}
     if w == "course":
         from webapp import _course_max, _course_user_key
         prog = db.course_progress(sid, _course_user_key())

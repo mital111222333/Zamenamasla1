@@ -638,7 +638,10 @@ def login_required(view):
             return _auth_fail()
         shop = db.get_shop(session["shop_id"])
         if not shop or not shop["is_active"]:
+            was_demo = session.get("demo")
             session.clear()
+            if was_demo and not request.path.startswith("/api/"):
+                return redirect("/demo")  # демо-сеть пересобрана ночью — входим в новую
             return _auth_fail()
         if session.get("is_employee"):
             emp = db.get_active_employee(session.get("username") or "", session["shop_id"])
@@ -654,8 +657,15 @@ def login_required(view):
             session.clear()
             return _auth_fail()
         g.shop_id = session["shop_id"]
-        g.lang = shop.get("language") or "ru"
+        g.lang = (session.get("lang") if session.get("demo") else None) or shop.get("language") or "ru"
         g.T = i18n.get_texts(g.lang)
+        g.demo = bool(session.get("demo"))
+        if g.demo:
+            blocked = demo_routes.demo_blocked(request.method, request.path)
+            if blocked:
+                if request.path.startswith("/api/"):
+                    return jsonify({"ok": False, "error": g.T["demo_blocked"], "demo": True}), 403
+                return redirect("/")
         g.is_employee = bool(session.get("is_employee"))
         # кто из сотрудников работает — его наличные копятся в его «кассе»
         g.employee_id = emp["id"] if g.is_employee else None
@@ -1894,6 +1904,8 @@ def index():
         a3d_v=A3D_CSS_V,
         home_on=_ff["design_a3d"] or _ff["home_widgets"],
         steps_on=_ff["add_steps"],
+        demo_tg=(demo_routes.TELEGRAM_CONTACT if (shop and shop.get("is_demo")) else ""),
+        demo_session=bool(getattr(g, "demo", False)),
         quick_sale=_ff["add_steps"] and bool(shop and shop.get("warehouse_enabled")),
         **_help_context(shop),
     )
@@ -2181,6 +2193,9 @@ def api_set_language():
     lang = data.get("language")
     if lang not in ("ru", "uz"):
         return jsonify({"ok": False, "error": "invalid language"}), 400
+    if g.demo:  # общий демо-аккаунт: язык — только у этого посетителя
+        session["lang"] = lang
+        return jsonify({"ok": True})
     db.set_shop_language(g.shop_id, lang)
     return jsonify({"ok": True})
 
@@ -6444,6 +6459,12 @@ def run_webapp():
         except Exception as e:
             logger.error(f"Пробная сеть не дополнена: {e}")
     threading.Thread(target=_ensure_test_account, daemon=True).start()
+    # живой демо-аккаунт для посетителей сайта: собирается каждую ночь, днём пополняется
+    try:
+        import demo_live
+        demo_live.start_background(logger)
+    except Exception as e:
+        logger.error(f"Демо-аккаунт не запущен: {e}")
     try:
         # waitress — надёжный сервер для работы в интернете (встроенный
         # сервер Flask рассчитан только на разработку)
@@ -6480,6 +6501,7 @@ import admin_routes  # noqa: E402,F401
 import beta_routes  # noqa: E402,F401  (админка → «Бета-тест»: переключатели и пробные точки)
 import jumavoy_api  # noqa: E402,F401  (вход для ИИ-ассистента JUMAVOY по токену)
 import queue_routes  # noqa: E402,F401  («Машина готова» и живая очередь)
+import demo_routes  # noqa: E402,F401  (живой демо-аккаунт для посетителей сайта: /demo)
 import home_routes  # noqa: E402,F401  («Главная»: сводка точки, вариант A «Светлый 3D»)
 
 

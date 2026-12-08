@@ -66,6 +66,7 @@ PUBLIC = {
     "/api/hamyon/prepare", "/api/register", "/api/register/status", "/api/forgot_password/request",
     "/api/forgot_password/confirm", "/download/plate-agent.zip", "/course/<int:n>", "/tg",
     "/subscription", "/api/arrival", "/api/car_specs", "/api/vin/decode", "/oferta",
+    "/demo",  # вход в общий демо-аккаунт (там свои ограничения, см. test_public_demo)
 }
 
 

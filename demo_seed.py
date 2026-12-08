@@ -334,6 +334,8 @@ def enrich(shop_id: int, notify=None, admin_chat_id=None) -> dict:
     head = db.get_shop(shop_id)
     if not head or not head.get("is_demo") or head.get("role") != "shop":
         return {"skipped": "not_demo"}
+    if str(head.get("username") or "").startswith("demo_"):
+        return {"skipped": "public_demo"}  # публичная демо-сеть собирается в demo_live
     mark = ENRICH_MARK % shop_id
     if mark in db.get_feature_modes():
         return {"skipped": "done"}
