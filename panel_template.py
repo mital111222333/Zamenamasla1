@@ -740,7 +740,31 @@ if ('serviceWorker' in navigator) {
   .ws-ln b { display:block; font-size:14.5px; }
   .ws-ln a { font-size:12.5px; color:var(--blue); cursor:pointer; }
   .ws-sum { font-family:var(--font-mono); white-space:nowrap; }
-  .ws-pay { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:6px; margin-top:12px; }
+  .ws-pay { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:6px; margin-top:12px; }
+  @media (min-width:640px) { .ws-pay { grid-template-columns:repeat(4, minmax(0,1fr)); } }
+  .ws-pay button.ws-pay-debt.on { border-color:#D97706; color:#B45309; box-shadow:0 0 0 1px #D97706 inset; }
+  .ws-q { font-weight:800; }
+  .ws-cart.ws-flash { animation:wsFlash 1s ease; }
+  @keyframes wsFlash { 0% { box-shadow:0 0 0 0 rgba(37,99,235,.5); } 40% { box-shadow:0 0 0 6px rgba(37,99,235,.25); } 100% { box-shadow:0 0 0 0 rgba(37,99,235,0); } }
+  .ws-debt { display:flex; flex-direction:column; gap:8px; margin-top:10px; padding:10px; border-radius:14px; background:#FFFBEB; border:1px solid #FDE68A; }
+  .ws-debt input { min-height:46px; border-radius:12px; border:1.5px solid var(--border); padding:0 12px; font:inherit; font-size:15px; background:#fff; }
+  .ws-dpaid { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0; font-size:13.5px; font-weight:700; text-transform:none; letter-spacing:0; }
+  .ws-dpaid input { width:130px; text-align:right; font-family:var(--font-mono); font-weight:700; }
+  .ws-dlbl { font-size:13px; font-weight:700; color:#92400E; }
+  .ws-ddays { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:6px; }
+  .ws-ddays button { min-height:40px; border-radius:10px; border:1.5px solid #FCD34D; background:#fff; font:inherit; font-size:13px; font-weight:700; cursor:pointer; color:#78350F; }
+  .ws-ddays button.on { background:#F59E0B; border-color:#F59E0B; color:#fff; }
+  .ws-drest { font-size:15px; font-weight:800; color:#B45309; text-align:right; }
+  .ws-qsheet .tp-h > span { display:flex; flex-direction:column; gap:2px; min-width:0; }
+  .ws-qsheet .tp-h b { font-size:18px; overflow:hidden; text-overflow:ellipsis; }
+  .ws-qt { font-size:13px; font-weight:700; color:#64748B; }
+  .ws-qp { font-size:13px; color:#64748B; font-family:var(--font-mono); }
+  .ws-qchips { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px; margin-top:6px; }
+  .ws-qchips button { min-height:54px; border-radius:14px; border:1.5px solid var(--border); background:#fff; font:inherit; font-size:18px; font-weight:800; cursor:pointer; color:#0F172A; }
+  .ws-qchips button small { font-size:12px; font-weight:600; color:#64748B; }
+  .ws-qchips button.on { border-color:var(--blue); color:var(--blue); box-shadow:0 0 0 1px var(--blue) inset; }
+  .ws-qchips button:active { transform:scale(.96); }
+  .ws-qin { margin-top:10px; min-height:50px; border-radius:14px; border:1.5px solid var(--border); padding:0 14px; font:inherit; font-size:16px; }
   .ws-pay button { min-height:44px; border-radius:12px; border:1.5px solid var(--border); background:#fff; font:inherit; font-size:13.5px; font-weight:700; cursor:pointer; }
   .ws-pay button.on { border-color:var(--blue); color:var(--blue); box-shadow:0 0 0 1px var(--blue) inset; }
   .ws-mix { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:8px; font-size:13.5px; }
@@ -2950,6 +2974,15 @@ if ('serviceWorker' in navigator) {
     {% if quick_sale %}<button type="button" class="pr-back pr-back-entry" onclick="showTab('add')"><i class="fa-solid fa-chevron-left"></i>{{ T.nav_add_short }}</button>{% endif %}
     <div class="pr-head"><h2>{{ T.ws_title }}</h2><div class="pr-hint">{{ T.ws_hint }}</div></div>
     <div id="wsBody"></div>
+    <div class="tp-bg" id="wsQtyBg" onclick="wsQtyClose()"></div>
+    <div class="tp-sheet ws-qsheet" id="wsQtySheet" role="dialog" aria-modal="true" aria-labelledby="wsQtyName">
+      <div class="hw-sheet-grab"></div>
+      <div class="tp-h"><span><small class="ws-qt">{{ T.ws_qty_title }}</small><b id="wsQtyName"></b><small class="ws-qp" id="wsQtyPrice"></small></span><button type="button" class="hw-sheet-x" onclick="wsQtyClose()" aria-label="{{ T.close }}"><i class="fa-solid fa-xmark"></i></button></div>
+      <div class="ws-qchips" id="wsQtyChips"></div>
+      <input id="wsQtyIn" class="ws-qin" type="text" inputmode="decimal" autocomplete="off" placeholder="{{ T.ws_qty_ph }}" oninput="wsQtySum()" onkeydown="if (event.key === 'Enter') wsQtyConfirm()">
+      <div class="ds-err" id="wsQtyErr"></div>
+      <button type="button" class="tp-ok" id="wsQtyGo" onclick="wsQtyConfirm()">{{ T.ws_qty_add }}</button>
+    </div>
   </div>
   {% endif %}
 
@@ -12261,7 +12294,7 @@ async function dsDelete(id) {
 }
 
 // ---- «Продажа без машины»: покупатель просто купил товар со склада ----
-const WS = { q: '', cart: [], pay: 'cash', cash: '', card: '', busy: false, token: null, err: '' };
+const WS = { q: '', cart: [], pay: 'cash', cash: '', card: '', busy: false, token: null, err: '', dName: '', dPhone: '', dPaid: '', dDays: 7, qp: null, qv: null };
 function wsMoney(v) { return (Math.round(Number(v) || 0)).toLocaleString('ru-RU'); }
 function wsOpen() { showTab('sale'); }
 function wsRender() {
@@ -12284,7 +12317,7 @@ function wsRender() {
   }).join('') || `<div class="pick-note">${T.pick_nothing}</div>`;
   const total = wsTotal();
   const cart = WS.cart.length ? WS.cart.map((c, i) => `<div class="ws-line">
-      <div class="ws-ln"><b>${escapeHtml(c.name)}</b><a onclick="wsPrice(${i})">${wsMoney(c.price)} × ${String(c.qty).replace('.', ',')}</a></div>
+      <div class="ws-ln"><b>${escapeHtml(c.name)}</b><span><a onclick="wsPrice(${i})">${wsMoney(c.price)}</a> × <a class="ws-q" onclick="wsQtyOpen(${c.pid})">${String(c.qty).replace('.', ',')} ${escapeHtml(wsUnit(c.pid))}</a></span></div>
       <span class="ir-step"><button type="button" onclick="wsStep(${i}, -1)" aria-label="−">−</button><button type="button" onclick="wsStep(${i}, 1)" aria-label="+">+</button></span>
       <b class="ws-sum">${wsMoney(c.price * c.qty)}</b>
     </div>`).join('') : `<div class="pr-empty" style="padding:12px;">${escapeHtml(T.ws_empty)}</div>`;
@@ -12299,8 +12332,10 @@ function wsRender() {
         <button type="button" class="${WS.pay === 'cash' ? 'on' : ''}" onclick="WS.pay = 'cash'; wsRender()">${escapeHtml(T.ws_pay_cash)}</button>
         <button type="button" class="${WS.pay === 'card' ? 'on' : ''}" onclick="WS.pay = 'card'; wsRender()">${escapeHtml(T.ws_pay_card)}</button>
         <button type="button" class="${WS.pay === 'mix' ? 'on' : ''}" onclick="WS.pay = 'mix'; WS.card = ''; wsRender()">${escapeHtml(T.ws_pay_mix)}</button>
+        <button type="button" class="ws-pay-debt${WS.pay === 'debt' ? ' on' : ''}" onclick="WS.pay = 'debt'; wsRender()">${escapeHtml(T.ws_pay_debt)}</button>
       </div>
       ${WS.pay === 'mix' ? `<div class="ws-mix"><label>${escapeHtml(T.ws_pay_card)}<input id="wsCard" type="text" inputmode="numeric" placeholder="0" value="${escapeHtml(WS.card)}" oninput="WS.card = this.value.replace(/[^0-9]/g, ''); wsMixSync()"></label><span id="wsCashTxt">${escapeHtml(T.ws_pay_cash)}: ${wsMoney(Math.max(0, total - (parseInt(WS.card) || 0)))}</span></div>` : ''}
+      ${WS.pay === 'debt' ? wsDebtHtml(total) : ''}
       <div class="ds-tot"><span>${escapeHtml(T.ds_total)}</span><b>${wsMoney(total)} ${escapeHtml(T.currency)}</b></div>
       <div class="ds-err" id="wsErr">${escapeHtml(WS.err)}</div>
       <button type="button" class="ds-go" onclick="wsSave()"${WS.busy ? ' disabled' : ''}>${escapeHtml(T.ws_sold)}</button>
@@ -12318,14 +12353,91 @@ function wsMixSync() {
   const el = document.getElementById('wsCashTxt');
   if (el) el.textContent = T.ws_pay_cash + ': ' + wsMoney(Math.max(0, wsTotal() - (parseInt(WS.card) || 0)));
 }
-function wsAdd(pid) {
+function wsIsPc(p) { return !!p && (p.unit === 'pc' || p.unit === 'pcs'); }
+function wsUnit(pid) { const p = productsCache.find(x => x.id === pid); return wsIsPc(p) ? T.unit_pc : T.unit_l; }
+function wsAdd(pid) { wsQtyOpen(pid); }
+// шторка «Сколько?»: литры — 1, 2, 3, 3,5, 3,8, 4, 4,5, 5; штуки — 1…6; или своё число
+function wsQtyOpen(pid) {
   const p = productsCache.find(x => x.id === pid);
   if (!p) return;
   const ex = WS.cart.find(c => c.pid === pid);
-  if (ex) ex.qty = Math.round((ex.qty + 1) * 10) / 10;
-  else WS.cart.push({ pid, name: p.name, cat: p.category, price: Number(p.sell_price) || 0, qty: 1 });
+  WS.qp = pid; WS.qv = ex ? ex.qty : null;
+  const pc = wsIsPc(p), unit = pc ? T.unit_pc : T.unit_l;
+  const opts = pc ? [1, 2, 3, 4, 5, 6] : [1, 2, 3, 3.5, 3.8, 4, 4.5, 5];
+  document.getElementById('wsQtyName').textContent = p.name;
+  document.getElementById('wsQtyPrice').textContent = p.sell_price ? wsMoney(p.sell_price) + ' ' + T.currency + ' / ' + unit : '';
+  document.getElementById('wsQtyChips').innerHTML = opts.map(v => `<button type="button" class="${WS.qv === v ? 'on' : ''}" onclick="wsQtyPick(${v})">${String(v).replace('.', ',')} <small>${escapeHtml(unit)}</small></button>`).join('');
+  const inp = document.getElementById('wsQtyIn');
+  inp.value = WS.qv && opts.indexOf(WS.qv) < 0 ? String(WS.qv).replace('.', ',') : '';
+  inp.setAttribute('inputmode', pc ? 'numeric' : 'decimal');
+  document.getElementById('wsQtyErr').textContent = '';
+  wsQtySum();
+  document.getElementById('wsQtyBg').classList.add('open');
+  document.getElementById('wsQtySheet').classList.add('open');
+}
+function wsQtyClose() {
+  document.getElementById('wsQtyBg').classList.remove('open');
+  document.getElementById('wsQtySheet').classList.remove('open');
+}
+function wsQtyVal() {
+  const raw = document.getElementById('wsQtyIn').value.trim();
+  if (raw) { const v = parseFloat(raw.replace(',', '.')); return v > 0 ? Math.round(v * 100) / 100 : null; }
+  return WS.qv;
+}
+function wsQtySum() {
+  const p = productsCache.find(x => x.id === WS.qp), v = wsQtyVal();
+  document.getElementById('wsQtyGo').textContent = T.ws_qty_add + (p && v ? ' · ' + wsMoney((Number(p.sell_price) || 0) * v) + ' ' + T.currency : '');
+}
+function wsQtyPick(v) {
+  WS.qv = v;
+  document.getElementById('wsQtyIn').value = '';
+  document.querySelectorAll('#wsQtyChips button').forEach(b => b.classList.toggle('on', parseFloat(b.textContent.replace(',', '.')) === v));
+  wsQtyConfirm();
+}
+function wsQtyConfirm() {
+  const p = productsCache.find(x => x.id === WS.qp), v = wsQtyVal();
+  if (!p) return wsQtyClose();
+  if (!v) { document.getElementById('wsQtyErr').textContent = T.ws_qty_bad; return; }
+  const ex = WS.cart.find(c => c.pid === p.id);
+  if (ex) ex.qty = v;
+  else WS.cart.push({ pid: p.id, name: p.name, cat: p.category, price: Number(p.sell_price) || 0, qty: v });
   WS.err = '';
+  wsQtyClose();
   wsRender();
+  wsShowCart();
+}
+// чек сразу на виду: прокручиваем к нему (над нижней панелью)
+function wsShowCart() {
+  const cart = document.querySelector('#wsBody .ws-cart');
+  if (!cart) return;
+  const bar = document.getElementById('bottomBar');
+  const barH = bar && bar.offsetParent !== null ? bar.getBoundingClientRect().height + 16 : 16;
+  // высота липкой шапки — чтобы начало чека не уехало под неё
+  let headH = 8;
+  document.querySelectorAll('header, .topbar, .mob-top, .app-top').forEach(h => {
+    const cs = getComputedStyle(h), hr = h.getBoundingClientRect();
+    if ((cs.position === 'sticky' || cs.position === 'fixed') && hr.top <= 0 + 1 && hr.height < 200) headH = Math.max(headH, hr.bottom + 8);
+  });
+  const r = cart.getBoundingClientRect();
+  if (r.bottom > window.innerHeight - barH || r.top < headH) window.scrollTo({ top: window.scrollY + r.top - headH, behavior: 'smooth' });
+  cart.classList.remove('ws-flash'); void cart.offsetWidth; cart.classList.add('ws-flash');
+}
+function wsDebtHtml(total) {
+  const paid = Math.min(total, parseInt(WS.dPaid) || 0);
+  const days = [3, 7, 14, 30], lbl = String(T.ws_debt_opts).split('|');
+  return `<div class="ws-debt">
+    <input id="wsDName" type="text" maxlength="80" autocomplete="off" placeholder="${escapeHtml(T.ws_debt_name)}" value="${escapeHtml(WS.dName)}" oninput="WS.dName = this.value">
+    <input id="wsDPhone" type="tel" maxlength="30" autocomplete="off" placeholder="${escapeHtml(T.ws_debt_phone)}" value="${escapeHtml(WS.dPhone)}" oninput="WS.dPhone = this.value">
+    <label class="ws-dpaid">${escapeHtml(T.ws_debt_paid)}<input id="wsDPaid" type="text" inputmode="numeric" placeholder="0" value="${escapeHtml(WS.dPaid)}" oninput="WS.dPaid = this.value.replace(/[^0-9]/g, ''); wsDebtSync()"></label>
+    <div class="ws-dlbl">${escapeHtml(T.ws_debt_days)}</div>
+    <div class="ws-ddays">${days.map((d, i) => `<button type="button" class="${WS.dDays === d ? 'on' : ''}" onclick="WS.dDays = ${d}; wsRender()">${escapeHtml(lbl[i] || d)}</button>`).join('')}</div>
+    <div class="ws-drest" id="wsDRest">${escapeHtml(T.ws_debt_rest.replace('{sum}', wsMoney(Math.max(0, total - paid))))}</div>
+  </div>`;
+}
+function wsDebtSync() {
+  const el = document.getElementById('wsDRest');
+  const total = wsTotal();
+  if (el) el.textContent = T.ws_debt_rest.replace('{sum}', wsMoney(Math.max(0, total - Math.min(total, parseInt(WS.dPaid) || 0))));
 }
 function wsStep(i, d) {
   const c = WS.cart[i];
@@ -12351,6 +12463,13 @@ async function wsSave() {
   if (!WS.cart.length) { WS.err = T.ws_err_empty; wsRender(); return; }
   const total = wsTotal();
   const card = WS.pay === 'card' ? total : (WS.pay === 'mix' ? Math.min(total, parseInt(WS.card) || 0) : 0);
+  let debt = null, cashNow = total - card;
+  if (WS.pay === 'debt') {
+    if (!WS.dName.trim()) { WS.err = T.ws_debt_err_name; wsRender(); const n = document.getElementById('wsDName'); if (n) n.focus(); return; }
+    cashNow = Math.min(total, parseInt(WS.dPaid) || 0);
+    if (total - cashNow <= 0) { WS.err = T.ws_debt_err_sum; wsRender(); return; }
+    debt = { name: WS.dName.trim(), phone: WS.dPhone.trim(), days: WS.dDays };
+  }
   const items = WS.cart.map(c => {
     const other = c.cat === 'other';
     return { key: other ? 'other_stock' : c.cat, name: other ? c.name : (T[c.cat] || c.name), brand: other ? null : c.name,
@@ -12361,11 +12480,11 @@ async function wsSave() {
   let data = null;
   try {
     data = await (await fetch('/api/walkin', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind: 'sale', items, cash_amount: total - card, card_amount: card, token: WS.token }) })).json();
+      body: JSON.stringify({ kind: 'sale', items, cash_amount: cashNow, card_amount: card, debt, token: WS.token }) })).json();
   } catch (e) { data = null; }
   WS.busy = false;
   if (!data || !data.ok) { WS.err = (data && data.error) || T.dc_err_net; wsRender(); return; }
-  Object.assign(WS, { cart: [], q: '', card: '', pay: 'cash', token: null, err: '' });
+  Object.assign(WS, { cart: [], q: '', card: '', pay: 'cash', token: null, err: '', dName: '', dPhone: '', dPaid: '', dDays: 7 });
   showMsg(T.ws_done.replace('{sum}', wsMoney(data.total)), true);
   try { ITEM_CATALOG_OK = false; await loadItemCatalog(); } catch (e) {}
   wsRender();
@@ -13731,7 +13850,7 @@ function renderActiveDebt(d) {
       <div class="dc-top">
         <div>
           <div class="dc-owner">${escapeHtml(d.owner_name || T.kc_no_name)}</div>
-          <div class="dc-meta">${escapeHtml(d.plate_number)}${d.owner_phone ? ' · ' + escapeHtml(d.owner_phone) : ''}</div>
+          <div class="dc-meta">${escapeHtml(d.walkin ? T.ws_title : d.plate_number)}${d.owner_phone ? ' · ' + escapeHtml(d.owner_phone) : ''}</div>
         </div>
         <div>
           <div class="dc-remaining">${fmtNum(d.remaining)} ${T.currency}</div>
@@ -13764,7 +13883,7 @@ function renderClosedDebt(d) {
       <div class="dc-top">
         <div>
           <div class="dc-owner">${escapeHtml(d.owner_name || T.kc_no_name)}</div>
-          <div class="dc-meta">${escapeHtml(d.plate_number)}${d.sale_date ? ' · ' + T.debt_since.replace('{date}', debtDate(d.sale_date)) : ''}</div>
+          <div class="dc-meta">${escapeHtml(d.walkin ? T.ws_title : d.plate_number)}${d.sale_date ? ' · ' + T.debt_since.replace('{date}', debtDate(d.sale_date)) : ''}</div>
         </div>
         <div><div class="dc-remaining" style="color:var(--text);">${fmtNum(d.total_amount)} ${T.currency}</div></div>
       </div>
@@ -13863,7 +13982,7 @@ function openWriteoff(planId) {
   DEBTS.woId = planId;
   DEBTS.woReason = 'not_paying';
   document.getElementById('woTitle').textContent = T.wo_title.replace('{sum}', fmtNum(d.remaining));
-  document.getElementById('woText').textContent = T.wo_text.replace('{client}', [d.owner_name, d.plate_number].filter(Boolean).join(' · '));
+  document.getElementById('woText').textContent = T.wo_text.replace('{client}', [d.owner_name, d.walkin ? T.ws_title : d.plate_number].filter(Boolean).join(' · '));
   renderWoReasons();
   document.getElementById('writeoffModal').classList.add('open');
 }

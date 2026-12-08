@@ -2557,7 +2557,7 @@ def get_walkin_car(shop_id: int) -> int:
 
 
 def add_walkin(shop_id: int, kind: str, items, cash_amount=None, card_amount=None,
-               employee_id=None, day: str = None):
+               employee_id=None, day: str = None, allow_debt: bool = False):
     """kind: sale — продажа без машины (товары склада, списываются), day_svc —
     мелкие услуги одной суммой за день (подкачка и т.п.). Возвращает id записи."""
     if kind not in WALKIN_KINDS:
@@ -2566,7 +2566,7 @@ def add_walkin(shop_id: int, kind: str, items, cash_amount=None, card_amount=Non
         car_id = get_walkin_car(shop_id)
         oc_id, _ = add_oil_change(car_id, None, kind, None, False, None, 0, "months", "",
                                   items=items, cash_amount=cash_amount, card_amount=card_amount,
-                                  employee_id=employee_id)
+                                  employee_id=employee_id, allow_debt=allow_debt)
         with get_conn() as conn:
             fields, vals = ["service_type=?", "status='done'"], [kind]
             if day and day != datetime.now().strftime("%Y-%m-%d"):
@@ -2843,7 +2843,8 @@ def delete_oil_change(oc_id: int, shop_id: int):
 
 @_serialized
 def create_installment_plan(shop_id: int, car_id: int, total_amount: int, installment_amount: int,
-                             interval_days: int, oil_change_id: int = None):
+                             interval_days: int, oil_change_id: int = None,
+                             debtor_name: str = None, debtor_phone: str = None):
     """Оформляет остаток суммы в рассрочку — первый платёж ожидается через
     interval_days от сегодня. Возвращает созданный план."""
     next_due = (datetime.now() + timedelta(days=interval_days)).strftime("%Y-%m-%d")
@@ -2851,9 +2852,10 @@ def create_installment_plan(shop_id: int, car_id: int, total_amount: int, instal
         cur = conn.execute("""
             INSERT INTO installment_plans
                 (shop_id, car_id, oil_change_id, total_amount, paid_amount, installment_amount,
-                 interval_days, next_due_date, status)
-            VALUES (?, ?, ?, ?, 0, ?, ?, ?, 'active')
-        """, (shop_id, car_id, oil_change_id, total_amount, installment_amount, interval_days, next_due))
+                 interval_days, next_due_date, status, debtor_name, debtor_phone)
+            VALUES (?, ?, ?, ?, 0, ?, ?, ?, 'active', ?, ?)
+        """, (shop_id, car_id, oil_change_id, total_amount, installment_amount, interval_days, next_due,
+              (debtor_name or "").strip()[:80] or None, (debtor_phone or "").strip()[:30] or None))
         conn.commit()
         return get_installment_plan(cur.lastrowid, shop_id)
 
@@ -2872,7 +2874,7 @@ def get_active_debts(shop_id: int):
     with get_conn() as conn:
         rows = conn.execute("""
             SELECT ip.*, c.plate_number, c.car_brand, c.car_model,
-                   cl.full_name as owner_name, cl.phone as owner_phone, cl.telegram_id,
+                   COALESCE(NULLIF(ip.debtor_name, ''), cl.full_name) as owner_name, COALESCE(NULLIF(ip.debtor_phone, ''), cl.phone) as owner_phone, cl.telegram_id,
                    oc.change_date as sale_date,
                    (SELECT COUNT(*) FROM installment_payments p WHERE p.plan_id = ip.id) as payments_count
             FROM installment_plans ip
@@ -2887,6 +2889,7 @@ def get_active_debts(shop_id: int):
             d = dict(r)
             d["remaining"] = d["total_amount"] - d["paid_amount"]
             d["is_overdue"] = d["next_due_date"] < today
+            d["walkin"] = d.get("plate_number") == WALKIN_PLATE
             result.append(d)
         return result
 
@@ -3186,7 +3189,9 @@ def _migrate_debts(conn):
         conn.execute("ALTER TABLE installment_payments ADD COLUMN cancelled_at TEXT")
     plan_cols = {r[1] for r in conn.execute("PRAGMA table_info(installment_plans)").fetchall()}
     for col, ddl in (("closed_at", "TEXT"), ("written_off_amount", "INTEGER"),
-                     ("writeoff_reason", "TEXT"), ("writeoff_expense_id", "INTEGER")):
+                     ("writeoff_reason", "TEXT"), ("writeoff_expense_id", "INTEGER"),
+                     # «Продажа без машины» в долг: кто должен (у служебной машины своего клиента нет)
+                     ("debtor_name", "TEXT"), ("debtor_phone", "TEXT")):
         if col not in plan_cols:
             conn.execute(f"ALTER TABLE installment_plans ADD COLUMN {col} {ddl}")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_installment_payments_date ON installment_payments(paid_date)")
@@ -3319,7 +3324,7 @@ def get_closed_debts(shop_id: int, limit: int = 100):
     """Погашенные и списанные долги — для вкладки «Закрытые»."""
     with get_conn() as conn:
         rows = conn.execute("""
-            SELECT ip.*, c.plate_number, cl.full_name as owner_name, cl.phone as owner_phone,
+            SELECT ip.*, c.plate_number, COALESCE(NULLIF(ip.debtor_name, ''), cl.full_name) as owner_name, COALESCE(NULLIF(ip.debtor_phone, ''), cl.phone) as owner_phone,
                    oc.change_date as sale_date
             FROM installment_plans ip
             JOIN cars c ON c.id = ip.car_id
@@ -3329,7 +3334,7 @@ def get_closed_debts(shop_id: int, limit: int = 100):
             ORDER BY COALESCE(ip.closed_at, ip.created_at) DESC, ip.id DESC
             LIMIT ?
         """, (shop_id, limit)).fetchall()
-        return [dict(r) for r in rows]
+        return [dict(r, walkin=r["plate_number"] == WALKIN_PLATE) for r in rows]
 
 
 def get_debts_overview(shop_id: int) -> dict:
@@ -3359,7 +3364,8 @@ def get_due_installment_reminders():
     repeat_cutoff = (datetime.now() - timedelta(days=DEBT_REPEAT_DAYS)).strftime("%Y-%m-%d")
     with get_conn() as conn:
         rows = conn.execute("""
-            SELECT ip.*, c.plate_number, cl.full_name as owner_name, cl.phone as owner_phone, cl.telegram_id,
+            SELECT ip.*, c.plate_number, COALESCE(NULLIF(ip.debtor_name, ''), cl.full_name) as owner_name, COALESCE(NULLIF(ip.debtor_phone, ''), cl.phone) as owner_phone,
+                   CASE WHEN c.plate_number = '#SALE' THEN NULL ELSE cl.telegram_id END AS telegram_id,
                    s.notify_telegram_id, s.shop_name, s.language
             FROM installment_plans ip
             JOIN cars c ON c.id = ip.car_id
