@@ -71,4 +71,4 @@ def test_home_api_employee_no_revenue_no_costs(env):
 
 def test_a3d_layer_in_theme(env):
     css = env["webapp"].app.test_client().get("/ui/a3d.css").get_data(as_text=True)
-    assert "Светлый 3D" in css and "a3ring" in css and ".hm-red" in css
+    assert "iOS 27" in css and ".bb-plus" in css and ".hm-hero" in css

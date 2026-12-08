@@ -154,6 +154,6 @@ def test_sections_restyled_only_for_beta(env):
     plain = _client(env, env["b"]).get("/").get_data(as_text=True)
     assert beta.count('class="a3-title"') >= 4 and 'class="a3-title"' not in plain
     css = env["webapp"].app.test_client().get("/ui/a3d.css").get_data(as_text=True)
-    for sel in (".plate-wrap", ".car-card::before", ".st-money", "#whSummaryCard::after", ".dsum", ".more-gl"):
+    for sel in (".plate-wrap", ".car-card::before", ".bb-add", "#whSummaryCard::after", ".dsum", ".more-gl"):
         assert sel in css, sel
     db.set_feature_mode("design_a3d", "off")
