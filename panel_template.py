@@ -2012,6 +2012,74 @@ if ('serviceWorker' in navigator) {
   .course-bonus .cb-m { font-size:12px; font-weight:600; color:var(--ash); text-transform:uppercase; letter-spacing:.025em; }
   @media (max-width:560px) { .course-wrap { padding:26px 16px 30px; } .course-top { margin:-26px -16px 0; padding:26px 16px 10px; min-height:0; } }
 """ + HELP_CSS + """
+
+  /* ===== «Главная» (вариант A «Светлый 3D») ===== */
+  .hm { padding-top:4px; }
+  .hm-hello { margin:2px 2px 16px; }
+  .hm-date { font-size:15px; font-weight:500; color:#55627A; }
+  .hm-title { margin:2px 0 0; font-size:30px; font-weight:800; letter-spacing:-.025em; color:#0B1B3F; }
+  .hm-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; }
+  .hm-col { display:flex; flex-direction:column; gap:16px; min-width:0; }
+  @media (min-width:900px) { .hm-grid { grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); align-items:start; } .hm-title { font-size:34px; } }
+  .hm-hero { position:relative; display:flex; align-items:center; width:100%; text-align:left; border:0; cursor:pointer; font:inherit; color:#0B1B3F;
+    background:#fff; border-radius:30px; padding:22px; min-height:150px; box-sizing:border-box; overflow:hidden;
+    box-shadow:0 2px 6px rgba(15,40,90,.04),0 18px 40px rgba(15,40,90,.10); transition:transform .25s cubic-bezier(.34,1.45,.64,1); }
+  .hm-hero:active { transform:scale(.98); }
+  .hm-hero-l { display:flex; flex-direction:column; gap:6px; min-width:0; flex:1; position:relative; z-index:1; }
+  .hm-lbl { font-size:15px; font-weight:600; color:#55627A; }
+  .hm-sum b { font-size:36px; font-weight:800; letter-spacing:-.03em; }
+  .hm-sum small { font-size:15px; color:#55627A; font-weight:600; }
+  .hm-pills { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:2px; }
+  .hm-pill { font-size:13px; font-weight:700; padding:5px 10px; border-radius:12px; background:#DCFCE7; color:#166534; }
+  .hm-pill.down { background:#FEE2E2; color:#B91C1C; }
+  .hm-sub { font-size:13px; color:#55627A; }
+  .hm-drop { position:relative; width:96px; height:110px; flex:none; animation:hmFloat 4s ease-in-out infinite; }
+  .hm-drop-b { position:absolute; left:6px; top:14px; width:84px; height:84px; border-radius:50% 0 50% 50%; transform:rotate(-45deg);
+    background:radial-gradient(circle at 32% 30%,#B9DCFF 0%,#3B8BFF 38%,#0B3FB3 100%);
+    box-shadow:inset -10px -12px 22px rgba(0,10,60,.35),inset 8px 8px 16px rgba(255,255,255,.55),0 22px 34px rgba(37,99,235,.38); }
+  .hm-drop-h { position:absolute; width:20px; height:30px; border-radius:50%; background:rgba(255,255,255,.75); left:22px; top:28px; transform:rotate(45deg); }
+  @keyframes hmFloat { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-8px); } }
+  .hm-tiles { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+  .hm-tile { display:flex; flex-direction:column; align-items:flex-start; gap:12px; text-align:left; border:0; cursor:pointer; font:inherit; color:#0B1B3F;
+    background:#fff; border-radius:26px; padding:16px; min-height:132px; box-sizing:border-box;
+    box-shadow:0 2px 6px rgba(15,40,90,.04),0 12px 28px rgba(15,40,90,.08); transition:transform .25s cubic-bezier(.34,1.45,.64,1); }
+  .hm-tile:active { transform:scale(.96); }
+  .hm-ic { width:52px; height:52px; border-radius:17px; display:flex; align-items:center; justify-content:center; color:#fff; font-size:22px;
+    box-shadow:inset 0 2px 0 rgba(255,255,255,.45),inset 0 -3px 6px rgba(0,0,0,.12); }
+  .hm-red { background:linear-gradient(145deg,#FF7A6B,#E11D2E); box-shadow:inset 0 2px 0 rgba(255,255,255,.45),0 10px 18px -4px rgba(225,29,46,.45); }
+  .hm-blue { background:linear-gradient(145deg,#6AA8FF,#1D5BDB); box-shadow:inset 0 2px 0 rgba(255,255,255,.45),0 10px 18px -4px rgba(29,91,219,.45); }
+  .hm-orange { background:linear-gradient(145deg,#FFC067,#EA7A0B); box-shadow:inset 0 2px 0 rgba(255,255,255,.45),0 10px 18px -4px rgba(234,122,11,.45); }
+  .hm-purple { background:linear-gradient(145deg,#B49CFF,#6D3FE0); box-shadow:inset 0 2px 0 rgba(255,255,255,.45),0 10px 18px -4px rgba(109,63,224,.45); }
+  .hm-green { background:linear-gradient(145deg,#5EE0A0,#0E9F6E); box-shadow:inset 0 2px 0 rgba(255,255,255,.45),0 10px 18px -4px rgba(14,159,110,.45); }
+  .hm-tt { display:flex; flex-direction:column; gap:2px; min-width:0; }
+  .hm-tt b { font-size:18px; font-weight:700; }
+  .hm-tt small { font-size:13px; color:#55627A; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+  .hm-row { display:flex; align-items:center; gap:14px; width:100%; text-align:left; border:0; cursor:pointer; font:inherit; color:#0B1B3F;
+    background:#fff; border-radius:24px; padding:14px 16px; min-height:72px; box-sizing:border-box;
+    box-shadow:0 2px 6px rgba(15,40,90,.04),0 12px 28px rgba(15,40,90,.08); transition:transform .25s cubic-bezier(.34,1.45,.64,1); }
+  .hm-row:active { transform:scale(.98); }
+  .hm-ic-s { width:44px; height:44px; border-radius:14px; flex:none; display:flex; align-items:center; justify-content:center; font-size:18px; }
+  .hm-sblue { background:#EEF4FF; color:#1D5BDB; } .hm-sred { background:#FFF1F0; color:#D70015; }
+  .hm-sorange { background:#FFF4E5; color:#C2410C; } .hm-spurple { background:#F3EEFF; color:#6D3FE0; } .hm-sgreen { background:#E9FBF2; color:#0E7A55; }
+  .hm-rt { display:flex; flex-direction:column; gap:2px; flex:1; min-width:0; }
+  .hm-rt b { font-size:16px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .hm-rt small { font-size:13px; color:#55627A; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .hm-chev { color:#8A96AD; font-size:15px; }
+  .hm-last { background:#fff; border-radius:24px; padding:6px 16px 4px; box-shadow:0 2px 6px rgba(15,40,90,.04),0 12px 28px rgba(15,40,90,.08); }
+  .hm-last-h { display:flex; align-items:center; justify-content:space-between; padding:10px 0 4px; }
+  .hm-last-h b { font-size:17px; font-weight:800; color:#0B1B3F; }
+  .hm-link { border:0; background:none; color:#1D5BDB; font:inherit; font-size:15px; font-weight:600; cursor:pointer; padding:8px 0 8px 12px; }
+  .hm-li { display:flex; align-items:center; gap:12px; padding:10px 0; border-top:1px solid #EEF0F4; }
+  .hm-li:first-child { border-top:0; }
+  .hm-cost { font-size:15px; font-weight:800; color:#0B1B3F; white-space:nowrap; }
+  .hm-empty { padding:14px 0 16px; color:#55627A; font-size:14px; }
+  .hm-hero, .hm-tiles > *, .hm-row, .hm-last { animation:hmIn .5s cubic-bezier(.2,.8,.2,1) both; }
+  .hm-tiles > *:nth-child(1) { animation-delay:.06s; } .hm-tiles > *:nth-child(2) { animation-delay:.1s; }
+  .hm-tiles > *:nth-child(3) { animation-delay:.14s; } .hm-tiles > *:nth-child(4) { animation-delay:.18s; }
+  .hm-row { animation-delay:.2s; } .hm-last { animation-delay:.26s; }
+  @keyframes hmIn { from { opacity:0; transform:translateY(16px) scale(.985); } to { opacity:1; transform:none; } }
+  @media (prefers-reduced-motion:reduce) { .hm-drop, .hm-hero, .hm-tiles > *, .hm-row, .hm-last { animation:none; } }
+  html.gl-lite .hm-drop, html.gl-lite .hm-hero, html.gl-lite .hm-tiles > *, html.gl-lite .hm-row, html.gl-lite .hm-last { animation:none; }
 </style>
 <script src="/static/course/dala-fx.js?v=5" defer></script>
 </head>
@@ -2029,6 +2097,9 @@ if ('serviceWorker' in navigator) {
     </div>
   </div>
   <nav class="side-list">
+    {% if a3d %}
+    <div class="side-item" id="tab-home" data-tab="home" onclick="showTab('home')"><i class="fa-solid fa-house"></i><span>{{ T.tab_home }}</span></div>
+    {% endif %}
     <div class="side-item side-add active" id="tab-add" data-tab="add" onclick="showTab('add')"><i class="fa-solid fa-plus"></i><span>{{ T.tab_add }}</span><kbd class="side-kbd">F2</kbd></div>
     {% if sale_on %}<div class="side-item" id="tab-sale" data-tab="sale" onclick="showTab('sale')"><i class="fa-solid fa-bag-shopping"></i><span>{{ T.ws_title }}</span></div>{% endif %}
     <div class="side-group">{{ T.nav_grp_work }}</div>
@@ -2063,6 +2134,21 @@ if ('serviceWorker' in navigator) {
   </div>
 </aside>
 
+{% if a3d %}
+{% set bar_slot2 = 'debts' if is_employee else 'stats' %}
+<nav class="bottom-bar" id="bottomBar">
+  <div class="bb-item" data-tab="home" onclick="showTab('home')"><i class="fa-solid fa-house"></i><span>{{ T.tab_home }}</span></div>
+  <div class="bb-item" data-tab="table" onclick="showTab('table')"><i class="fa-solid fa-car"></i><span>{{ T.tab_table }}</span></div>
+  <div class="bb-item bb-add active" data-tab="add" onclick="{{ 'openAddChooser()' if sale_on else "showTab('add')" }}"><div class="bb-plus"><i class="fa-solid fa-plus"></i></div><span>{{ T.nav_add_short }}</span></div>
+  {% if bar_slot2 == 'stats' %}
+  <div class="bb-item" data-tab="stats" onclick="showTab('stats')"><i class="fa-solid fa-chart-column"></i><span>{{ T.home_reports }}</span></div>
+  {% else %}
+  <div class="bb-item" data-tab="debts" onclick="showTab('debts')"><i class="fa-solid fa-hand-holding-dollar"></i><span>{{ T.tab_debts }}</span><b class="nav-badge" data-badge="debts"></b></div>
+  {% endif %}
+  <div class="bb-item" id="bbMore" onclick="openMore()"><i class="fa-solid fa-ellipsis"></i><span>{{ T.nav_more }}</span><b class="nav-badge" id="moreBadge"></b></div>
+</nav>
+<link rel="stylesheet" href="/ui/a3d.css?v={{ a3d_v }}">
+{% else %}
 {% set bar_slot2 = 'debts' if is_employee else 'stats' %}
 {% set bar_slot4 = 'warehouse' if (warehouse_enabled and not is_employee) else ('broadcast' if is_employee else 'debts') %}
 <nav class="bottom-bar" id="bottomBar">
@@ -2082,6 +2168,7 @@ if ('serviceWorker' in navigator) {
   {% endif %}
   <div class="bb-item" id="bbMore" onclick="openMore()"><i class="fa-solid fa-ellipsis"></i><span>{{ T.nav_more }}</span><b class="nav-badge" id="moreBadge"></b></div>
 </nav>
+{% endif %}
 
 {% if sale_on %}
 <div class="more-backdrop" id="addChBackdrop" onclick="closeAddChooser()"></div>
@@ -2093,7 +2180,7 @@ if ('serviceWorker' in navigator) {
 </div>
 {% endif %}
 <div class="more-backdrop" id="moreBackdrop" onclick="closeMore()"></div>
-<div class="more-sheet" id="moreSheet" role="dialog" aria-modal="true" aria-label="{{ T.nav_more }}" data-bar="table,{{ bar_slot2 }},add,{{ bar_slot4 }}">
+<div class="more-sheet" id="moreSheet" role="dialog" aria-modal="true" aria-label="{{ T.nav_more }}" data-bar="{% if a3d %}home,table,add,{{ bar_slot2 }}{% else %}table,{{ bar_slot2 }},add,{{ bar_slot4 }}{% endif %}">
   <div class="more-grab"></div>
   <div class="more-head">
     <div class="logo-badge"><i class="fa-solid fa-droplet"></i></div>
@@ -2159,6 +2246,54 @@ if ('serviceWorker' in navigator) {
   {% if sub_banner %}{% if sub_banner.link %}<a class="sub-banner{% if sub_banner.ro %} ro{% endif %}" href="/subscription"><i class="fa-solid fa-credit-card"></i><span>{{ sub_banner.text }}</span><i class="fa-solid fa-chevron-right"></i></a>{% else %}<div class="sub-banner{% if sub_banner.ro %} ro{% endif %}"><i class="fa-solid fa-circle-info"></i><span>{{ sub_banner.text }}</span></div>{% endif %}{% endif %}
   <button type="button" class="ob-pill" id="obPill" onclick="obOpen()"></button>
   <div id="msg"></div>
+
+{% if a3d %}
+  <div id="view-home" class="hm" style="display:none">
+    <div class="hm-hello"><div class="hm-date" id="hmDate"></div><h2 class="hm-title" id="hmGreet">{{ T.home_hello }}</h2></div>
+    <div class="hm-grid">
+      <div class="hm-col">
+        {% if not is_employee %}
+        <button type="button" class="hm-hero" onclick="showTab('stats')">
+          <span class="hm-hero-l">
+            <span class="hm-lbl">{{ T.home_rev_today }}</span>
+            <span class="hm-sum"><b id="hmSum">—</b> <small>{{ T.currency }}</small></span>
+            <span class="hm-pills"><span class="hm-pill" id="hmPct"></span><span class="hm-sub" id="hmCars"></span></span>
+          </span>
+          <span class="hm-drop" aria-hidden="true"><span class="hm-drop-b"><span class="hm-drop-h"></span></span></span>
+        </button>
+        {% else %}
+        <div class="hm-hero">
+          <span class="hm-hero-l">
+            <span class="hm-lbl">{{ T.home_cars_today }}</span>
+            <span class="hm-sum"><b id="hmCarsBig">—</b></span>
+          </span>
+          <span class="hm-drop" aria-hidden="true"><span class="hm-drop-b"><span class="hm-drop-h"></span></span></span>
+        </div>
+        {% endif %}
+        <div class="hm-tiles">
+          <button type="button" class="hm-tile" onclick="{{ 'openAddChooser()' if sale_on else "showTab('add')" }}"><span class="hm-ic hm-red"><i class="fa-solid fa-plus"></i></span><span class="hm-tt"><b>{{ T.nav_add_short }}</b><small>{{ T.home_new_entry }}</small></span></button>
+          <button type="button" class="hm-tile" onclick="showTab('table')"><span class="hm-ic hm-blue"><i class="fa-solid fa-user-group"></i></span><span class="hm-tt"><b>{{ T.tab_table }}</b><small id="hmClients">&nbsp;</small></span></button>
+          {% if warehouse_enabled and not is_employee %}
+          <button type="button" class="hm-tile" onclick="showTab('warehouse')"><span class="hm-ic hm-orange"><i class="fa-solid fa-boxes-stacked"></i></span><span class="hm-tt"><b>{{ T.tab_warehouse }}</b><small id="hmStock">&nbsp;</small></span></button>
+          {% elif not is_employee %}
+          <button type="button" class="hm-tile" onclick="showTab('stats')"><span class="hm-ic hm-green"><i class="fa-solid fa-chart-column"></i></span><span class="hm-tt"><b>{{ T.home_reports }}</b><small>{{ T.tab_stats }}</small></span></button>
+          {% else %}
+          <button type="button" class="hm-tile" onclick="showTab('queue')"><span class="hm-ic hm-green"><i class="fa-solid fa-list-ol"></i></span><span class="hm-tt"><b>{{ T.tab_queue }}</b><small id="hmQueueTile">&nbsp;</small></span></button>
+          {% endif %}
+          <button type="button" class="hm-tile" onclick="showTab('debts')"><span class="hm-ic hm-purple"><i class="fa-solid fa-wallet"></i></span><span class="hm-tt"><b>{{ T.tab_debts }}</b><small id="hmDebts">&nbsp;</small></span></button>
+        </div>
+      </div>
+      <div class="hm-col">
+        <button type="button" class="hm-row" onclick="showTab('queue')"><span class="hm-ic-s hm-sblue"><i class="fa-solid fa-car-side"></i></span><span class="hm-rt"><b id="hmQueue">{{ T.tab_queue }}</b><small id="hmQueueNext">&nbsp;</small></span><i class="fa-solid fa-chevron-right hm-chev"></i></button>
+        <button type="button" class="hm-row" onclick="showTab('table')"><span class="hm-ic-s hm-sred"><i class="fa-solid fa-bell"></i></span><span class="hm-rt"><b id="hmDue">&nbsp;</b><small>{{ T.home_due_sub }}</small></span><i class="fa-solid fa-chevron-right hm-chev"></i></button>
+        <div class="hm-last">
+          <div class="hm-last-h"><b>{{ T.home_last }}</b><button type="button" class="hm-link" onclick="showTab('table')">{{ T.home_all }}</button></div>
+          <div id="hmRecent"><div class="hm-empty">…</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+{% endif %}
 
   <div id="view-add" class="add-form{% if sub_ro %} ro-mode{% endif %}">
     {% if sub_ro %}
@@ -3760,6 +3895,9 @@ let historyDataCache = {};  // { plate: [entry, entry, ...] } — чтобы к�
 let CURRENT_TAB = 'add';
 function showTab(t, keepScroll) {
   CURRENT_TAB = t;
+  const homeView = document.getElementById('view-home');
+  if (homeView) homeView.style.display = t === 'home' ? 'block' : 'none';
+  if (t === 'home') loadHome();
   document.getElementById('view-add').style.display = t === 'add' ? '' : 'none';
   document.getElementById('view-table').style.display = t === 'table' ? 'block' : 'none';
   document.getElementById('view-debts').style.display = t === 'debts' ? 'block' : 'none';
@@ -3856,6 +3994,67 @@ function showTab(t, keepScroll) {
   if (teamView) teamView.style.display = t === 'team' ? 'block' : 'none';
   if (t === 'team') loadTeam();
 }
+
+// ---------- «Главная» (вариант A «Светлый 3D») ----------
+const HM = { seq: 0 };
+function hmGreet() {
+  const h = new Date().getHours();
+  return h < 5 ? T.home_hi_night : h < 12 ? T.home_hi_morning : h < 18 ? T.home_hi_day : T.home_hi_evening;
+}
+function hmDate() {
+  try {
+    const s = new Date().toLocaleDateString(LANG === 'uz' ? 'uz-Latn-UZ' : 'ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  } catch (e) { return ''; }
+}
+function hmTime(at) { return at ? String(at).slice(11, 16) : ''; }
+function hmSet(id, html) { const el = document.getElementById(id); if (el) el.innerHTML = html; }
+async function loadHome() {
+  hmSet('hmGreet', escapeHtml(hmGreet()));
+  hmSet('hmDate', escapeHtml(hmDate()));
+  const seq = ++HM.seq;
+  let d;
+  try { d = await (await fetch('/api/home')).json(); } catch (e) { return; }
+  if (seq !== HM.seq || !d || !d.ok) return;
+  if ('revenue_today' in d) {
+    hmSet('hmSum', fmtNum(d.revenue_today));
+    const pill = document.getElementById('hmPct');
+    if (pill) {
+      if (d.pct === null || d.pct === undefined) { pill.style.display = 'none'; }
+      else {
+        pill.style.display = '';
+        pill.className = 'hm-pill ' + (d.pct >= 0 ? 'up' : 'down');
+        pill.textContent = (d.pct >= 0 ? '+' : '−') + Math.abs(Math.round(d.pct)) + '% ' + T.home_vs_yday;
+      }
+    }
+    hmSet('hmCars', escapeHtml(T.home_cars_n.replace('{n}', d.cars_today)));
+    if (window.glCount) glCount(document.getElementById('view-home'));
+  }
+  hmSet('hmCarsBig', String(d.cars_today));
+  hmSet('hmClients', escapeHtml(T.home_clients_n.replace('{n}', fmtNum(d.clients))));
+  if ('stock_low' in d) hmSet('hmStock', escapeHtml(d.stock_low ? T.home_stock_low.replace('{n}', d.stock_low) : T.home_stock_ok));
+  hmSet('hmDebts', escapeHtml(d.debts_total ? fmtNum(d.debts_total) + ' ' + T.currency : T.home_no_debts));
+  hmSet('hmQueue', escapeHtml(d.queue ? T.home_queue_n.replace('{n}', d.queue) : T.home_queue_empty));
+  hmSet('hmQueueTile', escapeHtml(d.queue ? T.home_queue_n.replace('{n}', d.queue) : T.home_queue_empty));
+  hmSet('hmQueueNext', d.queue_next
+    ? escapeHtml(T.home_queue_next.replace('{plate}', d.queue_next.plate) + (d.queue_next.car ? ' · ' + d.queue_next.car : ''))
+    : escapeHtml(T.home_queue_add));
+  hmSet('hmDue', escapeHtml(d.due_now ? T.home_due_n.replace('{n}', d.due_now) : T.home_due_none));
+  const rows = (d.recent || []).map((r, i) => `
+    <div class="hm-li"><span class="hm-ic-s ${['hm-sblue', 'hm-sorange', 'hm-spurple', 'hm-sgreen'][i % 4]}"><i class="fa-solid fa-car"></i></span>
+      <span class="hm-rt"><b>${escapeHtml(r.plate)}${r.car ? ' · ' + escapeHtml(r.car) : ''}</b><small>${escapeHtml(hmTime(r.at))} · ${escapeHtml(String(r.at || '').slice(0, 10))}</small></span>
+      ${r.cost !== undefined ? `<span class="hm-cost">${fmtNum(r.cost)}</span>` : ''}</div>`).join('');
+  hmSet('hmRecent', rows || `<div class="hm-empty">${escapeHtml(T.home_none)}</div>`);
+}
+// при открытии панели — «Главная» (если нет незаконченной замены в черновике)
+document.addEventListener('DOMContentLoaded', () => {
+  if (CURRENT_TAB !== 'add' || !document.getElementById('view-home')) return;
+  let draft = null;
+  try { draft = JSON.parse(localStorage.getItem(ADD_DRAFT_KEY) || 'null'); } catch (e) { draft = null; }
+  if (draft && draft.f && Date.now() - (draft.at || 0) < 24 * 3600 * 1000) return;
+  if (new URLSearchParams(location.search).get('tab')) return;
+  showTab('home');
+});
 
 // ---------- Команда: рейтинг, зарплата, награды ----------
 const TEAM = { period: null, shop: null, data: null, seq: 0, shops: null, emp: null };

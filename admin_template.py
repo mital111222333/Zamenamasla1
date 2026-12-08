@@ -770,6 +770,30 @@ if ('serviceWorker' in navigator) {
   </details>
   </div>
   <div id="admSys" style="display:none;">
+  <details class="adm-sec" id="secBeta" open>
+    <summary>
+      <span class="ic" style="background:#F3EEFF; color:#6D3FE0;"><i class="fa-solid fa-flask"></i></span>
+      <span>Бета-тест новых функций<span class="sub">сначала на пробных точках, потом у всех</span></span>
+      <i class="fa-solid fa-chevron-down chev"></i>
+    </summary>
+    <div class="sec-body">
+      <p class="hint-text" style="margin-top:0;">У каждой новой функции три положения: <b>Выкл</b> — ни у кого (откат сразу, без перезапуска сайта), <b>Пробные</b> — только у точек с отметкой «бета» (их филиалы — тоже), <b>Все</b> — у всех точек.</p>
+      <div id="betaFeatures"><div class="hint-text">Загружаю…</div></div>
+      <h4 style="margin:18px 0 8px;">Пробные точки</h4>
+      <div id="betaShops"></div>
+      <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
+        <select id="betaAddSel" style="flex:1; min-width:200px;"></select>
+        <button class="submit" style="width:auto; padding:10px 16px;" onclick="betaAddShop()"><i class="fa-solid fa-plus"></i> Сделать пробной</button>
+      </div>
+      <h4 style="margin:18px 0 8px;">Пробная точка с демо-данными</h4>
+      <p class="hint-text" style="margin-top:0;">Создаёт новую точку «OilBook Тест (бета)»: ~40 клиентов и машин, замены за 3 месяца (графики и статистика), склад с остатками (часть — «мало» и «нет»), долги, расходы и очередь. Точка сразу «бета», подписка бессрочная. Настоящие точки не затрагиваются.</p>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <input id="betaDemoLogin" placeholder="Логин (необязательно)" style="flex:1; min-width:180px;">
+        <button class="submit" style="width:auto; padding:10px 16px;" onclick="betaCreateDemo(this)"><i class="fa-solid fa-wand-magic-sparkles"></i> Создать пробную точку</button>
+      </div>
+      <div id="betaDemoResult" style="margin-top:10px;"></div>
+    </div>
+  </details>
   <details class="adm-sec" id="secBackup" open>
     <summary>
       <span class="ic" style="background:#EFF6FF; color:var(--blue);"><i class="fa-solid fa-box-archive"></i></span>
@@ -2400,6 +2424,54 @@ async function toggleSms(id, makeEnabled) {
   loadShops();
 }
 
+// ---------- Бета-тест новых функций ----------
+const BETA_MODES = [['off', 'Выкл'], ['beta', 'Пробные'], ['all', 'Все']];
+async function loadBeta() {
+  let d;
+  try { d = await (await fetch('/api/admin/beta')).json(); } catch (e) { return; }
+  if (!d || !d.ok) return;
+  document.getElementById('betaFeatures').innerHTML = d.features.map(f => `
+    <div style="border:1px solid var(--border); border-radius:14px; padding:12px 14px; margin-bottom:10px;">
+      <div style="font-weight:700;">${escapeHtml(f.title)}</div>
+      <div class="hint-text" style="margin:2px 0 10px;">${escapeHtml(f.desc)}</div>
+      <div class="db-seg">${BETA_MODES.map(([m, l]) => `<button type="button" class="${f.mode === m ? 'on' : ''}" onclick="betaSetMode('${f.key}', '${m}')">${l}</button>`).join('')}</div>
+    </div>`).join('') || '<div class="hint-text">Новых функций для теста пока нет.</div>';
+  const beta = d.shops.filter(s => s.is_beta);
+  document.getElementById('betaShops').innerHTML = beta.length ? beta.map(s => `
+    <div style="display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--border);">
+      <span style="flex:1;"><b>${escapeHtml(s.shop_name || s.username)}</b> <span class="hint-text">${escapeHtml(s.username)}${s.is_demo ? ' · демо' : ''}</span></span>
+      <button class="badge inactive" onclick="betaSetShop(${s.id}, 0)">Убрать</button>
+    </div>`).join('') : '<div class="hint-text">Пробных точек пока нет.</div>';
+  document.getElementById('betaAddSel').innerHTML = d.shops.filter(s => !s.is_beta)
+    .map(s => `<option value="${s.id}">${escapeHtml(s.shop_name || s.username)} (${escapeHtml(s.username)})</option>`).join('');
+}
+async function betaSetMode(key, mode) {
+  if (mode === 'all' && !confirm('Включить эту функцию у ВСЕХ точек?')) return;
+  await fetch('/api/admin/beta/feature', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, mode }) });
+  loadBeta();
+}
+async function betaSetShop(id, beta) {
+  await fetch('/api/admin/beta/shop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shop_id: id, beta: !!beta }) });
+  loadBeta();
+}
+function betaAddShop() {
+  const v = document.getElementById('betaAddSel').value;
+  if (v) betaSetShop(Number(v), 1);
+}
+async function betaCreateDemo(btn) {
+  const out = document.getElementById('betaDemoResult');
+  btn.disabled = true; out.innerHTML = '<div class="hint-text">Создаю точку и заполняю данными (до минуты)…</div>';
+  try {
+    const login = document.getElementById('betaDemoLogin').value.trim();
+    const d = await (await fetch('/api/admin/beta/demo_shop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: login }) })).json();
+    out.innerHTML = d.ok
+      ? `<div style="background:#ECFDF3; border-radius:12px; padding:12px;">Готово: <b>${d.visits}</b> замен, <b>${d.clients}</b> клиентов.<br>Логин: <code>${escapeHtml(d.username)}</code><br>Пароль: <code>${escapeHtml(d.password)}</code><br><span class="hint-text">Сохраните пароль — он показывается один раз.</span></div>`
+      : `<div style="color:#B91C1C;">${escapeHtml(d.error || 'Ошибка')}</div>`;
+    loadBeta();
+  } catch (e) { out.innerHTML = '<div style="color:#B91C1C;">Ошибка сети</div>'; }
+  btn.disabled = false;
+}
+document.addEventListener('DOMContentLoaded', loadBeta);
 async function triggerBackupNow() {
   const btn = event.target;
   const resultEl = document.getElementById('backupResult');

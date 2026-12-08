@@ -378,10 +378,23 @@ def _migrate(conn):
         # направления точки, кроме масла: шиномонтаж и автозапчасти
         "tire_enabled": "INTEGER DEFAULT 0",
         "parts_enabled": "INTEGER DEFAULT 0",
+        # бета-тест: точка видит новые функции раньше всех (features.py)
+        "is_beta": "INTEGER DEFAULT 0",
+        # пробная точка с демо-данными (создаётся в админке, не настоящий клиент)
+        "is_demo": "INTEGER DEFAULT 0",
     }
     for col, ddl in new_shop_cols.items():
         if col not in shop_cols:
             conn.execute(f"ALTER TABLE shops ADD COLUMN {col} {ddl}")
+
+    # --- новые функции включаются переключателем: off / beta / all (features.py)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS feature_flags (
+            key TEXT PRIMARY KEY,
+            mode TEXT NOT NULL DEFAULT 'off',
+            updated_at TEXT
+        )
+    """)
 
     # --- у каждой точки должен быть токен для самостоятельной привязки
     # владельца к боту (взамен ручного ввода Telegram ID платформенным
@@ -11688,3 +11701,34 @@ def apply_offline_time(oc_id: int, shop_id: int, when: datetime) -> None:
                      (day, when.strftime("%Y-%m-%d %H:%M:%S"), shift(rec.get("next_change_date")),
                       shift(rec.get("atf_next_date")), oc_id))
         conn.commit()
+
+
+# ---------- Бета-тест: переключатели новых функций ----------
+
+def get_feature_modes() -> dict:
+    with get_conn() as conn:
+        return {r["key"]: r["mode"] for r in conn.execute("SELECT key, mode FROM feature_flags").fetchall()}
+
+
+def set_feature_mode(key: str, mode: str):
+    with get_conn() as conn:
+        conn.execute("INSERT INTO feature_flags (key, mode, updated_at) VALUES (?, ?, ?) "
+                     "ON CONFLICT(key) DO UPDATE SET mode=excluded.mode, updated_at=excluded.updated_at",
+                     (key, mode, datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+        conn.commit()
+
+
+def set_shop_beta(shop_id: int, beta: bool):
+    with get_conn() as conn:
+        conn.execute("UPDATE shops SET is_beta=? WHERE id=?", (1 if beta else 0, shop_id))
+        conn.commit()
+
+
+def list_beta_candidates() -> list:
+    """Главные и самостоятельные точки (филиалы наследуют бету от главной)."""
+    with get_conn() as conn:
+        rows = conn.execute("""
+            SELECT id, username, shop_name, COALESCE(is_beta, 0) AS is_beta, COALESCE(is_demo, 0) AS is_demo
+            FROM shops WHERE COALESCE(role, 'shop') = 'shop' ORDER BY is_beta DESC, is_demo DESC, shop_name
+        """).fetchall()
+    return [dict(r) for r in rows]

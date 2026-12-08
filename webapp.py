@@ -29,6 +29,9 @@ import i18n
 import help_content
 import glass_theme
 import apple_theme
+import theme_a3d
+import features
+import hashlib
 import security
 
 logger = logging.getLogger(__name__)
@@ -1886,6 +1889,8 @@ def index():
         sub_banner=_sub_banner(shop),
         sub_ro=_sub_ro_ctx(),
         is_sub_owner=_is_sub_owner(),
+        a3d=features.enabled("design_a3d", shop),
+        a3d_v=A3D_CSS_V,
         **_help_context(shop),
     )
     resp = make_response(html)
@@ -2414,6 +2419,16 @@ def apple_css():
 @app.route("/ui/apple.js")
 def apple_js():
     return _glass_asset(APPLE.js, "application/javascript")
+
+
+# Новый дизайн «Светлый 3D» — отдельным файлом, подключается только тем точкам,
+# у которых он включён переключателем (features.py, админка → «Бета-тест»)
+A3D_CSS_V = hashlib.sha1(theme_a3d.CSS.encode("utf-8")).hexdigest()[:10]
+
+
+@app.route("/ui/a3d.css")
+def a3d_css():
+    return _glass_asset(theme_a3d.CSS, "text/css")
 _VIN_YEAR_CODES = "ABCDEFGHJKLMNPRSTVWXY123456789"
 _VIN_TRANSLIT = {**{c: i + 1 for i, c in enumerate("ABCDEFGH")}, **{c: i + 1 for i, c in enumerate("JKLMN")},
                  "P": 7, "R": 9, **{c: i + 2 for i, c in enumerate("STUVWXYZ")}}
@@ -6404,6 +6419,14 @@ def run_webapp():
     crit = [m for lvl, m in problems if lvl == "critical"]
     if crit and ADMIN_TELEGRAM_ID:
         _send_telegram_message(ADMIN_TELEGRAM_ID, "⚠️ OilBook: проблемы настройки сервера\n• " + "\n• ".join(crit))
+    # пробная точка для бета-теста: создаётся один раз, логин и пароль — админу в Telegram
+    def _ensure_test_account():
+        try:
+            import demo_seed
+            demo_seed.ensure_test_account(_send_telegram_message, ADMIN_TELEGRAM_ID)
+        except Exception as e:
+            logger.error(f"Пробная точка не создана: {e}")
+    threading.Thread(target=_ensure_test_account, daemon=True).start()
     try:
         # waitress — надёжный сервер для работы в интернете (встроенный
         # сервер Flask рассчитан только на разработку)
@@ -6437,8 +6460,10 @@ from subscription import (  # noqa: E402,F401  (нужны остальной п
     _admin_sub_summary, _sub_owner_link, _sub_ro_ctx, notify_sub_decision, sub_decide,
 )
 import admin_routes  # noqa: E402,F401
+import beta_routes  # noqa: E402,F401  (админка → «Бета-тест»: переключатели и пробные точки)
 import jumavoy_api  # noqa: E402,F401  (вход для ИИ-ассистента JUMAVOY по токену)
 import queue_routes  # noqa: E402,F401  («Машина готова» и живая очередь)
+import home_routes  # noqa: E402,F401  («Главная»: сводка точки, вариант A «Светлый 3D»)
 
 
 if __name__ == "__main__":
