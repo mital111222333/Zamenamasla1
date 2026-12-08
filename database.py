@@ -395,6 +395,14 @@ def _migrate(conn):
             updated_at TEXT
         )
     """)
+    # --- раскладка виджетов «Главной»: у каждой точки и каждого сотрудника своя
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS home_layouts (
+            owner_key TEXT PRIMARY KEY,
+            ids TEXT NOT NULL,
+            updated_at TEXT
+        )
+    """)
 
     # --- у каждой точки должен быть токен для самостоятельной привязки
     # владельца к боту (взамен ручного ввода Telegram ID платформенным
@@ -11715,6 +11723,26 @@ def set_feature_mode(key: str, mode: str):
         conn.execute("INSERT INTO feature_flags (key, mode, updated_at) VALUES (?, ?, ?) "
                      "ON CONFLICT(key) DO UPDATE SET mode=excluded.mode, updated_at=excluded.updated_at",
                      (key, mode, datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+        conn.commit()
+
+
+def get_home_layout(owner_key: str):
+    with get_conn() as conn:
+        r = conn.execute("SELECT ids FROM home_layouts WHERE owner_key=?", (owner_key,)).fetchone()
+    if not r:
+        return None
+    try:
+        ids = json.loads(r["ids"])
+        return [str(x) for x in ids] if isinstance(ids, list) else None
+    except (ValueError, TypeError):
+        return None
+
+
+def set_home_layout(owner_key: str, ids: list):
+    with get_conn() as conn:
+        conn.execute("INSERT INTO home_layouts (owner_key, ids, updated_at) VALUES (?, ?, ?) "
+                     "ON CONFLICT(owner_key) DO UPDATE SET ids=excluded.ids, updated_at=excluded.updated_at",
+                     (owner_key, json.dumps(ids), datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
         conn.commit()
 
 

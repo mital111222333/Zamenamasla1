@@ -133,22 +133,14 @@ def seed(shop_id: int, days: int = 90, clients: int = 60, rnd_seed: int = 2026) 
                         conn.commit()
             made += 1
 
-    # итоговые остатки: часть товаров «мало» (-1: хватит дня на 3 по скорости продаж) и «нет» (0)
-    sales = db.get_product_sales(shop_id, 30)
-    old = (now - timedelta(days=days + 30)).strftime("%Y-%m-%d %H:%M:%S")
-    with db.get_conn() as conn:
-        for name, (pid, _, st, _) in prods.items():
-            if st < 0:
-                per_day = (sales.get(pid, {}).get("qty") or 0) / 30.0
-                st = max(1, int(per_day * 3)) if per_day else 2
-            conn.execute("UPDATE products SET stock_qty=?, created_at=? WHERE id=? AND shop_id=?", (st, old, pid, shop_id))
-        conn.commit()
+    _tune_stock(shop_id, days)
 
     for d in range(0, days, 7):
         day = (now - timedelta(days=d)).strftime("%Y-%m-%d")
         db.log_expense(shop_id, "Питание", "Обед и чай для мастеров", rnd.choice([60000, 80000, 100000]), day)
     for d in range(0, days, 30):
-        day = (now - timedelta(days=d)).strftime("%Y-%m-%d")
+        # аренда и свет — 1-го числа месяца (не «сегодня»: иначе касса дня уходит в минус)
+        day = (now - timedelta(days=d)).replace(day=1).strftime("%Y-%m-%d")
         db.log_expense(shop_id, "Аренда", "Аренда бокса", 3000000, day)
         db.log_expense(shop_id, "Коммунальные", "Свет и вода", 450000, day)
 
@@ -158,6 +150,23 @@ def seed(shop_id: int, days: int = 90, clients: int = 60, rnd_seed: int = 2026) 
         except Exception:
             pass
     return {"visits": made, "clients": clients, "products": len(prods)}
+
+
+def _tune_stock(shop_id: int, days: int = 90):
+    """Итоговые остатки: часть товаров «мало» (хватит дня на 3) и «нет» (0)."""
+    want = {name: st for _, name, _, _, _, st in PRODUCTS}
+    sales = db.get_product_sales(shop_id, 30)
+    old = (datetime.now() - timedelta(days=days + 30)).strftime("%Y-%m-%d %H:%M:%S")
+    with db.get_conn() as conn:
+        for p in conn.execute("SELECT id, name FROM products WHERE shop_id=?", (shop_id,)).fetchall():
+            st = want.get(p["name"])
+            if st is None:
+                continue
+            if st < 0:
+                per_day = (sales.get(p["id"], {}).get("qty") or 0) / 30.0
+                st = max(1, int(per_day * 3)) if per_day else 2
+            conn.execute("UPDATE products SET stock_qty=?, created_at=? WHERE id=? AND shop_id=?", (st, old, p["id"], shop_id))
+        conn.commit()
 
 
 def create_demo_shop(username: str = None, password: str = None) -> dict:
@@ -194,3 +203,225 @@ def ensure_test_account(notify=None, admin_chat_id=None):
                "Новый дизайн iOS 27 «Стекло» уже включён на нём. У остальных точек ничего не изменилось. "
                "Управление: Админка → Система → «Бета-тест».")
     return info
+
+
+# ======================================================================
+# Полная пробная сеть: филиалы, сотрудники, поставщики, отработка, касса,
+# закрытые дни, обучение, курс доллара. Делается один раз на пробную точку
+# (метка в feature_flags), безопасно для уже созданной пробной точки.
+# ======================================================================
+ENRICH_MARK = "_demo_enrich_v1_%d"
+STAFF = [("usta1", "Жасур Каримов"), ("usta2", "Бобур Алиев"), ("usta3", "Санжар Юсупов")]
+BRANCHES = [("f1", "Филиал Чиланзар", 30, 7), ("f2", "Филиал Юнусабад", 24, 11)]
+SUPPLIERS = [
+    {"name": "MITAL Ташкент", "phone": "+998 71 200 00 00", "contact": "Отдел продаж", "pay_days": 14,
+     "delivery_days": "вт, пт", "match": ("Mitanol",)},
+    {"name": "ECO FILTER опт", "phone": "+998 90 111 22 33", "contact": "Фаррух", "pay_days": 7,
+     "delivery_days": "каждый день", "match": ("ECO FILTER", "фильтр")},
+    {"name": "Liman OIL дилер", "phone": "+998 93 555 44 33", "contact": "Акмал", "pay_days": 10,
+     "delivery_days": "пн", "match": ("Liman",)},
+]
+
+
+def _pw(rnd, n=10):
+    abc = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    return "".join(rnd.choice(abc) for _ in range(n))
+
+
+def _attribute_staff(shop_id: int, emp_ids: list, rnd):
+    """Раздать замены точки мастерам (кто делал и кто внёс)."""
+    if not emp_ids:
+        return
+    with db.get_conn() as conn:
+        rows = conn.execute("""SELECT oc.id FROM oil_changes oc JOIN cars c ON c.id = oc.car_id
+                               WHERE c.shop_id=? AND c.plate_number<>? ORDER BY oc.id""",
+                            (shop_id, db.WALKIN_PLATE)).fetchall()
+        weights = [5, 3, 2][:len(emp_ids)]
+        for r in rows:
+            if rnd.random() < .15:
+                continue  # часть замен делал сам владелец
+            e = rnd.choices(emp_ids, weights=weights)[0]
+            conn.execute("UPDATE oil_changes SET employee_id=?, master_id=? WHERE id=?", (e, e, r["id"]))
+        conn.commit()
+
+
+def _cash_handover(shop_id: int, emp_ids: list):
+    """Старые деньги мастера уже сдали — на руках только сегодняшние."""
+    today = datetime.now().strftime("%Y-%m-%d")
+    for e in emp_ids:
+        st = db.get_employee_cash(shop_id, e)
+        bal = int(st.get("balance") or 0)
+        with db.get_conn() as conn:
+            t = conn.execute("""SELECT COALESCE(SUM(oc.cash_amount), 0) FROM oil_changes oc JOIN cars c ON c.id = oc.car_id
+                                WHERE c.shop_id=? AND oc.employee_id=? AND oc.change_date=?""", (shop_id, e, today)).fetchone()[0] or 0
+        give = bal - int(t)
+        if give > 0:
+            db.accept_cash_handover(shop_id, e, bal, give, note="демо")
+
+
+def _suppliers(shop_id: int, rnd):
+    prods = db.list_products(shop_id)
+    now = datetime.now()
+    for i, sp in enumerate(SUPPLIERS):
+        ok, _, sid = db.save_supplier(shop_id, {k: v for k, v in sp.items() if k != "match"})
+        if not ok or not sid:
+            continue
+        mine = [p for p in prods if any(m.lower() in p["name"].lower() for m in sp["match"])]
+        db.assign_supplier_products(shop_id, sid, [p["id"] for p in mine])
+        if not mine:
+            continue
+        # принятый заказ (долг поставщику) + частичная оплата
+        o = db.save_order(shop_id, sid, [{"product_id": p["id"], "qty": rnd.choice([10, 20, 40])} for p in mine[:3]],
+                          note="демо-заказ")
+        if o.get("ok"):
+            oid = o.get("id") or (o.get("order") or {}).get("id")
+            db.mark_order_sent(shop_id, oid)
+            got = db.get_order(shop_id, oid) or {}
+            lines = [{"line_id": ln["id"], "qty_received": ln["qty_ordered"],
+                      "purchase_price": next((p.get("purchase_price") for p in mine if p["id"] == ln["product_id"]), None)}
+                     for ln in got.get("lines") or []]
+            db.receive_order(shop_id, oid, lines)
+            total = db.order_amount(shop_id, oid) or 0
+            if total and i != 1:
+                db.add_supplier_payment(shop_id, sid, "payment", total // 2 // 1000 * 1000,
+                                        (now - timedelta(days=rnd.randint(1, 5))).strftime("%Y-%m-%d"),
+                                        note="частично", method="cash")
+            with db.get_conn() as conn:  # заказ был 2–3 недели назад: часть долга уже просрочена
+                back = (now - timedelta(days=12 + i * 4)).strftime("%Y-%m-%d %H:%M:%S")
+                for tbl in ("supplier_orders",):
+                    cols = [c[1] for c in conn.execute(f"PRAGMA table_info({tbl})").fetchall()]
+                    for col in ("created_at", "sent_at", "received_at"):
+                        if col in cols:
+                            conn.execute(f"UPDATE {tbl} SET {col}=? WHERE id=? AND shop_id=?", (back, oid, shop_id))
+                conn.commit()
+        if i == 0:  # ещё один — отправлен, ждём поставку
+            o2 = db.save_order(shop_id, sid, [{"product_id": p["id"], "qty": 20} for p in mine[:2]], note="на пятницу")
+            if o2.get("ok"):
+                db.mark_order_sent(shop_id, o2.get("id") or (o2.get("order") or {}).get("id"))
+
+
+def _used_oil(shop_id: int, rnd):
+    db.set_used_oil_pct(shop_id, 85)
+    for buyer, liters, price in (("Нурбек (котельная)", 120, 2500), ("", 40, 2300), ("Нурбек (котельная)", 90, 2600)):
+        db.add_used_oil_sale(shop_id, liters, price, buyer)
+    with db.get_conn() as conn:  # продажи были в прошлые дни
+        rows = conn.execute("""SELECT oc.id FROM oil_changes oc JOIN cars c ON c.id = oc.car_id
+                               WHERE c.shop_id=? AND oc.service_type='used_oil' ORDER BY oc.id""", (shop_id,)).fetchall()
+        for k, r in enumerate(rows):
+            d = (datetime.now() - timedelta(days=20 - k * 7)).strftime("%Y-%m-%d")
+            conn.execute("UPDATE oil_changes SET change_date=?, created_at=? WHERE id=?", (d, d + " 18:30:00", r["id"]))
+        conn.commit()
+
+
+def _close_days(shop_id: int, n: int = 10):
+    for k in range(n, 0, -1):
+        day = (datetime.now() - timedelta(days=k)).strftime("%Y-%m-%d")
+        exp = db.day_close_summary(shop_id, day).get("expected") or 0
+        counted = exp if k % 4 else max(0, exp - 20000)  # иногда недостача — как в жизни
+        db.close_day(shop_id, day, counted, float_start=200000, closed_by="Владелец", expected_seen=None)
+
+
+def _course(shop_id: int, keys: list):
+    for key, done in keys:
+        for m in range(1, done + 1):
+            db.course_mark(shop_id, key, m, "open")
+            db.course_mark(shop_id, key, m, "quiz", 100)
+        db.course_mark(shop_id, key, done + 1, "open")
+
+
+def enrich(shop_id: int, notify=None, admin_chat_id=None) -> dict:
+    """Дополнить пробную точку до полной сети. Один раз; повторно ничего не делает."""
+    head = db.get_shop(shop_id)
+    if not head or not head.get("is_demo") or head.get("role") != "shop":
+        return {"skipped": "not_demo"}
+    mark = ENRICH_MARK % shop_id
+    if mark in db.get_feature_modes():
+        return {"skipped": "done"}
+    db.set_feature_mode(mark, "running")
+    rnd = random.Random(shop_id * 31 + 7)
+    creds, steps = [], {}
+
+    def step(name, fn):
+        try:
+            fn()
+            steps[name] = "ok"
+        except Exception as e:  # пробные данные не должны ломать запуск сайта
+            steps[name] = f"error: {e}"
+
+    base = head["username"]
+    emp_ids = []
+
+    def staff():
+        for login, full in STAFF:
+            u = f"{base}_{login}"
+            pw = _pw(rnd)
+            res = db.create_shop_employee(shop_id, u, pw, full_name=full)
+            if res:
+                emp = db.get_active_employee(u, shop_id)
+                if emp:
+                    emp_ids.append(emp["id"])
+                    creds.append(("Сотрудник " + full.split()[0], u, pw))
+        _attribute_staff(shop_id, emp_ids, rnd)
+        _cash_handover(shop_id, emp_ids)
+        db.save_team_settings(shop_id, {"intern": 0, "master": 2500000, "senior": 3500000, "expert": 4500000,
+                                        "cashier": 2000000}, 500000)
+
+    def branches():
+        for key, title, n_clients, rs in BRANCHES:
+            u = f"{base}_{key}"
+            if db.username_taken(u):
+                continue
+            pw = _pw(rnd)
+            br = db.create_shop(u, pw, shop_name=title, role="branch")
+            with db.get_conn() as conn:
+                conn.execute("UPDATE shops SET parent_shop_id=?, is_demo=1 WHERE id=?", (shop_id, br["id"]))
+                conn.commit()
+            seed(br["id"], days=60, clients=n_clients, rnd_seed=rs)
+            bu = f"{u}_usta"
+            bpw = _pw(rnd)
+            if db.create_shop_employee(br["id"], bu, bpw, full_name="Ойбек Хасанов"):
+                e = db.get_active_employee(bu, br["id"])
+                if e:
+                    _attribute_staff(br["id"], [e["id"]], rnd)
+                    _cash_handover(br["id"], [e["id"]])
+            _used_oil(br["id"], rnd)
+            _close_days(br["id"], 5)
+            creds.append((title, u, pw))
+
+    def queue_work():
+        q = db.queue_list(shop_id)
+        if q and not any(r.get("status") == "work" for r in q):
+            db.queue_set_status(shop_id, q[0]["id"], "work")
+
+    def rent_dates():
+        with db.get_conn() as conn:  # аренда и свет — 1-го числа (раньше демо писало их «сегодня»)
+            conn.execute("""UPDATE expense_entries SET expense_date = substr(expense_date, 1, 8) || '01'
+                            WHERE shop_id=? AND category IN ('Аренда', 'Коммунальные')""", (shop_id,))
+            conn.execute("UPDATE products SET unit='pc' WHERE shop_id=? AND unit='pcs'", (shop_id,))  # старое демо
+            conn.commit()
+
+    step("rent_dates", rent_dates)
+    step("staff", staff)
+    step("branches", branches)
+    step("suppliers", lambda: _suppliers(shop_id, rnd))
+    step("stock", lambda: _tune_stock(shop_id))
+    step("used_oil", lambda: _used_oil(shop_id, rnd))
+    step("close_days", lambda: _close_days(shop_id, 10))
+    step("course", lambda: _course(shop_id, [("owner", 5)] + [("emp:" + c[1], 2) for c in creds if c[0].startswith("Сотрудник")]))
+    step("usd_rate", lambda: db.set_shop_usd_rate(shop_id, 12850))
+    step("recurring", lambda: (db.create_recurring_expense(shop_id, "Аренда", "Аренда бокса", 3000000, 1),
+                               db.create_recurring_expense(shop_id, "Коммунальные", "Свет и вода", 450000, 5)))
+    step("queue", queue_work)
+    db.set_feature_mode(mark, "done")
+    if notify and admin_chat_id and creds:
+        lines = "\n".join(f"• {t}: {u} / {p}" for t, u, p in creds)
+        notify(admin_chat_id, "🧪 OilBook: пробная сеть дополнена — филиалы и сотрудники\n\n"
+                              f"Вход: https://oilbook.uz/login\n{lines}\n\n"
+                              "Главный аккаунт — прежний логин и пароль.")
+    return {"steps": steps, "creds": [(t, u) for t, u, _ in creds]}
+
+
+def enrich_all(notify=None, admin_chat_id=None):
+    with db.get_conn() as conn:
+        ids = [r[0] for r in conn.execute("SELECT id FROM shops WHERE COALESCE(is_demo,0)=1 AND role='shop'").fetchall()]
+    return [enrich(i, notify, admin_chat_id) for i in ids]

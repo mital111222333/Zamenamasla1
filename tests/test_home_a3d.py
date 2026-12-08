@@ -58,15 +58,15 @@ def test_panel_has_home_and_new_bar(env):
 
 def test_home_api_owner_sees_revenue(env):
     d = _login(env).get("/api/home").get_json()
-    assert d["ok"] and "revenue_today" in d and "stock_low" in d
-    assert "profit" not in str(d.keys())
+    assert d["ok"] and "total" in d["data"]["rev"] and "stock" in d["data"]
+    assert "profit" not in str(d["data"]["rev"].keys())
 
 
 def test_home_api_employee_no_revenue_no_costs(env):
     d = _login(env, employee=True).get("/api/home").get_json()
     assert d["ok"] and d["employee"]
-    assert "revenue_today" not in d and "revenue_yesterday" not in d and "stock_low" not in d
-    assert all("cost" not in r for r in d["recent"])
+    assert "total" not in d["data"]["rev"] and "stock" not in d["data"]
+    assert all("cost" not in r for r in d["data"]["recent"]["rows"])
 
 
 def test_a3d_layer_in_theme(env):

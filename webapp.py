@@ -1894,6 +1894,7 @@ def index():
         a3d_v=A3D_CSS_V,
         home_on=_ff["design_a3d"] or _ff["home_widgets"],
         steps_on=_ff["add_steps"],
+        quick_sale=_ff["add_steps"] and bool(shop and shop.get("warehouse_enabled")),
         **_help_context(shop),
     )
     resp = make_response(html)
@@ -5201,7 +5202,9 @@ def api_walkin():
     shop = db.get_shop(g.shop_id) or {}
     dirs = db.shop_dirs(shop)
     if kind == "sale":
-        if not (shop.get("warehouse_enabled") and (dirs["tire"] or dirs["part"])):
+        # продажа без машины: у шиномонтажа/запчастей — всегда, у пунктов замены
+        # масла — вместе с «записью по шагам» (бета), только со складом
+        if not (shop.get("warehouse_enabled") and (dirs["tire"] or dirs["part"] or features.enabled("add_steps", shop))):
             return jsonify({"ok": False, "error": "not enabled"}), 403
     elif kind == "day_svc":
         if not dirs["tire"]:
@@ -6433,6 +6436,13 @@ def run_webapp():
             demo_seed.ensure_test_account(_send_telegram_message, ADMIN_TELEGRAM_ID)
         except Exception as e:
             logger.error(f"Пробная точка не создана: {e}")
+        try:
+            import demo_seed
+            for r in demo_seed.enrich_all(_send_telegram_message, ADMIN_TELEGRAM_ID):
+                if r.get("steps"):
+                    logger.info(f"Пробная сеть дополнена: {r}")
+        except Exception as e:
+            logger.error(f"Пробная сеть не дополнена: {e}")
     threading.Thread(target=_ensure_test_account, daemon=True).start()
     try:
         # waitress — надёжный сервер для работы в интернете (встроенный
