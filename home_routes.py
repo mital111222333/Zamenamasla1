@@ -24,7 +24,8 @@ from webapp import app, login_required
 WIDGETS = ("rev", "branches", "clients", "due", "queue", "debts", "stock", "month", "profit", "newrep", "avg",
            "dayclose", "usedoil", "cash", "team", "suppliers", "expenses", "topoils", "brands", "lost", "course",
            "rate", "recent")
-DEFAULT_OWNER = ["rev", "branches", "clients", "due", "queue", "debts", "stock", "month", "profit", "brands", "dayclose", "recent"]
+# самое нужное — первым: на компьютере всё это помещается на один экран без прокрутки
+DEFAULT_OWNER = ["rev", "due", "queue", "debts", "clients", "branches", "stock", "month", "profit", "dayclose", "brands", "recent"]
 DEFAULT_EMPLOYEE = ["rev", "due", "queue", "debts", "cash", "team", "usedoil", "recent"]
 
 
@@ -198,12 +199,19 @@ def _data(w: str, c: dict, cache: dict):
     if w == "rev":
         r = rev()
         t = r.get("today") or {}
-        out = {"cars": t.get("count") or 0, **_split(t.get("clients"))}
+        yd, wk, mo = r.get("yesterday") or {}, r.get("week") or {}, r.get("month") or {}
+        out = {"cars": t.get("count") or 0, **_split(t.get("clients")),
+               "y_cars": yd.get("count") or 0, "wk_cars": wk.get("count") or 0, "mo_cars": mo.get("count") or 0}
         if not emp:
-            y = (r.get("yesterday") or {}).get("total") or 0
+            y = yd.get("total") or 0
             tot = t.get("total") or 0
             out.update({"total": tot, "avg": t.get("avg") or 0,
                         "pct": round((tot - y) * 100.0 / y, 1) if y else None,
+                        # как заплатили сегодня: наличные / карта / в долг
+                        "cash": t.get("cash") or 0, "card": t.get("card") or 0, "debt": t.get("debt_out") or 0,
+                        "y_total": y, "wk_total": wk.get("total") or 0, "mo_total": mo.get("total") or 0,
+                        "mo_avg": mo.get("avg") or 0, "day": datetime.now().day,
+                        "plan": (c["shop"].get("month_plan") or 0) if not c["branch"] else 0,
                         "week": _week(sid)})
         else:
             out["week"] = [{"d": x["d"], "n": x["n"]} for x in _week(sid)]

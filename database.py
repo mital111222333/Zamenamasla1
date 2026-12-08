@@ -382,10 +382,16 @@ def _migrate(conn):
         "is_beta": "INTEGER DEFAULT 0",
         # пробная точка с демо-данными (создаётся в админке, не настоящий клиент)
         "is_demo": "INTEGER DEFAULT 0",
+        # 1 = показать новой точке подсказки «С чего начать» (до «Tushunarli»)
+        "start_tips": "INTEGER DEFAULT 0",
     }
     for col, ddl in new_shop_cols.items():
         if col not in shop_cols:
             conn.execute(f"ALTER TABLE shops ADD COLUMN {col} {ddl}")
+    if "start_tips" not in shop_cols:
+        # уже работающим точкам подсказки не нужны; пробной (бета) — показать,
+        # чтобы владелец платформы проверил, как их увидит новая точка
+        conn.execute("UPDATE shops SET start_tips=1 WHERE COALESCE(is_beta, 0)=1")
 
     # --- новые функции включаются переключателем: off / beta / all (features.py)
     conn.execute("""
@@ -1038,8 +1044,17 @@ def create_shop(username: str, password: str, shop_name: str = None, phone: str 
               secrets.token_urlsafe(12),
               # у новой точки «Склад» и «Магазин» включены сразу; SMS и филиалы подключает админ
               1 if role == "shop" else 0, 1 if role == "shop" else 0))
+        # новая точка при первом входе видит подсказки «С чего начать»
+        conn.execute("UPDATE shops SET start_tips=1 WHERE id=?", (cur.lastrowid,))
         conn.commit()
         return get_shop(cur.lastrowid)
+
+
+@_serialized
+def set_start_tips(shop_id: int, on: bool):
+    with get_conn() as conn:
+        conn.execute("UPDATE shops SET start_tips=? WHERE id=?", (1 if on else 0, shop_id))
+        conn.commit()
 
 
 @_serialized

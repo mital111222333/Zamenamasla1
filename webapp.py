@@ -1878,6 +1878,9 @@ def index():
     shop = db.get_shop(g.shop_id)
     _has_staff = (not g.is_employee) and bool(db.list_shop_employees(g.shop_id))
     _ff = features.for_shop(shop)
+    # подсказки «С чего начать»: владельцу новой точки (не сотруднику и не
+    # посетителю общего демо с сайта; пробная бета-точка их видит — для проверки)
+    _tips_on = bool(_ff.get("start_tips") and shop and not g.is_employee and not getattr(g, "demo", False))
     html = render_template_string(
         PAGE, brands=CAR_BRANDS, car_models=CAR_MODELS, service_types=SERVICE_TYPES,
         shop_name=session.get("shop_name") or "Замена масла",
@@ -1907,6 +1910,9 @@ def index():
         demo_tg=(demo_routes.TELEGRAM_CONTACT if (shop and shop.get("is_demo")) else ""),
         demo_session=bool(getattr(g, "demo", False)),
         quick_sale=_ff["add_steps"] and bool(shop and shop.get("warehouse_enabled")),
+        tips_on=_tips_on,
+        tips_show=_tips_on and bool(shop.get("start_tips")),
+        tips_tg=demo_routes.TELEGRAM_CONTACT,
         **_help_context(shop),
     )
     resp = make_response(html)
@@ -1914,6 +1920,18 @@ def index():
     # чтобы открыть «Замену» без интернета
     resp.headers["X-OB-Panel"] = "1"
     return resp
+
+
+@app.route("/api/start_tips/done", methods=["POST"])
+@login_required
+@readonly_ok
+def api_start_tips_done():
+    """«Tushunarli» — подсказки «С чего начать» больше не всплывают сверху
+    (открыть их снова можно в «Yordam»)."""
+    if g.is_employee:
+        return jsonify({"ok": False}), 403
+    db.set_start_tips(g.shop_id, False)
+    return jsonify({"ok": True})
 
 
 def _support_contact():
