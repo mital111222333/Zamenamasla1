@@ -5229,7 +5229,8 @@ def api_day_close_get():
 @login_required
 def api_walkin():
     """Продажа без машины (kind=sale) и «Мелкие услуги за день» одной суммой
-    (kind=day_svc, только у точек с шиномонтажом). Оплата — нал/карта, без долга."""
+    (kind=day_svc, только у точек с шиномонтажом). Оплата — нал/карта, у продажи ещё «в долг»
+    (debt: имя покупателя, телефон, через сколько дней вернёт)."""
     data = request.get_json(force=True) or {}
     kind = data.get("kind")
     shop = db.get_shop(g.shop_id) or {}
@@ -5262,6 +5263,22 @@ def api_walkin():
         cash, card = sum(i["total"] for i in items), 0
     if not items or not (sum(i.get("total") or 0 for i in items) > 0 or any(i.get("product_id") for i in items)):
         return jsonify({"ok": False, "error": g.T["ws_err_empty"]}), 400
+    # «В долг»: остаток (сумма чека − оплачено сейчас) записывается на покупателя
+    debt = None
+    if kind == "sale" and isinstance(data.get("debt"), dict):
+        dd = data["debt"]
+        name = str(dd.get("name") or "").strip()[:80]
+        if not name:
+            return jsonify({"ok": False, "error": g.T["ws_debt_err_name"]}), 400
+        try:
+            days = int(dd.get("days") or 7)
+        except (TypeError, ValueError):
+            days = 7
+        rest = sum(int(i.get("total") or 0) for i in items) - (cash or 0) - (card or 0)
+        if rest <= 0:
+            return jsonify({"ok": False, "error": g.T["ws_debt_err_sum"]}), 400
+        debt = {"amount": rest, "name": name, "phone": str(dd.get("phone") or "").strip()[:30],
+                "days": max(1, min(365, days))}
     token = str(data.get("token") or "")[:64] or None
     with db.WRITE_LOCK:
         prev = db.get_add_token_result(g.shop_id, token)
@@ -5269,7 +5286,15 @@ def api_walkin():
             prev.update({"ok": True, "duplicate": True})
             return jsonify(prev)
         oc_id = db.add_walkin(g.shop_id, kind, items, cash_amount=cash, card_amount=card,
-                              employee_id=g.employee_id, day=day)
+                              employee_id=g.employee_id, day=day, allow_debt=bool(debt))
+        if debt:
+            # сумму долга считает сервер по самой записи: сумма − нал − карта
+            _r = db.get_oil_change_for_shop(oc_id, g.shop_id) or {}
+            amount = max(0, (_r.get("cost") or 0) - (_r.get("cash_amount") or 0) - (_r.get("card_amount") or 0))
+            if amount > 0:
+                db.create_installment_plan(g.shop_id, db.get_walkin_car(g.shop_id), amount, amount,
+                                           debt["days"], oil_change_id=oc_id,
+                                           debtor_name=debt["name"], debtor_phone=debt["phone"])
         rec = db.get_oil_change_for_shop(oc_id, g.shop_id) or {}
         result = {"ok": True, "id": oc_id, "total": rec.get("cost") or 0}
         db.save_add_token_result(g.shop_id, token, result)
