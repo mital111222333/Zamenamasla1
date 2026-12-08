@@ -137,13 +137,14 @@ def test_ensure_test_account_once_and_notifies(env):
     assert first is None and not sent
 
 
-def test_design_default_is_off_new_parts_beta(env):
+def test_design_default_is_off_new_parts_for_all(env):
     with db.get_conn() as conn:
         conn.execute("DELETE FROM feature_flags WHERE key IN ('design_a3d','home_widgets','add_steps')")
         conn.commit()
     import features
     ms = features.modes()
-    assert ms["design_a3d"] == "off" and ms["home_widgets"] == "beta" and ms["add_steps"] == "beta"
+    # 08.12: «Главная» и запись по шагам одобрены и включены всем; «Стекло» выключено
+    assert ms["design_a3d"] == "off" and ms["home_widgets"] == "all" and ms["add_steps"] == "all"
     db.set_shop_beta(env["b"], False)
     assert '/ui/a3d.css' not in _client(env, env["b"]).get("/").get_data(as_text=True)
 
@@ -191,3 +192,19 @@ def test_sections_restyled_only_for_beta(env):
     for sel in (".plate-wrap", ".car-card::before", ".bb-add", "#whSummaryCard::after", ".dsum", ".more-gl"):
         assert sel in css, sel
     db.set_feature_mode("design_a3d", "off")
+
+
+def test_rollout_migration_runs_once_and_keeps_manual_rollback(env):
+    import features
+    with db.get_conn() as conn:
+        conn.execute("DELETE FROM feature_flags WHERE key LIKE '_mig_%' OR key IN ('home_widgets','add_steps','start_tips')")
+        conn.commit()
+    db.set_feature_mode("home_widgets", "beta")
+    features.migrate()
+    ms = features.modes()
+    assert ms["home_widgets"] == ms["add_steps"] == ms["start_tips"] == "all"
+    # владелец откатил кнопкой — повторный запуск сервера не включает обратно
+    db.set_feature_mode("home_widgets", "off")
+    features.migrate()
+    assert features.modes()["home_widgets"] == "off"
+    db.set_feature_mode("home_widgets", "beta")
