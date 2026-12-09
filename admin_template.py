@@ -1147,12 +1147,24 @@ function refItem(r, withBtn) {
   const lines = [
     `<b>${escapeHtml(r.ref_name || '—')}</b> <span class="hint-text">@${escapeHtml(r.ref_username || '')}</span>`,
     `За точку: ${escapeHtml(r.new_name || '—')} <span class="hint-text">@${escapeHtml(r.new_username || '')}</span>`,
-    `Оплата ${fmtSum(r.base_amount)} сум → бонус <b>${fmtSum(r.reward_amount)} сум</b>`,
+    `Оплата ${fmtSum(r.base_amount)} сум${refPayNote(r)} → бонус <b>${fmtSum(r.reward_amount)} сум</b>`,
     withBtn ? `Карта: ${card}` : `Выплачено ${escapeHtml(fmtDay(r.paid_at))}`,
   ];
   return `<div class="pay-item"><div class="pay-cap" style="white-space:normal; line-height:1.6;">${lines.join('<br>')}</div>
-    ${withBtn ? `<div class="pay-act"><button class="ok" onclick="refMarkPaid(${r.id}, ${JSON.stringify(fmtSum(r.reward_amount))}, ${JSON.stringify(r.ref_name || '').replace(/"/g, '&quot;')})">✅ Выплачено</button></div>` : ''}
+    ${withBtn ? `<div class="pay-act"><button class="ok" onclick="refMarkPaid(${r.id}, ${Number(r.reward_amount) || 0}, ${JSON.stringify(r.ref_name || '').replace(/"/g, '&quot;')})">✅ Выплачено</button></div>` : ''}
   </div>`;
+}
+
+function refPayNote(r) {
+  // за что была оплата: срок, филиалы, скидка — чтобы было видно, откуда такая сумма
+  const parts = [];
+  if (r.pay_kind === 'lifetime') parts.push('безлимит');
+  else if (r.pay_kind === 'branches') parts.push('доплата за филиалы');
+  else if (r.pay_months) parts.push(`${r.pay_months} мес`);
+  if (r.pay_branches) parts.push(`филиалов: ${r.pay_branches}`);
+  if (r.pay_discount) parts.push(`скидка −${r.pay_discount}%`);
+  if (r.pay_at) parts.push(fmtDay(r.pay_at));
+  return parts.length ? ` <span class="hint-text">(${escapeHtml(parts.join(', '))})</span>` : '';
 }
 
 async function loadRefs() {
@@ -1196,8 +1208,12 @@ function copyRefCard(btn, card) {
 }
 
 async function refMarkPaid(id, sum, name) {
-  if (!confirm(`Ты перевёл ${sum} сум точке «${name}»? Точке придёт сообщение, что бонус выплачен.`)) return;
-  const res = await fetch(`/api/admin/referrals/${id}/paid`, { method: 'POST' });
+  // сумма — сколько реально перевёл (по умолчанию расчётный бонус, можно исправить)
+  const v = askSum(`Сколько ты перевёл точке «${name}»? Расчётный бонус: ${fmtSum(sum)} сум. Если перевёл другую сумму — впиши её. Точке придёт сообщение, что бонус выплачен.`, sum);
+  if (v === null) return;
+  const res = await fetch(`/api/admin/referrals/${id}/paid`, {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({amount: v || null})
+  });
   const data = await res.json();
   if (data.ok) showMsg('✅ Отмечено как выплачено', true);
   else showMsg('Ошибка: ' + data.error, false);
@@ -1728,7 +1744,7 @@ function ixRenderShop() {
     <div class="inc-card" style="margin-top:12px;"><h3>История оплат</h3>
       ${d.payments.length ? d.payments.map(p => `<div class="inc-row" style="${p.status === 'cancelled' || p.status === 'rejected' ? 'opacity:.5;' : ''}"><div><b>${fmtDay(p.day)}</b> · ${p.kind === 'extend' || p.kind === 'both' ? (p.months || '?') + ' мес' + (p.kind === 'both' ? ' + филиалы' : '') : IX_KIND[p.kind] || p.kind}
         <div class="r-s">${IX_METHOD[p.method || 'card'] || ''}${p.discount ? ' · скидка ' + p.discount + '%' : ''}${p.new_until ? ' · до ' + fmtDay(p.new_until) : ''}${stName[p.status] || ''}${p.note ? ' · ' + escapeHtml(p.note) : ''}</div>
-        ${p.status === 'confirmed' ? `<div class="inc-jact">${p.method === 'cash' ? `<button onclick="ixEditAmount(${p.id}, ${p.amount || 0})">✏️ сумма</button>` : ''}<button onclick="ixCancelPay(${p.id})">🗑 убрать</button></div>` : ''}</div>
+        ${p.status === 'confirmed' ? `<div class="inc-jact"><button onclick="ixEditAmount(${p.id}, ${p.amount || 0})">✏️ сумма</button><button onclick="ixCancelPay(${p.id})">🗑 убрать</button></div>` : ''}</div>
         <span class="r-v">${p.amount ? fmtSum(p.amount) : '<span style="color:#B45309; font-family:inherit; font-size:12px;">без суммы</span>'}</span></div>`).join('') : '<div class="hint-text">Оплат пока не было.</div>'}
     </div>`;
   const sub = [escapeHtml(h.username), h.phone ? escapeHtml(h.phone) : '', h.client_group ? 'сеть ' + escapeHtml(h.client_group) : '', h.has_tg ? 'Telegram ✓' : 'без Telegram'].filter(Boolean).join(' · ');
@@ -1853,7 +1869,7 @@ function ixRenderPays() {
           <div class="act">
             ${r.has_receipt ? `<a href="/api/admin/sub/receipt/${r.id}" target="_blank" rel="noopener">чек</a>` : ''}
             ${r.status === 'pending' ? `<button class="ok" onclick="ixDecide(${r.id}, 1)">✅ Подтвердить</button><button class="no" onclick="ixDecide(${r.id}, 0)">Отклонить</button>` : ''}
-            ${r.status === 'confirmed' && r.method === 'cash' ? `<button onclick="ixEditAmount(${r.id}, ${r.amount || 0})">✏️ сумма</button>` : ''}
+            ${r.status === 'confirmed' ? `<button onclick="ixEditAmount(${r.id}, ${r.amount || 0})">✏️ сумма</button>` : ''}
             ${r.status === 'confirmed' ? `<button onclick="ixCancelPay(${r.id})">🗑 убрать</button>` : ''}
           </div>
         </div>
