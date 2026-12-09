@@ -2811,6 +2811,7 @@ def api_update_oil_change(oc_id):
             card_amount=int(data["card_amount"]) if data.get("card_amount") not in (None, "") else None,
             discount=int(float(data["discount"])) if data.get("discount") not in (None, "") else None,
             discount_pct=data.get("discount_pct"),
+            atf_next_mileage=int(data["atf_next_mileage"]) if data.get("atf_next_mileage") not in (None, "") else None,
         )
     except (ValueError, TypeError) as e:
         return jsonify({"ok": False, "error": str(e)}), 400

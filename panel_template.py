@@ -3973,6 +3973,10 @@ MODAL_AND_SCRIPT = """
       <label>{{ T.field_next_mileage }}</label>
       <input id="edit_next_mileage" type="number">
     </div>
+    <div class="field" id="editAtfNextWrap" style="display:none;">
+      <label>{{ T.field_atf_next_mileage }}</label>
+      <input id="edit_atf_next_mileage" type="number">
+    </div>
     {% if has_staff %}<div class="field" id="editMasterWrap">
       <label>{{ T.team_master }}</label>
       <select id="edit_master_id"></select>
@@ -14430,12 +14434,40 @@ function renderTable(keepPanel) {
           <div class="cc-cost">${c.cost ? c.cost.toLocaleString('ru-RU') + ' ' + T.currency : '—'}</div>
           <div class="cc-cost-date">${c.change_date || '—'}</div>
         </div>
-        <div class="cc-next">${T.th_next_change}<br>${c.next_change_date || '—'}</div>
+        <div class="cc-next">${T.th_next_change}<br>${escapeHtml(carNextChange(c))}</div>
         <i class="fa-solid fa-chevron-right cc-chevron"></i>
       </div>
     </div>
   `).join('') + (more > 0 ? `<button type="button" class="base-more" onclick="showMoreCars()">${T.base_show_more} (${more})</button>` : '')
     : `<div class="hint-text" style="text-align:center; padding:20px;">${T.table_empty}</div>`;
+}
+
+// что меняли в этой записи: моторное масло (fluid_0) и/или масло АКПП (fluid_1)
+function histKinds(h) {
+  let keys = null;
+  if (h.items_json) {
+    try { keys = JSON.parse(h.items_json).map(it => it.key || ''); } catch (e) { keys = null; }
+  }
+  if (!keys) return { oil: true, atf: false };  // старая запись / бот — это замена моторного масла
+  return { oil: keys.includes('fluid_0'), atf: keys.includes('fluid_1') };
+}
+
+// «на каком пробеге / когда» — отдельной строкой для мотора и для АКПП
+function histNextHtml(h) {
+  const k = histKinds(h);
+  const line = (tag, km, date) => `<div class="kc-he-meta">${tag ? '<b>' + tag + ':</b> ' : ''}${T.history_next_mileage_label} ${km ? Number(km).toLocaleString('ru-RU') : '—'} км · ${T.history_next_label} ${date || '—'}</div>`;
+  const both = k.oil && k.atf;
+  let out = '';
+  if (k.oil) out += line(both ? T.hist_tag_oil : '', h.next_mileage, h.next_change_date);
+  if (k.atf) out += line(T.hist_tag_atf, h.atf_next_mileage, h.atf_next_date);
+  return out;
+}
+
+// ближайшая следующая замена машины — моторное масло или АКПП
+function carNextChange(c) {
+  const oil = c.next_change_date || '', atf = c.atf_next_date || '';
+  if (atf && (!oil || atf < oil)) return atf + ' · ' + T.hist_tag_atf;
+  return oil || '—';
 }
 
 async function toggleHistory(plate) {
@@ -14485,7 +14517,7 @@ async function toggleHistory(plate) {
         </div>
         <div class="kc-he-cost">${h.cost ? h.cost.toLocaleString('ru-RU') + ' ' + T.currency : '—'}</div>
       </div>
-      <div class="kc-he-meta">${T.history_next_mileage_label} ${h.next_mileage || '—'} км · ${T.history_next_label} ${h.next_change_date || '—'}</div>
+      ${histNextHtml(h)}
       ${itemsHtml}
       ${h.notes ? `<div class="kc-he-notes">${T.history_notes_label} ${escapeHtml(h.notes)}</div>` : ''}
       <div class="kc-he-actions">
@@ -14986,6 +15018,9 @@ function openEditModal(plate, entry) {
   document.getElementById('svcModalTitle').textContent = T.entry_edit_title;
   document.getElementById('edit_mileage').value = entry.mileage ?? '';
   document.getElementById('edit_next_mileage').value = entry.next_mileage ?? '';
+  const hasAtf = histKinds(entry).atf;
+  document.getElementById('editAtfNextWrap').style.display = hasAtf ? '' : 'none';
+  document.getElementById('edit_atf_next_mileage').value = hasAtf ? (entry.atf_next_mileage ?? '') : '';
   document.getElementById('edit_interval_value').value = entry.interval_months ?? '';
   document.getElementById('edit_interval_unit').value = entry.interval_unit || 'months';
   document.getElementById('edit_notes').value = entry.notes || '';
@@ -15011,6 +15046,8 @@ function openAddServiceModal(plate) {
   document.getElementById('svcModalTitle').textContent = T.add_service_title;
   document.getElementById('edit_mileage').value = '';
   document.getElementById('edit_next_mileage').value = '';
+  document.getElementById('editAtfNextWrap').style.display = '';
+  document.getElementById('edit_atf_next_mileage').value = '';
   document.getElementById('edit_interval_value').value = 3;
   document.getElementById('edit_interval_unit').value = 'months';
   document.getElementById('edit_notes').value = '';
@@ -15029,6 +15066,8 @@ async function saveEdit() {
   const items = collectSvcItems();
   const mileage = document.getElementById('edit_mileage').value || null;
   const next_mileage = document.getElementById('edit_next_mileage').value || null;
+  const atf_next_mileage = document.getElementById('editAtfNextWrap').style.display === 'none'
+    ? null : (document.getElementById('edit_atf_next_mileage').value || null);
   const interval_value = document.getElementById('edit_interval_value').value || null;
   const interval_unit = document.getElementById('edit_interval_unit').value;
   const notes = document.getElementById('edit_notes').value;
@@ -15041,14 +15080,14 @@ async function saveEdit() {
   if (svcModal.mode === 'edit') {
     res = await fetch('/api/oil_change/' + svcModal.id, {
       method: 'PUT', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(Object.assign({ mileage, next_mileage, interval_value, interval_unit, notes, items, cash_amount, card_amount, discount, discount_pct }, teamEditMasterPayload())),
+      body: JSON.stringify(Object.assign({ mileage, next_mileage, atf_next_mileage, interval_value, interval_unit, notes, items, cash_amount, card_amount, discount, discount_pct }, teamEditMasterPayload())),
     });
   } else {
     const carRow = carsCache.find(c => c.plate_number === svcModal.plate);
     res = await fetch('/api/add', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({
-        plate: svcModal.plate, owner_name: carRow ? carRow.owner_name : '', mileage, next_mileage,
+        plate: svcModal.plate, owner_name: carRow ? carRow.owner_name : '', mileage, next_mileage, atf_next_mileage,
         interval_value, interval_unit, notes, items, cash_amount, card_amount, discount, discount_pct,
         master_id: (teamEditMasterPayload().master_id || ''),
       }),
