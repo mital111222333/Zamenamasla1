@@ -5752,7 +5752,8 @@ def api_my_shop():
     shops = [db.get_shop(g.shop_id)]
     if not g.is_branch:
         shops += db.get_branches(g.shop_id)
-    return jsonify({"ok": True, "shops": [_shop_contacts(s) for s in shops if s]})
+    return jsonify({"ok": True, "shops": [_shop_contacts(s) for s in shops if s],
+                    "camera_exe": features.enabled("camera_exe", shops[0])})
 
 
 @app.route("/api/my_shop/<int:shop_id>", methods=["POST"])

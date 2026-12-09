@@ -1,0 +1,61 @@
+# Программа камеры для табло одним файлом — OilBookCamera.exe.
+# Собирается на Windows-сервере GitHub при каждом изменении tools/plate_agent:
+# сначала exe сам себя проверяет (модели внутри, RTSP есть, окно строится),
+# и только с ветки main готовый файл выкладывается в релиз «camera-latest» —
+# оттуда его скачивает кнопка в панели (/download/camera.exe).
+name: camera-exe
+
+on:
+  push:
+    paths:
+      - "tools/plate_agent/**"
+      - "static/ocr/plate_ocr_uz.onnx"
+      - "static/ocr/plate_det_s256.onnx"
+      - ".github/workflows/camera_exe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Установка
+        run: pip install pyinstaller opencv-python-headless onnxruntime numpy requests pillow
+      - name: Иконка
+        run: python -c "from PIL import Image; Image.open('static/icons/icon-192.png').save('app.ico', sizes=[(16,16),(32,32),(48,48),(64,64),(128,128)])"
+      - name: Сборка exe
+        run: >
+          pyinstaller --noconfirm --onefile --windowed --name OilBookCamera --icon app.ico
+          --paths tools/plate_agent
+          --add-data "static/ocr/plate_ocr_uz.onnx;."
+          --add-data "static/ocr/plate_det_s256.onnx;."
+          tools/plate_agent/camera_app.py
+      - name: Самопроверка exe
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\OilBookCamera.exe -ArgumentList '--selftest', "$PWD\selftest.txt" -Wait -PassThru
+          Get-Content selftest.txt
+          if (-not (Select-String -Path selftest.txt -Pattern 'SELFTEST OK' -Quiet)) { exit 1 }
+          "{0:N1} MB" -f ((Get-Item dist\OilBookCamera.exe).Length / 1MB)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OilBookCamera
+          path: dist/OilBookCamera.exe
+          retention-days: 14
+      - name: Выложить в релиз camera-latest
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view camera-latest >/dev/null 2>&1 || \
+            gh release create camera-latest --title "OilBook — программа камеры для табло" \
+              --notes "Один файл для Windows 10/11. Скачивается из панели: «Mening nuqtam» → «Kirishdagi tablo»." --latest=false
+          gh release upload camera-latest dist/OilBookCamera.exe --clobber

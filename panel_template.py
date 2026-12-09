@@ -5496,10 +5496,100 @@ async function loadMyShop() {
         <div class="hint-text" style="margin:0 0 6px;">${escapeHtml(T.myshop_display_hint)}</div>
         ${myShopLinkRow(T.myshop_display_tv, '/display/' + encodeURIComponent(s.anpr_token))}
         ${myShopLinkRow(T.myshop_display_scanner, '/scanner/' + encodeURIComponent(s.anpr_token))}
-        <div class="hint-text" style="margin:12px 0 6px;">${escapeHtml(T.myshop_agent_hint)}</div>
-        <a href="/download/plate-agent.zip" style="display:inline-flex; align-items:center; gap:6px; height:40px; padding:0 14px; border-radius:10px; border:1px solid var(--border); background:#fff; color:var(--blue); font-weight:600; font-size:14px; text-decoration:none;"><i class="fa-solid fa-download"></i> ${escapeHtml(T.myshop_agent_btn)}</a>
+        ${d.camera_exe ? camGuideBlock(s) : `<div class="hint-text" style="margin:12px 0 6px;">${escapeHtml(T.myshop_agent_hint)}</div>
+        <a href="/download/plate-agent.zip" style="display:inline-flex; align-items:center; gap:6px; height:40px; padding:0 14px; border-radius:10px; border:1px solid var(--border); background:#fff; color:var(--blue); font-weight:600; font-size:14px; text-decoration:none;"><i class="fa-solid fa-download"></i> ${escapeHtml(T.myshop_agent_btn)}</a>`}
       </div>` : ''}
     </div>`).join('');
+}
+// ---------- Камера для табло: OilBookCamera.exe + пошаговая инструкция с картинками ----------
+function camGuideImgDl() {
+  return `<svg viewBox="0 0 320 170" width="100%" role="img" aria-label="${escapeHtml(T.cam_img_dl)}" style="display:block; max-width:420px; border-radius:12px; background:#EEF2F7;">
+    <rect x="10" y="10" width="300" height="150" rx="10" fill="#fff" stroke="#CBD5E1"/>
+    <rect x="10" y="10" width="300" height="24" rx="10" fill="#E2E8F0"/><rect x="10" y="24" width="300" height="10" fill="#E2E8F0"/>
+    <circle cx="24" cy="22" r="4" fill="#F87171"/><circle cx="37" cy="22" r="4" fill="#FBBF24"/><circle cx="50" cy="22" r="4" fill="#34D399"/>
+    <rect x="64" y="15" width="150" height="14" rx="7" fill="#fff"/><text x="72" y="26" font-size="9" fill="#475569" font-family="Segoe UI,Arial">oilbook.uz</text>
+    <text x="26" y="56" font-size="11" font-weight="700" fill="#0A2540" font-family="Segoe UI,Arial">${escapeHtml(T.myshop_display_title)}</text>
+    <rect x="26" y="66" width="190" height="32" rx="8" fill="#1E9E54"/>
+    <text x="121" y="86" font-size="10" font-weight="700" fill="#fff" text-anchor="middle" font-family="Segoe UI,Arial">⬇ OilBookCamera.exe</text>
+    <circle cx="206" cy="92" r="13" fill="none" stroke="#EF4444" stroke-width="2.5"/><text x="226" y="98" font-size="14" font-weight="800" fill="#EF4444" font-family="Segoe UI,Arial">1</text>
+    <rect x="160" y="112" width="140" height="38" rx="8" fill="#F8FAFC" stroke="#CBD5E1"/>
+    <rect x="170" y="121" width="20" height="20" rx="4" fill="#0A84FF"/><text x="180" y="135" font-size="9" fill="#fff" text-anchor="middle" font-family="Segoe UI,Arial">exe</text>
+    <text x="198" y="129" font-size="9" font-weight="700" fill="#0A2540" font-family="Segoe UI,Arial">OilBookCamera.exe</text>
+    <text x="198" y="142" font-size="8" fill="#64748B" font-family="Segoe UI,Arial">Загрузки</text>
+  </svg>`;
+}
+function camGuideImgSs() {
+  return `<svg viewBox="0 0 320 170" width="100%" role="img" aria-label="${escapeHtml(T.cam_img_ss)}" style="display:block; max-width:420px; border-radius:12px;">
+    <rect x="0" y="0" width="320" height="170" rx="12" fill="#0B5CAD"/>
+    <text x="16" y="30" font-size="12" font-weight="700" fill="#fff" font-family="Segoe UI,Arial">Система Windows защитила ваш</text>
+    <text x="16" y="46" font-size="12" font-weight="700" fill="#fff" font-family="Segoe UI,Arial">компьютер</text>
+    <rect x="16" y="56" width="180" height="5" rx="2" fill="#5B9BE0"/><rect x="16" y="66" width="150" height="5" rx="2" fill="#5B9BE0"/>
+    <text x="16" y="88" font-size="10" fill="#fff" text-decoration="underline" font-family="Segoe UI,Arial">Подробнее</text>
+    <ellipse cx="42" cy="85" rx="34" ry="12" fill="none" stroke="#FFD43B" stroke-width="2.5"/>
+    <text x="82" y="91" font-size="15" font-weight="800" fill="#FFD43B" font-family="Segoe UI,Arial">1</text>
+    <rect x="102" y="128" width="130" height="26" fill="#fff" fill-opacity=".15" stroke="#fff"/>
+    <text x="167" y="145" font-size="8.5" fill="#fff" text-anchor="middle" font-family="Segoe UI,Arial">Выполнить в любом случае</text>
+    <rect x="238" y="128" width="72" height="26" fill="#fff" fill-opacity=".15" stroke="#fff"/>
+    <text x="274" y="145" font-size="8.5" fill="#fff" text-anchor="middle" font-family="Segoe UI,Arial">Не выполнять</text>
+    <rect x="98" y="124" width="138" height="34" rx="4" fill="none" stroke="#FFD43B" stroke-width="2.5"/>
+    <text x="82" y="146" font-size="15" font-weight="800" fill="#FFD43B" font-family="Segoe UI,Arial">2</text>
+  </svg>`;
+}
+function camGuideImgPlace() {
+  return `<svg viewBox="0 0 320 130" width="100%" role="img" aria-label="${escapeHtml(T.cam_place_t)}" style="display:block; max-width:420px; border-radius:12px; background:#EEF2F7;">
+    <rect x="0" y="96" width="320" height="34" fill="#CBD5E1"/>
+    <rect x="134" y="92" width="6" height="28" fill="#F59E0B"/>
+    <path d="M282 92 q-6-26 -34-28 h-52 q-22 0 -30 14 l-8 4 v10 z" fill="#0A84FF"/>
+    <rect x="148" y="80" width="20" height="9" rx="1.5" fill="#fff" stroke="#0A2540" stroke-width="1"/>
+    <circle cx="180" cy="94" r="9" fill="#0A2540"/><circle cx="256" cy="94" r="9" fill="#0A2540"/>
+    <rect x="24" y="56" width="6" height="40" fill="#64748B"/>
+    <rect x="18" y="46" width="26" height="14" rx="3" fill="#0A2540"/><circle cx="44" cy="53" r="4" fill="#38BDF8"/>
+    <line x1="48" y1="53" x2="150" y2="84" stroke="#1E9E54" stroke-width="2" stroke-dasharray="5 4"/>
+    <line x1="30" y1="108" x2="134" y2="108" stroke="#0A2540" stroke-width="1.5"/>
+    <text x="82" y="122" font-size="11" font-weight="700" fill="#0A2540" text-anchor="middle" font-family="Segoe UI,Arial">2–4 m</text>
+    <text x="64" y="44" font-size="11" font-weight="700" fill="#1E9E54" font-family="Segoe UI,Arial">≤ 30°</text>
+  </svg>`;
+}
+function camGuideStep(n, title, text, extra) {
+  return `<div style="display:flex; gap:12px; margin-top:16px;">
+    <div style="flex:none; width:32px; height:32px; border-radius:50%; background:var(--blue); color:#fff; font-weight:700; display:flex; align-items:center; justify-content:center;">${n}</div>
+    <div style="flex:1; min-width:0;">
+      <div style="font-weight:700; color:var(--text); font-size:15px;">${escapeHtml(title)}</div>
+      <div style="font-size:14px; line-height:1.45; color:var(--text); margin:4px 0 8px;">${escapeHtml(text)}</div>
+      ${extra || ''}
+    </div></div>`;
+}
+function camGuideBlock(s) {
+  const lang = T.cam_img_lang === 'ru' ? 'ru' : 'uz';
+  const link = location.origin + '/scanner/' + encodeURIComponent(s.anpr_token);
+  const img = name => `<img src="/static/camera/${name}_${lang}.jpg" alt="" loading="lazy" style="display:block; width:100%; max-width:360px; border-radius:12px; border:1px solid var(--border);">`;
+  const li = keys => `<ul style="margin:6px 0 0; padding-left:20px; font-size:14px; line-height:1.5; color:var(--text);">${keys.map(k => `<li>${escapeHtml(T[k])}</li>`).join('')}</ul>`;
+  const fix = [1, 2, 3, 4, 5].map(i => `<div style="margin-top:10px;"><div style="font-weight:600; font-size:14px; color:var(--text);">${escapeHtml(T['cam_fix_' + i + '_q'])}</div><div style="font-size:14px; line-height:1.45; color:var(--text);">${escapeHtml(T['cam_fix_' + i + '_a'])}</div></div>`).join('');
+  const copyBtn = `<button type="button" style="display:inline-flex; align-items:center; gap:6px; height:40px; padding:0 14px; border-radius:10px; border:0; background:var(--blue); color:#fff; font-weight:600; font-size:14px; font-family:inherit; cursor:pointer; margin-bottom:10px;" onclick="myShopCopy(this, ${escapeHtml(JSON.stringify(link))})"><i class="fa-regular fa-copy"></i> ${escapeHtml(T.cam_s3_copy)}</button>`;
+  return `<div class="cam-box" style="margin-top:14px; padding:14px; border-radius:14px; background:rgba(10,132,255,.06); border:1px solid rgba(10,132,255,.18);">
+    <div style="font-weight:700; color:var(--text);"><i class="fa-solid fa-video"></i> IP-kamera</div>
+    <div class="hint-text" style="margin:4px 0 10px;">${escapeHtml(T.cam_hint)}</div>
+    <a href="/download/camera.exe" rel="noopener" style="display:flex; align-items:center; justify-content:center; gap:8px; height:48px; border-radius:12px; background:#1E9E54; color:#fff; font-weight:700; font-size:15px; text-decoration:none;"><i class="fa-solid fa-download"></i> ${escapeHtml(T.cam_download)}</a>
+    <details class="cam-guide" style="margin-top:10px;">
+      <summary style="display:flex; align-items:center; justify-content:center; gap:8px; height:44px; border-radius:12px; border:1px solid var(--border); background:#fff; color:var(--blue); font-weight:600; font-size:14px; cursor:pointer; list-style:none;"><i class="fa-solid fa-book-open"></i> ${escapeHtml(T.cam_guide)}</summary>
+      <div style="padding:6px 2px 4px;">
+        <div style="margin-top:12px; font-weight:700; color:var(--text);">${escapeHtml(T.cam_need_t)}</div>
+        ${li(['cam_need_1', 'cam_need_2', 'cam_need_3', 'cam_need_4'])}
+        ${camGuideStep(1, T.cam_s1_t, T.cam_s1, camGuideImgDl())}
+        ${camGuideStep(2, T.cam_s2_t, T.cam_s2, camGuideImgSs())}
+        ${camGuideStep(3, T.cam_s3_t, T.cam_s3, copyBtn + img('setup'))}
+        ${camGuideStep(4, T.cam_s4_t, T.cam_s4, img('run'))}
+        <div style="margin-top:20px; font-weight:700; color:var(--text);">${escapeHtml(T.cam_place_t)}</div>
+        <div style="margin-top:8px;">${camGuideImgPlace()}</div>
+        ${li(['cam_place_1', 'cam_place_2', 'cam_place_3', 'cam_place_4'])}
+        <div style="margin-top:20px; font-weight:700; color:var(--text);">${escapeHtml(T.cam_fix_t)}</div>
+        ${fix}
+        <div class="hint-text" style="margin-top:14px;">${escapeHtml(T.cam_privacy)}</div>
+        <div style="margin-top:10px; font-size:14px; color:var(--text);">${escapeHtml(T.cam_help)} <a href="https://t.me/Saidbonur405" target="_blank" rel="noopener" style="color:var(--blue); font-weight:600;">@Saidbonur405</a></div>
+      </div>
+    </details>
+    <a href="/download/plate-agent.zip" style="display:inline-block; margin-top:10px; font-size:12px; color:var(--muted, #64748B);">${escapeHtml(T.cam_old_zip)}</a>
+  </div>`;
 }
 function myShopLinkRow(label, path) {
   const url = location.origin + path;
