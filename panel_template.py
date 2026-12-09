@@ -2909,7 +2909,7 @@ if ('serviceWorker' in navigator) {
     <div class="ob-sheet-body">
       <div class="cs-tabs" id="cs_tabs"></div>
       <div id="cs_extra"></div>
-      <input id="cs_search" class="ps-search" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" oninput="renderCatSheet()">
+      <input id="cs_search" class="ps-search" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" onfocus="csSearchFocus()" oninput="renderCatSheet()">
       <div id="cs_body"></div>
     </div>
     <div class="ob-sheet-foot" id="cs_foot"></div>
@@ -4071,6 +4071,7 @@ const T = {{ t_json|safe }};
 const LANG = {{ lang|tojson }};
 const WAREHOUSE_ENABLED = {{ warehouse_enabled|tojson }};
 const STORE_ENABLED = {{ store_enabled|tojson }};
+const FREQ_IN_SEARCH = {{ freq_in_search|tojson }};  // частые товары — внутри поиска (бета-переключатель)
 // Направления точки, кроме масла: шиномонтаж (tire) и автозапчасти (part)
 const DIRS = {{ dirs|tojson }};
 const DIRS_ON = !!(DIRS.tire || DIRS.part);  // «Склад магазина»: основной склад + магазин
@@ -10688,6 +10689,7 @@ function openCatSheet(catId, key) {
 }
 function csResetPick() {
   const key = CS.key;
+  CS.srch = false;  // частые товары показываются только внутри поиска (если включено)
   CS.pid = ''; CS.qty = 0; CS.manual = null;
   if (FLUID_KEYS.indexOf(key) >= 0 || FILTER_KEYS.indexOf(key) >= 0) {
     const sel = document.getElementById(brandFieldIdFor(key));
@@ -10705,6 +10707,12 @@ function csResetPick() {
 }
 function csSetKey(k) { CS.key = k; csResetPick(); renderCatSheet(); }
 
+// нажали на поиск — внутри него показываем частые товары (на главном экране шторки их нет)
+function csSearchFocus() {
+  if (!FREQ_IN_SEARCH || CS.srch) return;
+  CS.srch = true;
+  renderCatSheet();
+}
 function csHasProducts(key) {
   const sel = document.getElementById(brandFieldIdFor(key));
   return !!(sel && sel.tagName === 'SELECT');
@@ -10744,7 +10752,7 @@ function renderCatSheet() {
   let html = '';
   if (!words.length) {
     const byId = id => all.find(p => String(p.id) === String(id));
-    const freq = csFreqFor(key).filter(f => f.product_id && byId(f.product_id));
+    const freq = (CS.srch || !FREQ_IN_SEARCH) ? csFreqFor(key).filter(f => f.product_id && byId(f.product_id)) : [];
     if (freq.length) {
       html += `<div class="ps-grp" style="margin-top:0;">${T.cat_freq}</div><div class="cs-freq">` + freq.map(f => {
         const p = byId(f.product_id);
@@ -10957,7 +10965,7 @@ function renderCsGoods(body, foot) {
   const inR = new Set(collectOtherStockItems('other').map(it => String(it.product_id)));
   const unitOf = p => p.unit === 'pc' ? T.unit_pc : T.unit_l;
   let html = '';
-  const freq = words.length ? [] : csFreqFor('other_stock').filter(f => f.product_id && all.some(p => p.id === f.product_id));
+  const freq = (words.length || (FREQ_IN_SEARCH && !CS.srch)) ? [] : csFreqFor('other_stock').filter(f => f.product_id && all.some(p => p.id === f.product_id));
   if (freq.length) html += `<div class="ps-grp" style="margin-top:0;">${T.cat_freq}</div><div class="cs-freq">` + freq.map(f => {
     const p = all.find(x => x.id === f.product_id);
     return `<button type="button" class="${String(p.id) === String(CS.pid) ? 'on' : ''}" onclick="CS.pid='${p.id}'; CS.qty=${Number(f.qty) || 1}; renderCatSheet()">${escapeHtml(p.name)}<em>${p.sell_price ? csMoney(p.sell_price) : ''}</em></button>`;
