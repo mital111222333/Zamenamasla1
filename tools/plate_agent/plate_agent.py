@@ -19,10 +19,23 @@ import threading
 import time
 from urllib.parse import quote
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-CONFIG_PATH = os.path.join(HERE, "config.json")
-MODEL_PATH = os.path.join(HERE, "plate_ocr_uz.onnx")
-DET_PATH = os.path.join(HERE, "plate_det_s256.onnx")   # «искатель» номера во всём кадре
+# Два способа запуска: как раньше (python plate_agent.py) и одним файлом
+# OilBookCamera.exe (PyInstaller). У exe модели лежат внутри файла, а настройки —
+# в %APPDATA%\OilBook-camera, чтобы не зависеть от папки «Загрузки».
+FROZEN = bool(getattr(sys, "frozen", False))
+HERE = os.path.dirname(os.path.abspath(sys.executable if FROZEN else __file__))
+BUNDLE = getattr(sys, "_MEIPASS", HERE)
+DATA_DIR = os.path.join(os.environ.get("APPDATA") or HERE, "OilBook-camera") if FROZEN else HERE
+CONFIG_PATH = os.path.join(DATA_DIR, "config.json")
+
+
+def _model_path(name):
+    bundled = os.path.join(BUNDLE, name)
+    return bundled if os.path.exists(bundled) else os.path.join(DATA_DIR, name)
+
+
+MODEL_PATH = _model_path("plate_ocr_uz.onnx")
+DET_PATH = _model_path("plate_det_s256.onnx")   # «искатель» номера во всём кадре
 DET = 256
 DET_MIN = 0.4
 
@@ -147,25 +160,48 @@ LOCK_MISSES = 15      # столько кадров подряд без номе
 
 
 def parse_scanner_link(link):
-    """Ссылка из «Моя точка» → (адрес сайта, токен табло)."""
-    m = re.match(r"^\s*(https?://[^/\s]+)/scanner/([A-Za-z0-9_\-]+)\s*$", link or "")
+    """Ссылка из «Моя точка» → (адрес сайта, токен табло). Подходит и ссылка
+    для телевизора (/display/…): токен у них один и тот же."""
+    m = re.match(r"^\s*(https?://[^/\s]+)/(?:scanner|display)/([A-Za-z0-9_\-]+)/?\s*$", link or "")
     return (m.group(1), m.group(2)) if m else (None, None)
 
 
-def hikvision_rtsp(ip, user, password, channel="101"):
-    return f"rtsp://{quote(user, safe='')}:{quote(password, safe='')}@{ip}:554/Streaming/Channels/{channel}"
+def _channel_no(channel):
+    try:
+        n = int(str(channel).strip() or 1)
+    except ValueError:
+        n = 1
+    return min(max(n, 1), 64)
 
 
-def dahua_rtsp(ip, user, password):
-    return f"rtsp://{quote(user, safe='')}:{quote(password, safe='')}@{ip}:554/cam/realmonitor?channel=1&subtype=0"
+def hikvision_rtsp(ip, user, password, channel=1):
+    """channel — номер камеры (1 — сама камера или 1-й канал регистратора)."""
+    ch = f"{_channel_no(channel)}01"
+    return f"rtsp://{quote(user, safe='')}:{quote(password, safe='')}@{ip.strip()}:554/Streaming/Channels/{ch}"
+
+
+def dahua_rtsp(ip, user, password, channel=1):
+    return (f"rtsp://{quote(user, safe='')}:{quote(password, safe='')}@{ip.strip()}:554"
+            f"/cam/realmonitor?channel={_channel_no(channel)}&subtype=0")
 
 
 def hide_password(url):
     return re.sub(r"(rtsp://[^:/@]+:)[^@]*@", r"\1***@", url)
 
 
+LOG_HOOK = None       # окно программы подставляет сюда свою функцию
+STATE = {"connected": False}   # окно показывает по нему «камера на связи / нет»
+
+
 def log(text):
-    print(time.strftime("%H:%M:%S"), text, flush=True)
+    line = time.strftime("%H:%M:%S") + " " + text
+    if LOG_HOOK:
+        LOG_HOOK(line)
+        return
+    try:
+        print(line, flush=True)
+    except (OSError, ValueError, AttributeError):
+        pass   # exe без консоли
 
 
 # --- конфигурация ---
@@ -178,6 +214,7 @@ def load_config():
 
 
 def save_config(cfg):
+    os.makedirs(DATA_DIR, exist_ok=True)
     with open(CONFIG_PATH, "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=2)
 
@@ -190,6 +227,7 @@ def ensure_model(server):
     for path in (MODEL_PATH, DET_PATH):
         if os.path.exists(path) and os.path.getsize(path) > 100_000:
             continue
+        os.makedirs(os.path.dirname(path), exist_ok=True)
         name = os.path.basename(path)
         log(f"Скачиваю модель {name}… / {name} modeli yuklanmoqda…")
         r = requests.get(server + "/ocr/v1/" + name, timeout=180)
@@ -241,27 +279,36 @@ class FrameReader(threading.Thread):
     кадры начинают отставать на секунды. Поэтому читаем без остановки в
     отдельном потоке и отдаём распознаванию только последний кадр."""
 
-    def __init__(self, url):
+    def __init__(self, url, stop=None, quiet=False):
         super().__init__(daemon=True)
         self.url = url
         self.frame = None
         self.frame_no = 0
         self.lock = threading.Lock()
         self.connected = False
+        self.stop = stop or threading.Event()
+        self.quiet = quiet
 
     def run(self):
         import cv2
-        while True:
+        while not self.stop.is_set():
             cap = cv2.VideoCapture(self.url, cv2.CAP_FFMPEG)
             if not cap.isOpened():
                 self.connected = False
-                log("Камера не отвечает — проверьте IP, логин и пароль. Повтор через 10 с…")
-                time.sleep(10)
+                if not self.quiet:
+                    STATE["connected"] = False
+                if self.quiet:
+                    return
+                log("Камера не отвечает — проверьте IP, логин и пароль. Повтор через 10 с… / "
+                    "Kamera javob bermayapti — IP, login va parolni tekshiring.")
+                self.stop.wait(10)
                 continue
             self.connected = True
-            log("Камера подключена: " + hide_password(self.url))
+            if not self.quiet:
+                STATE["connected"] = True
+                log("Камера подключена / Kamera ulandi: " + hide_password(self.url))
             fails = 0
-            while fails < 50:
+            while fails < 50 and not self.stop.is_set():
                 ok, frame = cap.read()
                 if not ok or frame is None:
                     fails += 1
@@ -273,8 +320,12 @@ class FrameReader(threading.Thread):
                     self.frame_no += 1
             cap.release()
             self.connected = False
-            log("Связь с камерой потеряна — переподключаюсь…")
-            time.sleep(3)
+            if not self.quiet:
+                STATE["connected"] = False
+            if self.stop.is_set():
+                return
+            log("Связь с камерой потеряна — переподключаюсь… / Kamera bilan aloqa uzildi — qayta ulanmoqda…")
+            self.stop.wait(3)
 
     def latest(self):
         with self.lock:
@@ -282,15 +333,21 @@ class FrameReader(threading.Thread):
 
 
 def grab_one_frame(url, timeout=20):
-    reader = FrameReader(url)
+    stop = threading.Event()
+    reader = FrameReader(url, stop=stop, quiet=True)
     reader.start()
     end = time.time() + timeout
-    while time.time() < end:
-        frame, _ = reader.latest()
-        if frame is not None:
-            return frame
-        time.sleep(0.2)
-    return None
+    try:
+        while time.time() < end:
+            frame, _ = reader.latest()
+            if frame is not None:
+                return frame
+            if not reader.is_alive():
+                return None
+            time.sleep(0.2)
+        return None
+    finally:
+        stop.set()
 
 
 # --- первая настройка ---
@@ -399,8 +456,11 @@ def send_plate(cfg, plate):
     r.raise_for_status()
 
 
-def run():
-    cfg = load_config()
+def run(cfg=None, stop=None, on_plate=None):
+    """Основной цикл. stop — threading.Event (окно программы останавливает им
+    работу), on_plate(номер) — вызывается после отправки номера на табло."""
+    stop = stop or threading.Event()
+    cfg = cfg or load_config()
     if not cfg or not all(cfg.get(k) for k in ("server", "token", "rtsp")):
         print("Сначала настройка: запустите setup.bat / Avval sozlash: setup.bat ni ishga tushiring")
         sys.exit(1)
@@ -417,12 +477,12 @@ def run():
             print("Запустите setup.bat ещё раз. / setup.bat ni qayta ishga tushiring.")
             sys.exit(1)
 
-    reader = FrameReader(cfg["rtsp"])
+    reader = FrameReader(cfg["rtsp"], stop=stop)
     reader.start()
-    log("Жду машину… / Mashina kutilmoqda… (закройте окно, чтобы остановить)")
+    log("Жду машину… / Mashina kutilmoqda…")
     hits, last_hit, last_sent, last_no, tick = {}, 0.0, {}, 0, 0
     lock_idx, lock_miss = 0, 0
-    while True:
+    while not stop.is_set():
         frame, no = reader.latest()
         if frame is None or no == last_no:
             time.sleep(FRAME_PAUSE)
@@ -476,6 +536,8 @@ def run():
                     send_plate(cfg, plate)
                     last_sent[plate] = now
                     log(f"На табло / Tabloda: {pretty(plate)}  ({round(conf * 100)}%)")
+                    if on_plate:
+                        on_plate(pretty(plate))
                 except Exception as e:
                     log(f"Не удалось отправить номер ({e}) — проверьте интернет / Internetni tekshiring")
         time.sleep(FRAME_PAUSE)
