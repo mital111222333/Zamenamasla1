@@ -11,7 +11,7 @@ import os
 import re
 import time
 
-from flask import g, jsonify, render_template_string, request, send_file
+from flask import g, jsonify, redirect, render_template_string, request, send_file
 
 import database as db
 import i18n
@@ -828,6 +828,22 @@ def download_plate_agent():
             zf.writestr("OilBook-camera/" + name, data)
     buf.seek(0)
     return send_file(buf, mimetype="application/zip", as_attachment=True, download_name="OilBook-camera.zip")
+
+
+# Та же программа одним файлом (OilBookCamera.exe, без Python): собирается на
+# серверах GitHub (.github/workflows/camera_exe.yml) и лежит в релизе
+# camera-latest. Отдаём через свой адрес, чтобы место хранения можно было
+# поменять, не трогая панель.
+CAMERA_EXE_URL = os.environ.get(
+    "CAMERA_EXE_URL",
+    "https://github.com/mital111222333/Zamenamasla1/releases/download/camera-latest/OilBookCamera.exe")
+
+
+@app.route("/download/camera.exe")
+@login_required
+@employee_blocked
+def download_camera_exe():
+    return redirect(CAMERA_EXE_URL)
 
 
 SCANNER_PAGE = SCANNER_PAGE.replace("/*__PLATE_DECODE_JS__*/", PLATE_DECODE_JS)

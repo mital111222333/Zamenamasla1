@@ -211,8 +211,11 @@ class App:
         return c
 
     def label(self, parent, text, size=10, bold=False, color=None, wrap=400):
-        return self.tk.Label(parent, text=text, font=("Segoe UI", size, "bold" if bold else "normal"),
-                             fg=color or self.DARK, bg=parent["bg"], justify="left", anchor="w", wraplength=wrap)
+        lb = self.tk.Label(parent, text=text, font=("Segoe UI", size, "bold" if bold else "normal"),
+                           fg=color or self.DARK, bg=parent["bg"], justify="left", anchor="w", wraplength=wrap)
+        # перенос строк по ширине окна (при любом масштабе экрана Windows)
+        lb.bind("<Configure>", lambda e: lb.config(wraplength=max(e.width - 4, 120)))
+        return lb
 
     def entry(self, parent, var, show=None):
         e = self.tk.Entry(parent, textvariable=var, font=("Segoe UI", 11), relief="solid", bd=1, show=show or "")
