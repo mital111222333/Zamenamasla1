@@ -926,7 +926,12 @@ def api_admin_referrals():
 @app.route("/api/admin/referrals/<int:reward_id>/paid", methods=["POST"])
 @admin_required
 def api_admin_referral_paid(reward_id):
-    rw = db.admin_mark_reward_paid(reward_id)
+    raw = str((request.get_json(force=True, silent=True) or {}).get("amount") or "")
+    digits = "".join(ch for ch in raw if ch.isdigit())
+    amount = int(digits) if digits else None
+    if amount is not None and not (0 < amount <= 100_000_000):
+        return jsonify({"ok": False, "error": "неверная сумма"}), 400
+    rw = db.admin_mark_reward_paid(reward_id, amount)
     if not rw:
         return jsonify({"ok": False, "error": "бонус уже отмечен или не найден"}), 409
     new = db.get_shop(rw["referred_id"]) or {}

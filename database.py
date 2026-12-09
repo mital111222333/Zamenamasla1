@@ -6353,9 +6353,11 @@ def lifetime_quote(head: dict, settings: dict, usd_rate) -> dict:
             "rate": float(usd_rate), "amount": _round_k(usd * float(usd_rate))}
 
 
-def sub_quote(head_id: int, usd_rate=None) -> dict:
+def sub_quote(head_id: int, usd_rate=None, first_offer: bool = True) -> dict:
     """Всё, что нужно экрану «Подписка»: статус, цена сети в месяц, варианты
-    сроков с суммами и, если есть, оплата новых филиалов."""
+    сроков с суммами и, если есть, оплата новых филиалов.
+    first_offer=False — без скидки на первый месяц: так считает админка, когда
+    продлевает вручную (точка перевела деньги напрямую, по полной цене)."""
     head = get_shop(head_id)
     settings = get_platform_settings()
     branches = [b for b in get_branches(head_id) if b.get("is_active")]
@@ -6377,7 +6379,7 @@ def sub_quote(head_id: int, usd_rate=None) -> dict:
                        "until": until.strftime("%Y-%m-%d")}
 
     base = until if active_period else today
-    first_disc = first_month_offer(head, settings)
+    first_disc = first_month_offer(head, settings) if first_offer else 0
     options = []
     for m in SUB_TERMS:
         # индивидуальная цена — уже особые условия, скидки за срок к ней не применяются
@@ -6677,9 +6679,11 @@ def admin_set_custom_price(head_id: int, price=None):
 
 @_serialized
 def admin_set_payment_amount(payment_id: int, amount) -> bool:
-    """Исправить сумму оплаты, внесённой вручную (наличные, разовая покупка)."""
+    """Исправить сумму подтверждённой оплаты (наличные, перевод на карту, чек) —
+    если в записи не та сумма, что точка реально заплатила. От неё же считается
+    реферальный бонус, пока он не выплачен."""
     with get_conn() as conn:
-        cur = conn.execute("UPDATE sub_payments SET amount=? WHERE id=? AND status='confirmed' AND method='cash'",
+        cur = conn.execute("UPDATE sub_payments SET amount=? WHERE id=? AND status='confirmed'",
                            (int(amount) if amount else None, payment_id))
         conn.commit()
         return cur.rowcount > 0
@@ -8544,10 +8548,14 @@ def admin_referrals() -> dict:
     with get_conn() as conn:
         rewards = [dict(r) for r in conn.execute("""
             SELECT r.*, a.shop_name AS ref_name, a.username AS ref_username, a.ref_card,
-                   a.notify_telegram_id AS ref_tg, b.shop_name AS new_name, b.username AS new_username
+                   a.notify_telegram_id AS ref_tg, b.shop_name AS new_name, b.username AS new_username,
+                   p.kind AS pay_kind, p.months AS pay_months, COALESCE(p.discount, 0) AS pay_discount,
+                   p.branch_count AS pay_branches, p.method AS pay_method,
+                   COALESCE(p.decided_at, p.created_at) AS pay_at
             FROM referral_rewards r
             LEFT JOIN shops a ON a.id = r.referrer_id
             LEFT JOIN shops b ON b.id = r.referred_id
+            LEFT JOIN sub_payments p ON p.id = r.payment_id
             WHERE r.status IN ('pending', 'paid')
             ORDER BY CASE r.status WHEN 'pending' THEN 0 ELSE 1 END, COALESCE(r.paid_at, r.created_at) DESC
             LIMIT 200
@@ -8585,10 +8593,14 @@ def get_referral_reward(reward_id: int):
 
 
 @_serialized
-def admin_mark_reward_paid(reward_id: int):
+def admin_mark_reward_paid(reward_id: int, amount=None):
+    """Отметить бонус выплаченным. amount — сколько админ реально перевёл
+    (если отличается от расчётного); пусто — расчётная сумма."""
+    amount = int(amount) if amount else None
     with get_conn() as conn:
-        cur = conn.execute("UPDATE referral_rewards SET status='paid', paid_at=datetime('now','localtime') "
-                           "WHERE id=? AND status='pending'", (reward_id,))
+        cur = conn.execute("UPDATE referral_rewards SET status='paid', paid_at=datetime('now','localtime'), "
+                           "reward_amount=COALESCE(?, reward_amount) "
+                           "WHERE id=? AND status='pending'", (amount, reward_id))
         conn.commit()
         if not cur.rowcount:
             return None
