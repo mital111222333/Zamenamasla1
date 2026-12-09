@@ -1907,6 +1907,7 @@ def index():
         a3d_v=A3D_CSS_V,
         home_on=_ff["design_a3d"] or _ff["home_widgets"],
         steps_on=_ff["add_steps"],
+        freq_in_search=_ff["freq_in_search"],
         demo_tg=(demo_routes.TELEGRAM_CONTACT if (shop and shop.get("is_demo")) else ""),
         demo_session=bool(getattr(g, "demo", False)),
         quick_sale=_ff["add_steps"] and bool(shop and shop.get("warehouse_enabled")),
