@@ -2367,7 +2367,8 @@ def get_all_cars_overview(shop_id: int):
                 cl.full_name as owner_name, cl.phone as owner_phone,
                 cl.link_token, cl.telegram_id, cl.id as client_id,
                 oc.change_date, oc.mileage, oc.service_type, oc.oil_brand,
-                oc.next_change_date, oc.next_mileage, oc.cost
+                oc.next_change_date, oc.next_mileage, oc.cost,
+                oc.atf_next_date, oc.atf_next_mileage
             FROM cars c JOIN clients cl ON cl.id = c.client_id
             LEFT JOIN oil_changes oc ON oc.id = (
                 SELECT id FROM oil_changes WHERE car_id=c.id ORDER BY change_date DESC, id DESC LIMIT 1)
@@ -2612,8 +2613,10 @@ def get_oil_change_for_shop(oc_id: int, shop_id: int):
 @_serialized
 def update_oil_change(oc_id: int, shop_id: int, change_date=None, mileage=None, next_mileage=None,
                        cost=None, interval_value=None, interval_unit=None, notes=None, items=None,
-                       cash_amount=None, card_amount=None, discount=None, discount_pct=None):
-    """Редактирует уже сохранённую запись. Если передан НЕПУСТОЙ items — полностью
+                       cash_amount=None, card_amount=None, discount=None, discount_pct=None,
+                       atf_next_mileage=None):
+    """Редактирует уже сохранённую запись. atf_next_mileage — на каком пробеге
+    менять масло АКПП (только если в записи есть масло АКПП). Если передан НЕПУСТОЙ items — полностью
     пересчитывает стоимость, детализацию (жидкости/фильтры) и итоговое
     описание по нему (так же, как при создании новой записи); cost, которое
     также могло быть передано отдельно, в этом случае игнорируется — сумма
@@ -2634,6 +2637,11 @@ def update_oil_change(oc_id: int, shop_id: int, change_date=None, mileage=None, 
         fields["mileage"] = mileage
     if next_mileage is not None:
         fields["next_mileage"] = next_mileage
+    if atf_next_mileage is not None and atf_next_mileage != existing.get("atf_next_mileage"):
+        fields["atf_next_mileage"] = atf_next_mileage
+        # срок АКПП исправили — напоминания по нему начинаем заново
+        fields["atf_reminder_count"] = 0
+        fields["atf_last_reminder_date"] = None
     if notes is not None:
         fields["notes"] = notes
 
