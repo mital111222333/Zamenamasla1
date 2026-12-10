@@ -95,3 +95,15 @@ def test_walkin_receipt_no_talon(env):
     html = c.get(f"/print/receipt/{r['id']}").get_data(as_text=True)
     assert "55 000" in html and db.WALKIN_PLATE not in html
     assert 'class="box"' not in html
+
+
+def test_printer_guide_in_panel(env):
+    import os
+    c = _client(env, env["sid"])
+    html = c.get("/").get_data(as_text=True)
+    assert "function prnGuideBlock" in html and "RECEIPT_PRINT ? prnGuideBlock()" in html
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for name in ("connect", "windows", "paper", "print", "kiosk"):
+        for lang in ("uz", "ru"):
+            assert os.path.exists(os.path.join(root, "static", "printer", f"{name}_{lang}.jpg"))
+    assert c.get("/static/printer/print_uz.jpg").status_code == 200
