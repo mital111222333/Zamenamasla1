@@ -1,7 +1,7 @@
 # OILBOOK XIZMATIDAN FOYDALANISH SHARTNOMASI
 ## (ommaviy oferta) va ma'lumotlar maxfiyligi kafolati
 
-**Tahrir:** 1.2 · **Kuchga kirgan sana:** 16.11.2026
+**Tahrir:** 1.3 · **Kuchga kirgan sana:** 11.12.2026
 
 **Xizmat egasi (Ijrochi):** Saidmuratov Saidbonur Jaxongir o'g'li (o'zini o'zi band qilgan shaxs), STIR: 550110220,
 manzil: Toshkent shahri, Mirzo Ulug'bek tumani, telefon: +998 99 777 70 11, Telegram: @Saidbonur405
@@ -148,6 +148,24 @@ Har bir bunday holat jurnalga yoziladi va Mijoz so'rasa, unga ma'lum qilinadi.
 5.5. Ijrochi xodimlari yoki dasturchilarni jalb qilsa, ular bilan ham shu
 Shartnomadagidek maxfiylik majburiyati yozma ravishda olinadi. Ijrochi ular
 uchun ham Mijoz oldida o'zi kabi javob beradi.
+
+5.6. **Avtomobilning umumiy tarixi.** Avtomobilning davlat raqami bo'yicha xizmat
+tarixi (sana, probeg, nima qilingani, usta izohlari) OilBook'dagi boshqa
+shoxobchalar ustalariga ko'rinadi — **narxlarsiz, avtomobil egasining ismi va
+telefonisiz**. Bu avtomobilga to'g'ri xizmat ko'rsatish va probeg orqaga
+burilganini aniqlash uchun kerak. Probeg avvalgisidan kam yozilsa, avtomobil
+pasportida faqat sana bilan belgi chiqadi — shoxobcha va usta nomisiz.
+
+5.7. **Avtomobil egasining havolasi.** Avtomobil egasi (haydovchi) «Mening
+garajim»da o'z avtomobili pasportiga havola yaratib, uni xaridorga berishi
+mumkin. Havolani faqat egasining o'zi yaratadi, summalar va ismini ko'rsatish
+yoki ko'rsatmaslikni o'zi tanlaydi, telefon hech qachon ko'rsatilmaydi va
+havolani istalgan vaqtda o'chira oladi.
+
+5.8. **Avto-qaytarish xabarlari.** «Mijozlarni qaytarish» sozlamasi yoqilgan
+bo'lsa, Dastur Mijoz nomidan uning Telegram botga ulangan mijozlariga moy
+almashtirish vaqti o'tgani haqida eslatma yuboradi. Bu Mijozning o'z sozlamasi:
+u istalgan vaqtda o'chiriladi, Ijrochi bu xabarlarga o'z reklamasini qo'shmaydi.
 
 ## 6. MA'LUMOTLAR XAVFSIZLIGI
 

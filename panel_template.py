@@ -2499,6 +2499,16 @@ if ('serviceWorker' in navigator) {
   @keyframes hmIn { from { opacity:0; transform:translateY(16px) scale(.985); } to { opacity:1; transform:none; } }
   @media (prefers-reduced-motion:reduce) { .hm-drop, .hm-hero, .hm-tiles > *, .hm-row, .hm-last { animation:none; } }
   html.gl-lite .hm-drop, html.gl-lite .hm-hero, html.gl-lite .hm-tiles > *, html.gl-lite .hm-row, html.gl-lite .hm-last { animation:none; }
+  /* честный пробег: пробег меньше, чем был в сети */
+  .mil-f.kmg-bad { border-color:#B3241C !important; box-shadow:0 0 0 2px rgba(179,36,28,.15); }
+  .mil-f.kmg-bad input { color:#B3241C; }
+  .kmg { margin-top:10px; background:#FDECEA; border-radius:14px; padding:12px; display:flex; flex-direction:column; gap:8px; }
+  .kmg-h { display:flex; gap:10px; align-items:flex-start; color:#5B1A15; font-size:13.5px; line-height:1.45; }
+  .kmg-h i { color:#B3241C; font-size:18px; margin-top:2px; } .kmg-h b { display:block; color:#8A1C15; font-size:15px; }
+  .kmg-q { font-size:13px; font-weight:700; color:#5B1A15; }
+  .kmg-b { min-height:44px; border-radius:12px; border:1px solid #F3B8B2; background:#fff; color:#1E293B; font:inherit; font-size:14px; font-weight:600; text-align:left; padding:0 14px; cursor:pointer; }
+  .kmg-b.on { border:2px solid #0F52BA; color:#0F52BA; } .kmg-b.red.on { border-color:#B3241C; color:#B3241C; }
+  .kmg-n { font-size:12px; color:#7F1D1D; line-height:1.4; }
   /* ---------- «Возврат клиентов» (OilBook вам вернул) ---------- */
   .rt-month { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:12px 0; }
   .rt-month b { font-size:16px; font-weight:700; text-transform:capitalize; }
@@ -2869,7 +2879,7 @@ if ('serviceWorker' in navigator) {
       <div class="mil-grid">
         <div>
           <div class="mil-l">{{ T.mil_now }}</div>
-          <div class="mil-f"><input id="mileage" type="number" inputmode="numeric" placeholder="45000" oninput="checkMileageVsDue(); applyKmStep(); applyDailyKm()" enterkeyhint="next"><span>{{ T.km_short }}</span></div>
+          <div class="mil-f"><input id="mileage" type="number" inputmode="numeric" placeholder="45000" oninput="checkMileageVsDue(); applyKmStep(); applyDailyKm(); kmgInput()" enterkeyhint="next"><span>{{ T.km_short }}</span></div>
         </div>
         <div class="mil-arrow"><i class="fa-solid fa-arrow-right"></i></div>
         <div>
@@ -2878,6 +2888,7 @@ if ('serviceWorker' in navigator) {
         </div>
       </div>
       <div id="mileageCompare"></div>
+      <div id="kmGuard"></div>
       <div class="km-chips km-seg" id="kmChips"></div>
       <div class="mil-daily">
       <div class="mil-l" style="margin-top:12px;">{{ T.daily_km_label }}</div>
@@ -4413,6 +4424,36 @@ window.addEventListener('load', () => {
 
 let carsCache = [];
 let lastKnownNextMileage = null;
+
+// ---------- Честный пробег: пробег меньше, чем был в сети (пункт 3, carhist.py) ----------
+const KMG = { base: null, reason: null, t: null };
+function kmgSet(base) { KMG.base = base; KMG.reason = null; kmgRender(); }
+function kmgInput() { clearTimeout(KMG.t); KMG.t = setTimeout(kmgRender, 600); }
+function kmgRender() {
+  const el = document.getElementById('kmGuard');
+  const inp = document.getElementById('mileage');
+  if (!el || !inp) return;
+  const v = parseInt(inp.value, 10), b = KMG.base;
+  const low = !!(b && v > 0 && v < b.km);
+  inp.closest('.mil-f') && inp.closest('.mil-f').classList.toggle('kmg-bad', low);
+  if (!low) { el.innerHTML = ''; KMG.reason = null; return; }
+  const d = String(b.date || '');
+  const when = d.length >= 10 ? d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4) : d;
+  const where = b.own ? T.kmg_own : (b.shop ? T.kmg_other.replace('{shop}', b.shop) : T.kmg_other_noname);
+  const btn = (r, txt) => `<button type="button" class="kmg-b${KMG.reason === r ? ' on' : ''}${r === 'rollback' ? ' red' : ''}" onclick="kmgPick('${r}')">${escapeHtml(txt)}</button>`;
+  el.innerHTML = `<div class="kmg">
+    <div class="kmg-h"><i class="fa-solid fa-triangle-exclamation"></i><div><b>${escapeHtml(T.kmg_title)}</b>
+      <div>${escapeHtml(T.kmg_text.replace('{date}', when).replace('{where}', where).replace('{km}', fmtNum(b.km)).replace('{diff}', fmtNum(b.km - v)))}</div></div></div>
+    <div class="kmg-q">${escapeHtml(T.kmg_q)}</div>
+    ${btn('typo', T.kmg_typo)}${btn('cluster', T.kmg_cluster)}${btn('rollback', T.kmg_rollback)}
+    <div class="kmg-n">${escapeHtml(KMG.reason === 'cluster' ? T.kmg_note_cluster : T.kmg_note)}</div>
+  </div>`;
+}
+function kmgPick(r) {
+  if (r === 'typo') { KMG.reason = null; const m = document.getElementById('mileage'); if (m) { m.focus(); m.select(); } kmgRender(); return; }
+  KMG.reason = KMG.reason === r ? null : r;
+  kmgRender();
+}
 
 function checkMileageVsDue() {
   const entered = parseFloat(document.getElementById('mileage').value);
@@ -13991,10 +14032,11 @@ async function lookupPlate(force) {
   KNOWN_OWNER = null;
   NEW_OWNER = false;
   KC_STATUS = null;
-  if (!plate) { panel.innerHTML = ''; setKnownMode(false); lastKnownNextMileage = null; DK.last = null; applyDailyKm(); checkMileageVsDue(); return; }
+  if (!plate) { panel.innerHTML = ''; setKnownMode(false); lastKnownNextMileage = null; DK.last = null; applyDailyKm(); checkMileageVsDue(); kmgSet(null); return; }
   try {
     const res = await fetch('/api/history/' + encodeURIComponent(plate));
     const data = await res.json();
+    kmgSet(data.km_base || null);
 
     const crossHtml = renderCrossNetworkHistory(data.cross_history);
 
@@ -14493,6 +14535,7 @@ function addFormReset() {
   }
   lastKnownNextMileage = null;
   document.getElementById('mileageCompare').innerHTML = '';
+  kmgSet(null);
   document.getElementById('knownClientPanel').innerHTML = '';
   setKnownMode(false);
   document.querySelectorAll('#debtTerms button').forEach(b => b.classList.remove('on'));
@@ -14521,6 +14564,7 @@ async function submitCar() {
     vin: vsNorm(document.getElementById('vin').value),
     mileage: document.getElementById('mileage').value,
     next_mileage: document.getElementById('next_mileage').value,
+    km_reason: (typeof KMG !== 'undefined' && KMG.reason) || '',
     items: items,
     interval_value: document.getElementById('interval_value').value,
     interval_unit: document.getElementById('interval_unit').value,

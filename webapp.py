@@ -31,6 +31,7 @@ import glass_theme
 import apple_theme
 import theme_a3d
 import features
+import carhist  # пункт 3: честный пробег и «Продаю машину»
 import hashlib
 import security
 
@@ -984,6 +985,12 @@ PASSPORT_PAGE = """
   .toast { position:fixed; left:50%; bottom:28px; transform:translateX(-50%); background:#fff; color:#0B1B3A; font-weight:700; font-size:14px;
     padding:10px 16px; border-radius:12px; opacity:0; transition:opacity .2s; pointer-events:none; }
   .toast.on { opacity:1; }
+  .kmb { display:flex; gap:12px; align-items:center; padding:14px; margin-bottom:8px; }
+  .kmb b { font-size:15.5px; } .kmb .muted { font-size:12.5px; margin-top:2px; line-height:1.4; }
+  .kmi { width:42px; height:42px; flex:none; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:900; font-size:20px; }
+  .kmb.ok { border-color:rgba(74,222,128,.45); } .kmb.ok .kmi { background:#16A34A; color:#fff; } .kmb.ok b { color:#4ADE80; }
+  .kmb.warn { border-color:rgba(251,191,36,.5); } .kmb.warn .kmi { background:#F59E0B; color:#1F1300; } .kmb.warn b { color:#FBBF24; }
+  .kmc { padding:12px 14px; margin-bottom:8px; }
 </style>
 </head>
 <body>
@@ -1008,7 +1015,23 @@ PASSPORT_PAGE = """
 
   {% if car.owner_name %}<div class="g info"><span class="muted">{{ T.pp_owner }}</span><b>{{ car.owner_name }}</b></div>{% endif %}
   {% if stats.since %}<div class="g info"><span class="muted">{{ T.pp_since }}</span><b>{{ stats.since }}</b></div>{% endif %}
-  {% if stats.km_ok %}<div class="g info"><span class="muted">{{ T.pp_km_check }}</span><b class="ok">✓ {{ T.pp_km_ok }}</b></div>{% endif %}
+  {% if km and km.state == 'ok' %}
+  <div class="g kmb ok"><div class="kmi">✓</div><div><b>{{ T.pp_km_verified }}</b>
+    <div class="muted">{{ T.pp_km_verified_sub|replace('{km}', "{:,}".format(km.km).replace(',', ' '))|replace('{n}', km.shops) }}</div></div></div>
+  {% elif km and km.state == 'lower' %}
+  {% set ld = km.lower[-1] %}
+  <div class="g kmb warn"><div class="kmi">!</div><div><b>{{ T.pp_km_lower|replace('{date}', ld[8:10] ~ '.' ~ ld[5:7] ~ '.' ~ ld[0:4]) }}</b>
+    <div class="muted">{{ T.pp_km_lower_sub }}</div></div></div>
+  {% elif stats.km_ok %}<div class="g info"><span class="muted">{{ T.pp_km_check }}</span><b class="ok">✓ {{ T.pp_km_ok }}</b></div>{% endif %}
+  {% if km and km.cluster %}<div class="g info"><span class="muted">{{ T.pp_km_cluster }}</span><b>{% for d in km.cluster %}{{ d[8:10] }}.{{ d[5:7] }}.{{ d[0:4] }}{% if not loop.last %}, {% endif %}{% endfor %}</b></div>{% endif %}
+  {% if km and km.points %}
+  <div class="g kmc"><div class="muted" style="font-size:13px;margin-bottom:6px;">{{ T.pp_km_chart }}</div>
+    <svg viewBox="0 0 320 110" width="100%" height="110" role="img" aria-label="{{ T.pp_km_chart }}">
+      <polyline points="{% for p in km.points %}{{ p.x }},{{ p.y }} {% endfor %}" fill="none" stroke="#7DB3FF" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"></polyline>
+      {% for p in km.points %}<circle cx="{{ p.x }}" cy="{{ p.y }}" r="{{ 5 if loop.last or p.bad else 3.5 }}" fill="{{ '#FBBF24' if p.bad else ('#4ADE80' if loop.last else '#7DB3FF') }}"></circle>{% endfor %}
+    </svg></div>
+  {% endif %}
+  {% if sale %}<div class="g info"><span class="muted">{{ T.pp_sale_views }}</span><b>{{ sale.views }}</b></div>{% endif %}
 
   <h2>{{ T.pp_history }} ({{ history|length }})</h2>
   {% if history %}
@@ -1036,7 +1059,7 @@ PASSPORT_PAGE = """
 
   <div class="btns">
     <button class="btn" onclick="share()">↗ {{ T.pp_share }}</button>
-    <a class="btn ghost" href="{{ request.path }}/pdf">PDF</a>
+    {% if not sale %}<a class="btn ghost" href="{{ request.path }}/pdf">PDF</a>{% endif %}
   </div>
   <div class="foot muted">{{ T.pp_footer }}<br><b style="color:#fff;">oilbook.uz</b></div>
 </div>
@@ -1069,7 +1092,37 @@ def public_passport(token):
         shop = db.get_shop(car["shop_id"]) if car.get("shop_id") else None
         lang = ((shop or {}).get("language") or "ru")
     texts = {k: v for k, v in i18n.get_texts(lang).items() if k.startswith("pp_")}
-    return render_template_string(PASSPORT_PAGE, car=car, history=history, stats=stats, lang=lang, T=texts)
+    km = carhist.verdict(car["plate_number"]) if carhist.enabled_for_shop_id(car.get("shop_id")) else None
+    return render_template_string(PASSPORT_PAGE, car=car, history=history, stats=stats, lang=lang, T=texts, km=km,
+                                  sale=None)
+
+
+@app.route("/p/<token>")
+def public_sale_passport(token):
+    """«Продаю машину»: паспорт по ссылке, которую водитель сам сделал в «Мой гараж».
+    Суммы и имя — только если он разрешил; телефон — никогда; ссылка живёт,
+    сколько он выбрал, и её можно отключить."""
+    link = carhist.open_sale_link(token)
+    if not link or not link.get("passport_token"):
+        return "Ссылка не найдена или больше не действует", 404
+    car, history, stats = db.passport_full(link["passport_token"])
+    if not car:
+        return "Ссылка не найдена или больше не действует", 404
+    if not link["show_owner"]:
+        car["owner_name"] = None
+    if not link["show_costs"]:
+        for h in history:
+            h["cost"] = None
+            h["discount_amount"] = 0
+            for it in h.get("lines") or []:
+                it["total"] = None
+    lang = request.args.get("lang")
+    if lang not in ("ru", "uz"):
+        shop = db.get_shop(car["shop_id"]) if car.get("shop_id") else None
+        lang = ((shop or {}).get("language") or "ru")
+    texts = {k: v for k, v in i18n.get_texts(lang).items() if k.startswith("pp_")}
+    return render_template_string(PASSPORT_PAGE, car=car, history=history, stats=stats, lang=lang, T=texts,
+                                  km=carhist.verdict(car["plate_number"]), sale=link)
 
 
 def _register_pdf_fonts():
@@ -2704,7 +2757,14 @@ def api_history(plate):
         history = _strip_cost_price(history)
     cross_history = db.get_cross_network_history(plate, g.shop_id)
     owner_cars = db.get_owner_cars(g.shop_id, plate) if car else []
-    return jsonify({"car": car, "history": history, "cross_history": cross_history, "owner_cars": owner_cars})
+    km_base = None
+    if carhist.enabled_for_shop_id(g.shop_id):
+        b = carhist.baseline(plate)
+        if b:
+            km_base = {"km": b["km"], "date": b["date"], "own": b["shop_id"] == g.shop_id,
+                       "shop": None if b["shop_id"] == g.shop_id else b["shop"]}
+    return jsonify({"car": car, "history": history, "cross_history": cross_history, "owner_cars": owner_cars,
+                    "km_base": km_base})
 
 
 @app.route("/api/passport/send_tg/<plate>", methods=["POST"])
@@ -3053,6 +3113,11 @@ def api_add():
             if offline_at:
                 db.apply_offline_time(oc_id, g.shop_id, offline_at)
                 next_date = (db.get_oil_change_for_shop(oc_id, g.shop_id) or {}).get("next_change_date") or next_date
+            try:
+                # пробег меньше, чем был в любой точке сети → отметка в записи (carhist.py)
+                carhist.check_on_save(oc_id, g.shop_id, plate, mileage, data.get("km_reason"))
+            except Exception as e:  # не критично: замена уже сохранена
+                logger.warning(f"проверка пробега: {e}")
 
         # с этого места замена УЖЕ сохранена — что бы дальше ни случилось,
         # человеку нельзя показывать «ошибку» (он нажмёт ещё раз и будет дубль)
@@ -5964,8 +6029,55 @@ def api_miniapp_garage():
     garage["docs"] = db.list_client_documents(g.tg_id)
     garage["lang"] = db.client_lang_by_telegram(g.tg_id) if garage["cars"] else None
     garage["owner"] = db.shop_owner_telegram(g.tg_id)
+    for c in garage["cars"]:
+        c["sale_ok"] = carhist.sale_allowed(g.tg_id, c.get("plate"))
     garage["ok"] = True
     return jsonify(garage)
+
+
+def _sale_payload(plate):
+    base = (PUBLIC_URL or request.host_url or "").rstrip("/")
+    links = []
+    for x in carhist.list_sale_links(g.tg_id, plate):
+        x["url"] = f"{base}/p/{x['token']}"
+        x["qr"] = carhist.qr_svg(x["url"])
+        links.append(x)
+    v = carhist.verdict(plate)
+    return {"ok": True, "links": links, "km": {"state": v["state"], "km": v["km"], "shops": v["shops"], "count": v["count"]}}
+
+
+@app.route("/api/m/sale")
+@tg_client_required
+def api_miniapp_sale():
+    """«Продаю машину»: активные ссылки этой машины и состояние пробега."""
+    plate = str(request.args.get("plate") or "")[:20]
+    if not carhist.sale_allowed(g.tg_id, plate):
+        return jsonify({"ok": False, "error": "not_found"}), 404
+    return jsonify(_sale_payload(plate))
+
+
+@app.route("/api/m/sale", methods=["POST"])
+@tg_client_required
+def api_miniapp_sale_create():
+    data = request.get_json(force=True, silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({"ok": False, "error": "bad_request"}), 400
+    plate = str(data.get("plate") or "")[:20]
+    token, err = carhist.create_sale_link(g.tg_id, plate, bool(data.get("show_costs")), bool(data.get("show_owner")),
+                                          data.get("days", 30))
+    if not token:
+        return jsonify({"ok": False, "error": err}), (404 if err == "not_found" else 400)
+    out = _sale_payload(plate)
+    out["token"] = token
+    return jsonify(out)
+
+
+@app.route("/api/m/sale/<token>", methods=["DELETE"])
+@tg_client_required
+def api_miniapp_sale_revoke(token):
+    if not carhist.revoke_sale_link(g.tg_id, token):
+        return jsonify({"ok": False, "error": "not_found"}), 404
+    return jsonify({"ok": True})
 
 
 @app.route("/api/m/book", methods=["POST"])
@@ -6091,6 +6203,11 @@ MINIAPP_PAGE = """<!DOCTYPE html>
   .btn.danger { background: transparent; color: var(--bad); border: 1.5px solid var(--bad); box-shadow: none; }
   .btn[disabled] { opacity: .6; }
   .two { display: flex; gap: 9px; }
+  .sw-row { align-items: center; }
+  .sw { appearance: none; -webkit-appearance: none; width: 50px; height: 30px; border-radius: 15px; background: var(--line); position: relative; cursor: pointer; flex: none; margin: 0; transition: background .2s; }
+  .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 12px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .2s; }
+  .sw:checked { background: var(--ok); } .sw:checked::after { transform: translateX(20px); }
+  .sale-qr { display: flex; justify-content: center; } .sale-qr svg { width: 180px; height: 180px; background: #fff; border-radius: 12px; padding: 6px; }
   .two > * { flex: 1; }
   .ic { width: 38px; height: 38px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 19px; flex: none;
     background: rgba(31,102,242,.1); }
@@ -6154,7 +6271,7 @@ MINIAPP_PAGE = """<!DOCTYPE html>
 const TX = {{ ma_json|safe }};
 const tg = window.Telegram && window.Telegram.WebApp;
 const INIT = (tg && tg.initData) || new URLSearchParams(location.hash.slice(1)).get('tgWebAppData') || '';
-const S = { tab: 'garage', data: null, idx: 0, doc: null, lang: 'ru', booked: {} };
+const S = { tab: 'garage', data: null, idx: 0, doc: null, lang: 'ru', booked: {}, sell: null };
 const KINDS = [['insurance', '🛡️'], ['inspection', '🔧'], ['gas', '🔥'], ['tint', '🕶️'], ['proxy', '📝'], ['other', '📄']];
 const KIND_IC = Object.fromEntries(KINDS);
 const WANT = (function () {
@@ -6226,7 +6343,7 @@ async function load() {
   render();
 }
 
-function go(tab) { haptic(); S.tab = tab; S.doc = null; render(); window.scrollTo(0, 0); }
+function go(tab) { haptic(); S.tab = tab; S.doc = null; S.sell = null; render(); window.scrollTo(0, 0); }
 function setBack(on) {
   if (!tg || !tg.BackButton) return;
   if (on) tg.BackButton.show(); else tg.BackButton.hide();
@@ -6249,10 +6366,11 @@ function render() {
     return;
   }
   if (!d) return;
-  if (S.tab === 'garage') { v.innerHTML = garageView(); bindWallet(); }
+  if (S.tab === 'garage' && S.sell) v.innerHTML = sellView();
+  else if (S.tab === 'garage') { v.innerHTML = garageView(); bindWallet(); }
   else if (S.tab === 'history') v.innerHTML = historyView();
   else v.innerHTML = S.doc ? docForm(S.doc) : docsView();
-  setBack(!!S.doc);
+  setBack(!!S.doc || !!S.sell);
 }
 
 function forecast(c) {
@@ -6327,6 +6445,7 @@ function garageView() {
       ${c.passport ? `<button class="btn ghost" onclick="openPassport(${S.idx})">📘 ${T('open_passport')}</button>
       <button class="btn ghost" onclick="sharePassport()">↗ ${T('share_passport')}</button>` : ''}
     </div>
+    ${c.sale_ok ? `<div class="mt"><button class="btn ghost" onclick="openSell()">🏷 ${T('sell_btn')}</button></div>` : ''}
     ${shop.name ? `<h2>${T('your_shop')}</h2><div class="g p">
       <div class="line"><div class="ic">📍</div><div class="b"><div class="t">${esc(shop.name)}</div>
         <div class="hint">${esc([shop.address, shop.hours].filter(Boolean).join(' · '))}</div></div></div>
@@ -6410,6 +6529,80 @@ function sharePassport() {
   if (tg && tg.openTelegramLink) tg.openTelegramLink(url); else window.open(url, '_blank');
 }
 
+// ---------- «Продаю машину»: ссылка на паспорт для покупателя ----------
+async function openSell() {
+  haptic();
+  const c = car();
+  S.sell = { plate: c.plate, costs: false, owner: false, days: 30, data: null, busy: false, err: '' };
+  render(); window.scrollTo(0, 0);
+  try {
+    const d = await api('/api/m/sale?plate=' + encodeURIComponent(c.plate));
+    if (S.sell && d.ok) { S.sell.data = d; render(); }
+  } catch (e) { if (S.sell) { S.sell.err = T('load_error'); render(); } }
+}
+function sellSet(k, v) { haptic(); S.sell[k] = v; render(); }
+function sellKm(d) {
+  if (!d || !d.km || !d.km.km) return '';
+  if (d.km.state === 'ok') return `<span class="pill ok">✓ ${T('sell_km_ok').replace('{n}', d.km.shops)}</span>`;
+  if (d.km.state === 'lower') return `<span class="pill warn">⚠️ ${T('sell_km_lower')}</span>`;
+  return '';
+}
+function sellView() {
+  const s = S.sell, c = car(), d = s.data;
+  const sw = (k, label) => `<label class="kv sw-row"><b style="text-align:left;font-weight:600;">${label}</b>
+      <input type="checkbox" class="sw" ${s[k] ? 'checked' : ''} onchange="sellSet('${k}', this.checked)"></label>`;
+  const links = (d && d.links) || [];
+  return `<h1>${T('sell_title')}</h1>
+    <div class="g p"><div class="t" style="font-weight:800;font-size:18px;letter-spacing:.5px;">${esc(c.plate)}</div>
+      <div class="hint">${esc([c.brand, c.model].filter(Boolean).join(' '))}${d && d.km && d.km.km ? ' · ' + num(d.km.km) + ' ' + T('km') : ''}</div>
+      <div style="margin-top:8px;">${sellKm(d)}</div></div>
+    <p class="hint" style="margin:12px 2px;">${T('sell_hint')}</p>
+    <div class="g p">
+      <div class="kv" style="padding-top:0;"><b style="text-align:left;font-weight:600;">${T('sell_history')}</b><span>✓</span></div>
+      ${sw('costs', T('sell_costs'))}
+      ${sw('owner', T('sell_owner'))}
+      <div class="hint" style="margin-top:6px;">${T('sell_phone_never')}</div>
+      <div class="hint" style="margin-top:12px;">${T('sell_days')}</div>
+      <div class="chips">${[7, 30, 0].map(n => `<button class="chip ${s.days === n ? 'on' : ''}" onclick="sellSet('days', ${n})">${n ? T('sell_days_n').replace('{n}', n) : T('sell_forever')}</button>`).join('')}</div>
+      <div class="err">${esc(s.err || '')}</div>
+      <div class="mt"><button class="btn" onclick="sellCreate()" ${s.busy ? 'disabled' : ''}>🔗 ${T('sell_create')}</button></div>
+    </div>
+    ${links.length ? `<h2>${T('sell_active')}</h2>` + links.map(x => `<div class="g p mt">
+      <div class="sale-qr">${x.qr || ''}</div>
+      <div class="t" style="font-weight:700;word-break:break-all;margin-top:8px;">${esc(x.url)}</div>
+      <div class="hint">${T('sell_views').replace('{n}', x.views)} · ${x.expires_at ? T('sell_until').replace('{d}', dt(x.expires_at)) : T('sell_forever')}
+        · ${x.show_costs ? T('sell_with_costs') : T('sell_no_costs')}</div>
+      <div class="two mt"><button class="btn" onclick="sellShare('${esc(x.url)}')">↗ ${T('sell_share')}</button>
+        <button class="btn ghost" onclick="sellCopy('${esc(x.url)}')">${T('sell_copy')}</button></div>
+      <div class="mt"><button class="btn ghost" style="color:var(--bad);" onclick="sellRevoke('${esc(x.token)}')">${T('sell_revoke')}</button></div>
+    </div>`).join('') : ''}`;
+}
+async function sellCreate() {
+  const s = S.sell;
+  if (!s || s.busy) return;
+  s.busy = true; s.err = ''; render();
+  try {
+    const d = await api('/api/m/sale', { method: 'POST', body: JSON.stringify({ plate: s.plate, show_costs: s.costs, show_owner: s.owner, days: s.days }) });
+    s.busy = false;
+    if (!d.ok) { s.err = d.error === 'too_many' ? T('sell_too_many') : T('load_error'); render(); return; }
+    s.data = d; haptic('success'); toast(T('sell_created')); render();
+  } catch (e) { s.busy = false; s.err = T('load_error'); render(); }
+}
+function sellShare(url) {
+  const c = car();
+  openLink(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(T('sell_share_text').replace('{plate}', c.plate))}`);
+}
+function sellCopy(url) {
+  if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => toast(T('sell_copied')), () => toast(url));
+  else toast(url);
+}
+async function sellRevoke(token) {
+  if (!confirm(T('sell_revoke_q'))) return;
+  try {
+    const d = await api('/api/m/sale/' + encodeURIComponent(token), { method: 'DELETE' });
+    if (d.ok) { S.sell.data.links = S.sell.data.links.filter(x => x.token !== token); toast(T('sell_revoked')); render(); }
+  } catch (e) { toast(T('load_error')); }
+}
 function docStatus(d) {
   if (d.days_left < 0) return { cls: 'bad', text: `${T('expired')} ${-d.days_left} ${T('days')}` };
   if (d.days_left === 0) return { cls: 'bad', text: T('today') };
@@ -6439,7 +6632,7 @@ function editDoc(i) {
   S.doc = i >= 0 ? Object.assign({}, S.data.docs[i]) : { kind: 'insurance', title: '', plate: plates.length === 1 ? plates[0] : '', expires_on: '' };
   render(); window.scrollTo(0, 0);
 }
-function closeView() { S.doc = null; render(); window.scrollTo(0, 0); }
+function closeView() { S.doc = null; S.sell = null; render(); window.scrollTo(0, 0); }
 function keepForm() {
   const t = document.getElementById('docTitle'), p = document.getElementById('docPlate'), d = document.getElementById('docDate');
   if (t) S.doc.title = t.value;
