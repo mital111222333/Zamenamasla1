@@ -321,6 +321,7 @@ def init_db():
         _migrate_car_queue(conn)
         _migrate_stats_next(conn)
         _migrate_used_oil(conn)
+        _migrate_winback(conn)
         _oc_cols = {r[1] for r in conn.execute("PRAGMA table_info(oil_changes)").fetchall()}
         if "offline_saved" not in _oc_cols:
             # 1 — замену внесли без интернета, на сервер она пришла позже
@@ -3718,6 +3719,10 @@ def close_atf_reminder(oil_change_id: int):
 def mark_booked(oil_change_id: int):
     with get_conn() as conn:
         conn.execute("UPDATE oil_changes SET status='booked' WHERE id=?", (oil_change_id,))
+        # «Записался» в боте — для воронки «Возврат клиентов» (winback.py)
+        conn.execute("INSERT INTO nudge_log (shop_id, car_id, oil_change_id, kind, created_at) "
+                     "SELECT c.shop_id, oc.car_id, oc.id, 'booked', ? FROM oil_changes oc JOIN cars c ON c.id = oc.car_id "
+                     "WHERE oc.id=?", (_now_str(), oil_change_id))
         conn.commit()
 
 
@@ -12072,3 +12077,34 @@ def list_beta_candidates() -> list:
             FROM shops WHERE COALESCE(role, 'shop') = 'shop' ORDER BY is_beta DESC, is_demo DESC, shop_name
         """).fetchall()
     return [dict(r) for r in rows]
+
+
+# ---------- «OilBook вам вернул» и авто-возврат пропавших клиентов ----------
+# Сам подсчёт — в winback.py. Здесь только схема:
+#   nudge_log — каждое сообщение клиенту, которое отправил OilBook (напоминание
+#     о замене, о долге, авто-возврат) и ответ «Записаться» в боте. По нему
+#     честно видно, приехал ли клиент ПОСЛЕ того, как OilBook ему написал;
+#   shops.winback_on / winback_discount — настройки авто-возврата точки;
+#   shops.returned_report_month — за какой месяц уже ушёл отчёт в Telegram.
+
+def _migrate_winback(conn):
+    conn.execute("""
+    CREATE TABLE IF NOT EXISTS nudge_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        shop_id INTEGER NOT NULL,
+        car_id INTEGER NOT NULL,
+        oil_change_id INTEGER,
+        kind TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_nudge_car ON nudge_log(car_id, created_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_nudge_shop ON nudge_log(shop_id, created_at)")
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(shops)").fetchall()}
+    if "winback_on" not in cols:
+        conn.execute("ALTER TABLE shops ADD COLUMN winback_on INTEGER DEFAULT 1")
+    if "winback_discount" not in cols:
+        conn.execute("ALTER TABLE shops ADD COLUMN winback_discount INTEGER DEFAULT 10")
+    if "returned_report_month" not in cols:
+        conn.execute("ALTER TABLE shops ADD COLUMN returned_report_month TEXT")
+    conn.commit()

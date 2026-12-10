@@ -297,6 +297,7 @@ def build(now: datetime = None, days_head: int = 365, days_branch: int = 180) ->
                 emps = [r[0] for r in conn.execute("SELECT id FROM shop_users WHERE shop_id=?", (sid,)).fetchall()]
             ds._cash_handover(sid, emps)
         ds._suppliers(head, rnd)
+        ds.seed_winback(network(head), rnd)
         ds._tune_stock(head, 365)
         ds._course(head, [("owner", 5)])
         db.set_shop_usd_rate(head, 12850)

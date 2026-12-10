@@ -1913,6 +1913,7 @@ def index():
         receipt_print=_ff["receipt_print"],
         stock_values=_ff["stock_values"] and not g.is_employee and not g.is_branch,
         bonus_items=_ff["bonus_items"],
+        winback_on=_ff["winback"] and not g.is_employee,
         demo_tg=(demo_routes.TELEGRAM_CONTACT if (shop and shop.get("is_demo")) else ""),
         demo_session=bool(getattr(g, "demo", False)),
         quick_sale=_ff["add_steps"] and bool(shop and shop.get("warehouse_enabled")),
@@ -6544,6 +6545,11 @@ def run_webapp():
                     logger.info(f"Пробная сеть дополнена: {r}")
         except Exception as e:
             logger.error(f"Пробная сеть не дополнена: {e}")
+        try:
+            import demo_seed
+            demo_seed.seed_winback_all()  # «Возврат клиентов» на пробной сети — один раз
+        except Exception as e:
+            logger.error(f"Пробные данные «Возврат клиентов» не добавлены: {e}")
     threading.Thread(target=_ensure_test_account, daemon=True).start()
     # живой демо-аккаунт для посетителей сайта: собирается каждую ночь, днём пополняется
     try:
@@ -6590,6 +6596,7 @@ import print_receipt  # noqa: E402,F401  (печать чека на принт�
 import queue_routes  # noqa: E402,F401  («Машина готова» и живая очередь)
 import demo_routes  # noqa: E402,F401  (живой демо-аккаунт для посетителей сайта: /demo)
 import home_routes  # noqa: E402,F401  («Главная»: сводка точки, вариант A «Светлый 3D»)
+import returned_routes  # noqa: E402,F401  («Возврат клиентов»: «OilBook вам вернул» и авто-возврат)
 
 
 if __name__ == "__main__":

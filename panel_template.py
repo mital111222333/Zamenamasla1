@@ -2499,6 +2499,68 @@ if ('serviceWorker' in navigator) {
   @keyframes hmIn { from { opacity:0; transform:translateY(16px) scale(.985); } to { opacity:1; transform:none; } }
   @media (prefers-reduced-motion:reduce) { .hm-drop, .hm-hero, .hm-tiles > *, .hm-row, .hm-last { animation:none; } }
   html.gl-lite .hm-drop, html.gl-lite .hm-hero, html.gl-lite .hm-tiles > *, html.gl-lite .hm-row, html.gl-lite .hm-last { animation:none; }
+  /* ---------- «Возврат клиентов» (OilBook вам вернул) ---------- */
+  .rt-month { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:12px 0; }
+  .rt-month b { font-size:16px; font-weight:700; text-transform:capitalize; }
+  .rt-month button { width:44px; height:44px; border-radius:12px; border:1px solid var(--border); background:#fff; color:var(--darkblue); font-size:16px; cursor:pointer; }
+  .rt-month button:disabled { opacity:.35; cursor:default; }
+  .rt-card { background:#fff; border:1px solid var(--border); border-radius:18px; padding:16px; margin-bottom:12px; }
+  .rt-card h3 { margin:0 0 4px; font-size:16px; font-weight:700; }
+  .rt-sub { font-size:13px; color:#64748B; line-height:1.45; }
+  .rt-hero { background:linear-gradient(160deg, #0A2540, #0F3D7A); color:#fff; border:0; }
+  .rt-hero .rt-lbl { font-size:13px; font-weight:600; color:#B9CCE8; }
+  .rt-hero .rt-sum { font-family:var(--font-display); font-size:36px; font-weight:700; letter-spacing:-.01em; margin:4px 0 2px; line-height:1.1; }
+  .rt-hero .rt-sum small { font-size:16px; font-weight:600; color:#B9CCE8; }
+  .rt-x { display:inline-flex; align-items:center; gap:6px; margin-top:6px; padding:5px 10px; border-radius:10px; background:#059669; font-size:13px; font-weight:700; }
+  .rt-x span { font-weight:500; opacity:.9; }
+  .rt-tiles { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; margin-top:14px; }
+  .rt-tile { background:rgba(255,255,255,.09); border-radius:14px; padding:10px; min-width:0; }
+  .rt-tile b { display:block; font-size:19px; font-weight:800; font-variant-numeric:tabular-nums; }
+  .rt-tile small { display:block; font-size:11.5px; line-height:1.3; color:#C7D7EE; margin-top:2px; }
+  .rt-tile i { display:block; font-style:normal; font-size:12px; color:#fff; opacity:.85; margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .rt-cmp { margin-top:12px; font-size:13px; color:#C7D7EE; }
+  .rt-cmp b.up { color:#6EE7B7; } .rt-cmp b.down { color:#FCA5A5; }
+  .rt-fun { display:flex; flex-direction:column; gap:6px; margin-top:10px; }
+  .rt-fun div { box-sizing:border-box; min-width:44%; border-radius:10px; padding:10px 12px; display:flex; justify-content:space-between; gap:8px; font-size:14px; transition:width .5s; }
+  .rt-fun .f1 { background:#DCE8F8; color:#0A2540; } .rt-fun .f2 { background:#8FB3E6; color:#0A2540; } .rt-fun .f3 { background:#0F52BA; color:#fff; }
+  .rt-bars { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:8px; align-items:end; height:130px; margin-top:12px; }
+  .rt-bar { display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:4px; height:100%; cursor:pointer; background:none; border:0; padding:0; font:inherit; }
+  .rt-bar i { display:block; width:100%; border-radius:6px; background:#B6CFF0; min-height:3px; }
+  .rt-bar.on i { background:var(--blue); }
+  .rt-bar small { font-size:11px; color:#64748B; white-space:nowrap; }
+  .rt-bar.on small { color:var(--blue); font-weight:700; }
+  .rt-blbl { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:8px; font-size:11px; color:#64748B; text-align:center; margin-top:6px; }
+  .rt-row { display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--border); }
+  .rt-row:first-of-type { border-top:0; }
+  .rt-row .rt-m { flex:1; min-width:0; }
+  .rt-row .rt-p { font-family:var(--font-mono); font-weight:700; font-size:14px; }
+  .rt-row .rt-d { font-size:12px; color:#64748B; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .rt-row .rt-v { font-weight:700; font-size:14px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .rt-st { font-size:12px; font-weight:700; padding:4px 8px; border-radius:8px; white-space:nowrap; }
+  .rt-st.ok { color:#065F46; background:#ECFDF5; } .rt-st.bk { color:#0F52BA; background:#EAF1FC; }
+  .rt-st.wr { color:#92400E; background:#FEF3C7; } .rt-st.nw { color:#475569; background:#F1F5F9; }
+  .rt-call { display:inline-flex; align-items:center; gap:6px; height:36px; padding:0 12px; border-radius:10px; background:var(--btn); color:#fff; font-size:13px; font-weight:700; text-decoration:none; white-space:nowrap; }
+  .rt-more { display:block; width:100%; height:44px; margin-top:6px; border:0; background:none; color:var(--blue); font:inherit; font-size:14px; font-weight:600; cursor:pointer; }
+  .rt-sw { position:relative; flex:none; width:50px; height:30px; border-radius:15px; border:0; background:#CBD5E1; cursor:pointer; transition:background .2s; }
+  .rt-sw::after { content:''; position:absolute; top:3px; left:3px; width:24px; height:24px; border-radius:12px; background:#fff; transition:transform .2s; box-shadow:0 1px 3px rgba(0,0,0,.2); }
+  .rt-sw.on { background:#059669; } .rt-sw.on::after { transform:translateX(20px); }
+  .rt-head { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+  .rt-steps { margin-top:12px; }
+  .rt-step { display:flex; gap:12px; }
+  .rt-step .rt-n { display:flex; flex-direction:column; align-items:center; }
+  .rt-step .rt-n b { width:28px; height:28px; border-radius:14px; background:var(--blue); color:#fff; font-size:13px; display:flex; align-items:center; justify-content:center; }
+  .rt-step .rt-n i { flex:1; width:2px; background:#DCE8F8; }
+  .rt-step .rt-t { flex:1; padding-bottom:14px; min-width:0; }
+  .rt-step .rt-t b { font-size:14px; }
+  .rt-off .rt-step .rt-n b { background:#94A3B8; }
+  .rt-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+  .rt-chips button { height:36px; padding:0 12px; border-radius:10px; border:1px solid var(--border); background:#F8FAFC; color:#334155; font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
+  .rt-chips button.on { background:var(--blue); border-color:var(--blue); color:#fff; }
+  .rt-msg { margin-top:8px; border-left:3px solid var(--blue); background:#F4F7FA; border-radius:4px 10px 10px 4px; padding:10px 12px; font-size:13px; line-height:1.45; color:#334155; white-space:pre-line; }
+  .rt-btn { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; height:48px; border-radius:14px; border:1px solid #C9DBF7; background:#fff; color:var(--blue); font:inherit; font-size:15px; font-weight:700; cursor:pointer; }
+  .rt-how { font-size:12.5px; color:#64748B; line-height:1.5; padding:4px 4px 20px; }
+  .hw-retx { display:inline-flex; align-items:center; height:24px; padding:0 9px; margin-left:8px; border-radius:12px; background:#E9FBF2; color:#0E7A55; font-size:12.5px; font-weight:800; vertical-align:middle; }
+  @media (min-width:900px) { #view-returned { max-width:760px; } }
 </style>
 <script src="/static/course/dala-fx.js?v=5" defer></script>
 </head>
@@ -2533,6 +2595,7 @@ if ('serviceWorker' in navigator) {
     {% if sms_enabled %}<div class="side-item" id="tab-sms" data-tab="sms" onclick="showTab('sms')"><i class="fa-solid fa-comment-sms"></i><span>{{ T.tab_sms }}</span></div>{% endif %}
     {% if not is_employee or (warehouse_enabled and store_enabled) %}<div class="side-group">{{ T.nav_grp_business }}</div>{% endif %}
     {% if not is_employee %}<div class="side-item" id="tab-stats" data-tab="stats" onclick="showTab('stats')"><i class="fa-solid fa-chart-column"></i><span>{{ T.tab_stats }}</span></div>{% endif %}
+    {% if winback_on %}<div class="side-item" id="tab-returned" data-tab="returned" onclick="showTab('returned')"><i class="fa-solid fa-user-check"></i><span>{{ T.tab_returned }}</span></div>{% endif %}
     {% if warehouse_enabled and (not is_employee or store_enabled) %}<div class="side-item" id="tab-warehouse" data-tab="warehouse" onclick="showTab('warehouse')"><i class="fa-solid {{ 'fa-store' if is_employee else 'fa-boxes-stacked' }}"></i><span>{{ T.st_tab if is_employee else T.tab_warehouse }}</span></div>{% endif %}
     {% if warehouse_enabled and not is_employee and not is_branch %}<div class="side-item" id="tab-suppliers" data-tab="suppliers" onclick="showTab('suppliers')"><i class="fa-solid fa-truck-field"></i><span>{{ T.tab_suppliers }}</span><b class="nav-badge" data-badge="suppliers"></b></div>{% endif %}
     {% if not is_employee %}<div class="side-item" id="tab-expenses" data-tab="expenses" onclick="showTab('expenses')"><i class="fa-solid fa-receipt"></i><span>{{ T.tab_expenses }}</span></div>{% endif %}
@@ -2617,6 +2680,7 @@ if ('serviceWorker' in navigator) {
     </div></div>
     <div class="more-group"><div class="more-gh">{{ T.nav_grp_business }}</div><div class="more-gl">
       {% if not is_employee %}<div class="more-item" data-tab="stats" data-more-slot="stats" onclick="showTab('stats'); closeMore();"><span class="mi-ic c-purple"><i class="fa-solid fa-chart-column"></i></span><span class="mi-t">{{ T.tab_stats }}</span><i class="fa-solid fa-chevron-right mi-chev"></i></div>{% endif %}
+      {% if winback_on %}<div class="more-item" data-tab="returned" onclick="showTab('returned'); closeMore();"><span class="mi-ic c-green"><i class="fa-solid fa-user-check"></i></span><span class="mi-t">{{ T.tab_returned }}</span><i class="fa-solid fa-chevron-right mi-chev"></i></div>{% endif %}
       {% if warehouse_enabled and (not is_employee or store_enabled) %}<div class="more-item" data-tab="warehouse" data-more-slot="warehouse" onclick="showTab('warehouse'); closeMore();"><span class="mi-ic c-orange"><i class="fa-solid {{ 'fa-store' if is_employee else 'fa-boxes-stacked' }}"></i></span><span class="mi-t">{{ T.st_tab if is_employee else T.tab_warehouse }}</span><i class="fa-solid fa-chevron-right mi-chev"></i></div>{% endif %}
       {% if warehouse_enabled and not is_employee and not is_branch %}<div class="more-item" data-tab="suppliers" onclick="showTab('suppliers'); closeMore();"><span class="mi-ic c-teal"><i class="fa-solid fa-truck-field"></i></span><span class="mi-t">{{ T.tab_suppliers }}</span><b class="nav-badge" data-badge="suppliers"></b><i class="fa-solid fa-chevron-right mi-chev"></i></div>{% endif %}
       {% if not is_employee %}<div class="more-item" data-tab="expenses" data-more-slot="expenses" onclick="showTab('expenses'); closeMore();"><span class="mi-ic c-pink"><i class="fa-solid fa-receipt"></i></span><span class="mi-t">{{ T.tab_expenses }}</span><i class="fa-solid fa-chevron-right mi-chev"></i></div>{% endif %}
@@ -3041,6 +3105,13 @@ if ('serviceWorker' in navigator) {
       </div>
     </div>
   </div>
+
+  {% if winback_on %}
+  <div id="view-returned" style="display:none;">
+    <div class="pr-head"><h2>{{ T.tab_returned }}</h2><div class="pr-hint">{{ T.rt_hint }}</div></div>
+    <div id="rtBody"></div>
+  </div>
+  {% endif %}
 
   <div id="view-usedoil" style="display:none;">
     <div class="pr-head"><h2>{{ T.tab_usedoil }}</h2><div class="pr-hint">{{ T.uo_hint }}</div></div>
@@ -4421,6 +4492,9 @@ function showTab(t, keepScroll) {
   const uoView = document.getElementById('view-usedoil');
   if (uoView) uoView.style.display = t === 'usedoil' ? 'block' : 'none';
   if (t === 'usedoil') uoOpen();
+  const rtView = document.getElementById('view-returned');
+  if (rtView) rtView.style.display = t === 'returned' ? 'block' : 'none';
+  if (t === 'returned') rtOpen();
   if (t === 'table') { loadCars(); loadBaseDue(); }
   if (t === 'debts') loadDebts();
   if (t === 'expenses') loadExpensesTab();
@@ -4526,6 +4600,7 @@ const HW_DEF = {
   avg: { ic: 'fa-receipt', c: 'hm-sorange', tab: 'stats', period: 'month' },
   dayclose: { ic: 'fa-lock', c: 'hm-spurple', tab: 'dayclose' },
   usedoil: { ic: 'fa-fill-drip', c: 'hm-sorange', tab: 'usedoil' },
+  returned: { ic: 'fa-user-check', c: 'hm-sgreen', size: 'full', tab: 'returned' },
   cash: { ic: 'fa-cash-register', c: 'hm-sgreen', tab: 'cash' },
   team: { ic: 'fa-trophy', c: 'hm-sorange', size: 'w2', tab: 'team' },
   suppliers: { ic: 'fa-truck-field', c: 'hm-sblue', tab: 'suppliers' },
@@ -4590,6 +4665,8 @@ function hwBody(id, d) {
     case 'clients': return hwNum(d.total) + hwSub(d.new_month ? hwF(T.hw_new_month, 'n', d.new_month) : T.home_w_base_sub, d.new_month ? 'ok' : '');
     case 'due': return hwNum(d.now) + (d.overdue ? hwSub(hwF(T.hw_overdue, 'v', d.overdue), 'bad') : hwSub(d.now ? T.home_w_due_sub : hwF(T.hw_tomorrow, 'n', d.tomorrow || 0), d.now ? 'warn' : ''));
     case 'lost': return hwNum(d.n) + hwSub(T.hw_lost_sub, d.n ? 'warn' : '');
+    case 'returned': return `<span class="hw-sumrow">${hwNum(d.total)}${d.ratio && d.ratio >= 1 ? `<span class="hw-retx">×${escapeHtml(String(d.ratio).replace('.', ','))}</span>` : ''}</span>` +
+      hwSub(hwF(hwF(T.hw_ret_sub, 'n', d.cars || 0), 'l', d.lost || 0), d.total ? 'ok' : '');
     case 'queue': return `<span class="hw-qrow">${hwNum(d.n)}${d.work ? '<span class="hw-live" aria-hidden="true"></span>' : ''}</span>` + hwSub(d.next ? hwF(T.hw_next, 'plate', d.next) : (d.work ? hwF(T.hw_inwork, 'n', d.work) : T.hw_free), d.n ? 'ok' : '');
     case 'debts': return hwNum(d.total) + (d.overdue ? hwSub(hwF(T.hw_overdue, 'v', money(d.overdue)), 'bad') : hwSub(d.n ? hwF(T.hw_debtors, 'n', d.n) : T.home_no_debts, d.n ? '' : 'ok'));
     case 'stock': {
@@ -12359,6 +12436,169 @@ function uoDcHint(d) {
   return `<div class="dc-card uo-hint-dc"><div class="dc-lbl" style="color:#475569; font-size:14px;"><i class="fa-solid fa-fill-drip" style="color:#2563EB;"></i> ${escapeHtml(T.uo_dc_hint.replace('{l}', uoL(u.collected)))}</div>
     <button type="button" class="uo-btn ghost" style="margin:10px 0 0;" onclick="showTab('usedoil')">${escapeHtml(T.uo_dc_btn)}</button></div>`;
 }
+// ---------- «Возврат клиентов»: OilBook вам вернул + авто-возврат ----------
+const RT = { m: null, data: null, seq: 0, allRows: false, allLost: false, msgs: false, busy: false };
+function rtMonthName(ym) { const a = String(T.rt_months || '').split(','); return a[parseInt(String(ym).slice(5, 7), 10) - 1] || ym; }
+function rtShort(ym) { return rtMonthName(ym).slice(0, 3); }
+function rtMln(v) {
+  const n = Number(v) || 0;
+  if (Math.abs(n) >= 1000000) return (Math.round(n / 100000) / 10).toString().replace('.', ',') + ' ' + T.rt_mln;
+  if (Math.abs(n) >= 1000) return Math.round(n / 1000) + ' ' + T.rt_k;
+  return fmtNum(n);
+}
+function rtOpen() { RT.allRows = false; RT.allLost = false; rtLoad(RT.m); }
+async function rtLoad(m) {
+  const body = document.getElementById('rtBody');
+  if (!body) return;
+  const seq = ++RT.seq;
+  if (!RT.data) body.innerHTML = `<div class="pr-empty">…</div>`;
+  let d = null;
+  try { d = await (await fetch('/api/returned' + (m ? '?m=' + encodeURIComponent(m) : ''), { credentials: 'same-origin', cache: 'no-store' })).json(); } catch (e) { d = null; }
+  if (seq !== RT.seq) return;
+  if (!d || !d.ok) { body.innerHTML = `<div class="pr-empty">${escapeHtml(T.dc_err_net)}</div>`; return; }
+  RT.data = d; RT.m = d.month;
+  rtRender();
+}
+function rtShift(k) {
+  const d = RT.data;
+  if (!d) return;
+  let y = parseInt(d.month.slice(0, 4), 10), mo = parseInt(d.month.slice(5, 7), 10) + k;
+  if (mo < 1) { mo = 12; y -= 1; } else if (mo > 12) { mo = 1; y += 1; }
+  const ym = y + '-' + String(mo).padStart(2, '0');
+  if (ym > d.cur_month) return;
+  RT.allRows = false;
+  rtLoad(ym);
+}
+function rtVia(v) { return v === 'winback' ? T.rt_via_winback : (v === 'call' ? T.rt_via_call : T.rt_via_remind); }
+function rtLostStatus(x) {
+  if (x.booked) return `<span class="rt-st bk">${escapeHtml(T.rt_st_booked)}</span>`;
+  if (!x.telegram) {
+    const ph = String(x.phone || '').replace(/[^0-9+]/g, '');
+    return ph ? `<a class="rt-call" href="tel:${escapeHtml(ph)}"><i class="fa-solid fa-phone"></i>${escapeHtml(T.rt_call)}</a>` : `<span class="rt-st nw">${escapeHtml(T.rt_st_notg)}</span>`;
+  }
+  if (x.sent) return `<span class="rt-st wr">${escapeHtml(T.rt_st_sent.replace('{n}', x.sent))}</span>`;
+  return `<span class="rt-st nw">${escapeHtml(RT.data.settings.on ? T.rt_st_will : T.rt_st_off)}</span>`;
+}
+function rtRender() {
+  const body = document.getElementById('rtBody');
+  const d = RT.data;
+  if (!body || !d) return;
+  const r = d.report, f = r.funnel || {};
+  const mName = rtMonthName(d.month);
+  // --- итог месяца ---
+  let ratio = '';
+  if (d.ratio && d.ratio >= 1) ratio = `<div class="rt-x">×${escapeHtml(String(d.ratio).replace('.', ','))} <span>${escapeHtml(T.rt_x_sub.replace('{p}', fmtNum(d.price)))}</span></div>`;
+  let cmp = '';
+  if (d.prev_total) {
+    const pct = Math.round((r.total - d.prev_total) * 100 / d.prev_total);
+    cmp = `<div class="rt-cmp">${escapeHtml(rtMonthName(d.prev_month))}: ${escapeHtml(rtMln(d.prev_total))} · <b class="${pct >= 0 ? 'up' : 'down'}">${pct >= 0 ? '▲ +' : '▼ '}${pct}%</b></div>`;
+  }
+  const tile = (big, lbl, sub) => `<div class="rt-tile"><b>${escapeHtml(big)}</b><small>${escapeHtml(lbl)}</small>${sub ? `<i>${escapeHtml(sub)}</i>` : ''}</div>`;
+  let html = `<div class="rt-month">
+      <button type="button" onclick="rtShift(-1)" aria-label="${escapeHtml(T.rt_prev)}"><i class="fa-solid fa-chevron-left"></i></button>
+      <b>${escapeHtml(mName)} ${escapeHtml(d.month.slice(0, 4))}</b>
+      <button type="button" onclick="rtShift(1)" aria-label="${escapeHtml(T.rt_next)}" ${d.month >= d.cur_month ? 'disabled' : ''}><i class="fa-solid fa-chevron-right"></i></button>
+    </div>
+    <div class="rt-card rt-hero">
+      <div class="rt-lbl">${escapeHtml(T.rt_hero)}</div>
+      <div class="rt-sum">${escapeHtml(fmtNum(r.total))} <small>${escapeHtml(T.currency)}</small></div>
+      ${ratio}
+      <div class="rt-tiles">
+        ${tile(String(r.remind.n), T.rt_t_remind, r.remind.sum ? rtMln(r.remind.sum) : '')}
+        ${tile(String(r.winback.n), T.rt_t_winback, r.winback.sum ? rtMln(r.winback.sum) : '')}
+        ${tile(rtMln(r.debts.sum), T.rt_t_debts, '')}
+      </div>
+      ${cmp}
+    </div>`;
+  // --- воронка ---
+  const top = Math.max(1, f.reminded || 0);
+  const w = n => Math.max(40, Math.min(100, Math.round((n || 0) * 100 / top)));
+  html += `<div class="rt-card"><h3>${escapeHtml(T.rt_fun_t)}</h3><div class="rt-sub">${escapeHtml(T.rt_fun_sub)}</div>
+    <div class="rt-fun">
+      <div class="f1" style="width:100%"><span>${escapeHtml(T.rt_f_reminded)}</span><b>${f.reminded || 0}</b></div>
+      <div class="f3" style="width:${w(f.arrived)}%"><span>${escapeHtml(T.rt_f_arrived)}</span><b>${f.arrived || 0}</b></div>
+    </div>
+    <div class="rt-sub" style="margin-top:8px">${escapeHtml(T.rt_f_booked_note.replace('{n}', f.booked || 0))}${f.reminded ? ' · ' + escapeHtml(T.rt_f_conv.replace('{p}', Math.round((f.arrived || 0) * 100 / f.reminded))) : ''}</div></div>`;
+  // --- 6 месяцев ---
+  const mx = Math.max(1, ...d.series.map(x => x.total));
+  const sum6 = d.series.reduce((a, x) => a + x.total, 0);
+  html += `<div class="rt-card"><h3>${escapeHtml(T.rt_6m)}</h3>
+    <div class="rt-bars">${d.series.map(x => `<button type="button" class="rt-bar${x.ym === d.month ? ' on' : ''}" onclick="rtLoad('${x.ym}')" aria-label="${escapeHtml(rtMonthName(x.ym))}"><small>${x.total ? escapeHtml(rtMln(x.total)) : '0'}</small><i style="height:${Math.round(x.total * 92 / mx)}px"></i></button>`).join('')}</div>
+    <div class="rt-blbl">${d.series.map(x => `<span>${escapeHtml(rtShort(x.ym))}</span>`).join('')}</div>
+    ${sum6 ? `<div class="rt-sub" style="margin-top:10px">${escapeHtml(T.rt_6m_sum.replace('{v}', rtMln(sum6)))}${d.price ? ' ' + escapeHtml(T.rt_6m_paid.replace('{v}', rtMln(d.price * 6))) : ''}</div>` : ''}
+  </div>`;
+  // --- кого вернул ---
+  const rows = r.rows || [];
+  const shownRows = RT.allRows ? rows : rows.slice(0, 6);
+  html += `<div class="rt-card"><h3>${escapeHtml(T.rt_who_t)} · ${rows.length}</h3>`;
+  if (!rows.length) html += `<div class="rt-sub">${escapeHtml(T.rt_who_empty)}</div>`;
+  html += shownRows.map(x => `<div class="rt-row"><div class="rt-m"><div class="rt-p">${escapeHtml(x.plate)}</div>
+      <div class="rt-d">${escapeHtml([x.owner, rtVia(x.via), x.date.slice(8, 10) + '.' + x.date.slice(5, 7), x.shop].filter(Boolean).join(' · '))}</div></div>
+      <div class="rt-v">${escapeHtml(fmtNum(x.sum))}</div></div>`).join('');
+  if (rows.length > shownRows.length) html += `<button type="button" class="rt-more" onclick="RT.allRows=true;rtRender()">${escapeHtml(T.rt_show_all.replace('{n}', rows.length))}</button>`;
+  html += `</div>`;
+  // --- пропавшие ---
+  const lost = d.lost || [];
+  const shownLost = RT.allLost ? lost : lost.slice(0, 6);
+  html += `<div class="rt-card"><h3>${escapeHtml(T.rt_lost_t)} · ${d.lost_n}</h3><div class="rt-sub">${escapeHtml(T.rt_lost_sub)}</div>`;
+  if (!lost.length) html += `<div class="rt-sub" style="margin-top:8px">${escapeHtml(T.rt_lost_empty)}</div>`;
+  html += shownLost.map(x => `<div class="rt-row"><div class="rt-m"><div class="rt-p">${escapeHtml(x.plate)}</div>
+      <div class="rt-d">${escapeHtml([x.car, x.owner, T.rt_days.replace('{n}', x.days)].filter(Boolean).join(' · '))}</div></div>
+      ${rtLostStatus(x)}</div>`).join('');
+  if (lost.length > shownLost.length) html += `<button type="button" class="rt-more" onclick="RT.allLost=true;rtRender()">${escapeHtml(T.rt_show_all.replace('{n}', lost.length))}</button>`;
+  html += `</div>`;
+  // --- авто-возврат ---
+  const st = d.settings;
+  html += `<div class="rt-card${st.on ? '' : ' rt-off'}"><div class="rt-head"><h3>${escapeHtml(T.rt_auto_t)}</h3>
+      ${d.can_edit ? `<button type="button" class="rt-sw${st.on ? ' on' : ''}" onclick="rtToggle()" role="switch" aria-checked="${st.on ? 'true' : 'false'}" aria-label="${escapeHtml(T.rt_auto_t)}"></button>` : `<span class="rt-st ${st.on ? 'ok' : 'nw'}">${escapeHtml(st.on ? T.rt_on : T.rt_off)}</span>`}</div>
+    <div class="rt-sub">${escapeHtml(T.rt_auto_sub)}</div>
+    <div class="rt-steps">${d.steps.map((s, i) => `<div class="rt-step"><div class="rt-n"><b>${s.step}</b>${i < d.steps.length - 1 ? '<i></i>' : ''}</div><div class="rt-t">
+        <b>${escapeHtml(T.rt_step_day.replace('{n}', s.day))}</b>
+        <div class="rt-sub">${escapeHtml(T['rt_step' + s.step])}</div>
+        ${s.step === 2 ? (d.can_edit ? `<div class="rt-chips">${d.discounts.map(v => `<button type="button" class="${v === st.discount ? 'on' : ''}" onclick="rtDisc(${v})">${escapeHtml(v ? T.rt_disc.replace('{n}', v) : T.rt_disc0)}</button>`).join('')}</div>` : `<div class="rt-sub"><b>${escapeHtml(st.discount ? T.rt_disc.replace('{n}', st.discount) : T.rt_disc0)}</b></div>`) : ''}
+        ${RT.msgs ? `<div class="rt-msg">${escapeHtml(d.samples[String(s.step)] || '')}</div>` : ''}
+      </div></div>`).join('')}</div>
+    <button type="button" class="rt-btn" onclick="RT.msgs=!RT.msgs;rtRender()">${escapeHtml(RT.msgs ? T.rt_msgs_hide : T.rt_msgs_show)}</button>
+    ${d.can_edit ? `<div class="rt-sub" style="margin-top:10px">${escapeHtml(T.rt_disc_note)}</div>` : `<div class="rt-sub" style="margin-top:10px">${escapeHtml(T.rt_branch_note)}</div>`}
+  </div>`;
+  if (d.can_edit) {
+    html += d.tg ? `<button type="button" class="rt-btn" style="margin-bottom:12px" onclick="rtSend()"><i class="fa-brands fa-telegram"></i>${escapeHtml(T.rt_send)}</button>`
+      : `<div class="rt-sub" style="margin-bottom:12px">${escapeHtml(T.rt_send_notg)}</div>`;
+  }
+  html += `<div class="rt-how">${escapeHtml(T.rt_how)}</div>`;
+  body.innerHTML = html;
+}
+async function rtSave(payload) {
+  if (RT.busy) return;
+  RT.busy = true;
+  let d = null;
+  try {
+    d = await (await fetch('/api/returned/settings', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })).json();
+  } catch (e) { d = null; }
+  RT.busy = false;
+  if (!d || !d.ok) { showMsg(T.dc_err_net, false); return; }
+  RT.data.settings = d.settings;
+  rtLoad(RT.m);
+}
+function rtToggle() { rtSave({ on: !RT.data.settings.on }); }
+function rtDisc(v) { rtSave({ discount: v }); }
+async function rtSend() {
+  if (RT.busy) return;
+  RT.busy = true;
+  let d = null;
+  try {
+    d = await (await fetch('/api/returned/send', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ m: RT.m }) })).json();
+  } catch (e) { d = null; }
+  RT.busy = false;
+  showMsg(d && d.ok ? T.rt_sent : T.rt_send_fail, !!(d && d.ok));
+}
+document.addEventListener('DOMContentLoaded', () => {
+  if (new URLSearchParams(location.search).get('tab') === 'returned' && document.getElementById('view-returned')) {
+    showTab('returned', true);
+    history.replaceState(null, '', '/');
+  }
+});
+
 function uoOpen() { UO.mode = null; UO.err = ''; uoLoad(); }
 async function uoLoad() {
   const body = document.getElementById('uoBody');
