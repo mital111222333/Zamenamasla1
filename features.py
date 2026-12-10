@@ -36,7 +36,7 @@ FEATURES = {
     "freq_in_search": {
         "title": "Частые товары — внутри поиска",
         "desc": "В окне выбора масла, АКПП, фильтров и товаров список «Часто берут» убран с главного экрана окна и показывается, когда нажимаешь на поиск. На экране остаются только товары со склада.",
-        "default": "beta",
+        "default": "all",
     },
     "camera_exe": {
         "title": "Камера для табло одним файлом + инструкция UZ",
@@ -80,6 +80,18 @@ MODES = ("off", "beta", "all")
 _MIGRATIONS = (
     # (метка, ключ, режим): выполняется один раз за жизнь базы
     ("_mig_a3d_off_20261208", "design_a3d", "off"),
+    # 11.12 (повторно): владелец попросил ВСЁ, что проверено на пробной точке, — всем точкам
+    ("_mig_all2_home_widgets_20261211", "home_widgets", "all"),
+    ("_mig_all2_start_tips_20261211", "start_tips", "all"),
+    ("_mig_all2_add_steps_20261211", "add_steps", "all"),
+    ("_mig_all2_freq_in_search_20261211", "freq_in_search", "all"),
+    ("_mig_all2_camera_exe_20261211", "camera_exe", "all"),
+    ("_mig_all2_camera_v2_20261211", "camera_v2", "all"),
+    ("_mig_all2_receipt_print_20261211", "receipt_print", "all"),
+    ("_mig_all2_stock_values_20261211", "stock_values", "all"),
+    ("_mig_all2_bonus_items_20261211", "bonus_items", "all"),
+    ("_mig_all2_winback_20261211", "winback", "all"),
+    ("_mig_all2_car_history_km_20261211", "car_history_km", "all"),
     # 11.12: владелец попросил сразу всем точкам — «Возврат клиентов» и честный пробег
     ("_mig_winback_all_20261211", "winback", "all"),
     ("_mig_carhist_all_20261211", "car_history_km", "all"),

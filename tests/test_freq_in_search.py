@@ -28,8 +28,8 @@ def _page(env, sid):
     return c.get("/").get_data(as_text=True)
 
 
-def test_flag_registered_beta_by_default():
-    assert features.FEATURES["freq_in_search"]["default"] == "beta"
+def test_flag_registered_all_by_default():
+    assert features.FEATURES["freq_in_search"]["default"] == "all"  # 11.12: одобрено для всех точек
 
 
 def test_flag_only_for_beta_shop(env):
