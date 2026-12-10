@@ -41,7 +41,7 @@ FEATURES = {
     "camera_exe": {
         "title": "Камера для табло одним файлом + инструкция UZ",
         "desc": "В «Моя точка» → «Табло у входа»: кнопка «Скачать OilBookCamera.exe» (без Python) и пошаговая инструкция с картинками на узбекском. Старый .zip остаётся ссылкой.",
-        "default": "beta",
+        "default": "all",
     },
 }
 MODES = ("off", "beta", "all")
@@ -55,6 +55,8 @@ _MIGRATIONS = (
     ("_mig_home_all_20261208", "home_widgets", "all"),
     ("_mig_steps_all_20261208", "add_steps", "all"),
     ("_mig_tips_all_20261208", "start_tips", "all"),
+    # 10.12: владелец одобрил — программа камеры одним файлом и инструкция UZ всем точкам
+    ("_mig_camera_exe_all_20261210", "camera_exe", "all"),
 )
 
 

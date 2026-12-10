@@ -19,7 +19,7 @@ def env():
     db.init_db()
     import webapp
     webapp.app.config["TESTING"] = True
-    db.set_feature_mode("camera_exe", "beta")
+    db.set_feature_mode("camera_exe", "beta")  # тест проверяет режим beta
     beta = db.create_shop("cam_beta_shop", PW, shop_name="Beta")
     plain = db.create_shop("cam_plain_shop", PW, shop_name="Oddiy")
     db.set_shop_beta(beta["id"], True)
