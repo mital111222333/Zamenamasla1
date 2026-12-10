@@ -1908,6 +1908,7 @@ def index():
         home_on=_ff["design_a3d"] or _ff["home_widgets"],
         steps_on=_ff["add_steps"],
         freq_in_search=_ff["freq_in_search"],
+        receipt_print=_ff["receipt_print"],
         demo_tg=(demo_routes.TELEGRAM_CONTACT if (shop and shop.get("is_demo")) else ""),
         demo_session=bool(getattr(g, "demo", False)),
         quick_sale=_ff["add_steps"] and bool(shop and shop.get("warehouse_enabled")),
@@ -6546,6 +6547,7 @@ from subscription import (  # noqa: E402,F401  (нужны остальной п
 import admin_routes  # noqa: E402,F401
 import beta_routes  # noqa: E402,F401  (админка → «Бета-тест»: переключатели и пробные точки)
 import jumavoy_api  # noqa: E402,F401  (вход для ИИ-ассистента JUMAVOY по токену)
+import print_receipt  # noqa: E402,F401  (печать чека на принтер 80 мм)
 import queue_routes  # noqa: E402,F401  («Машина готова» и живая очередь)
 import demo_routes  # noqa: E402,F401  (живой демо-аккаунт для посетителей сайта: /demo)
 import home_routes  # noqa: E402,F401  («Главная»: сводка точки, вариант A «Светлый 3D»)

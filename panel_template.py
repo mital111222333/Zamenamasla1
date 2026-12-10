@@ -1104,6 +1104,10 @@ if ('serviceWorker' in navigator) {
   .sv-note { font-size:13px; color:#047857; text-align:center; }
   .sv-next { background:var(--btn); height:58px; font-size:17px; margin-top:6px; }
   .sv-row { display:flex; gap:8px; }
+  .sv-print { width:100%; height:50px; margin-top:8px; border:2px solid #0B1B3F; border-radius:14px; background:#fff; color:#0B1B3F; font:inherit; font-size:16px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; }
+  .sv-print:disabled { opacity:.5; cursor:default; }
+  .ws-printed { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 0 10px; padding:10px 12px; border-radius:14px; background:#EAF7EF; color:#1B6B42; font-weight:700; }
+  .ws-printed .sv-print { width:auto; height:42px; margin:0; padding:0 14px; font-size:14px; }
   .sv-row button { flex:1; height:46px; border:1px solid var(--border); border-radius:14px; background:#fff; font:inherit; font-size:14px; font-weight:700; cursor:pointer; color:var(--text); }
   .sv-row .sv-undo { color:var(--danger); border-color:#F3C4C7; }
   .sv-row .sv-undo:disabled { opacity:.45; cursor:default; }
@@ -2944,6 +2948,7 @@ if ('serviceWorker' in navigator) {
       </div>
       <div id="svSend"></div>
       <button type="button" class="sv-next" id="svNext" onclick="closeSaved(true)">+ {{ T.sv_next_car }}</button>
+      {% if receipt_print %}<button type="button" class="sv-print" id="svPrint" hidden onclick="printReceipt(SAVED.printId, this)"><i class="fa-solid fa-print"></i> {{ T.rp_btn }}</button>{% endif %}
       <button type="button" class="sv-more" id="svMore" hidden onclick="toggleSavedDetails()"><span>{{ T.sv_details }}</span> <i class="fa-solid fa-chevron-down"></i></button>
       <div class="sv-card" id="svCard"></div>
       <div class="sv-row">
@@ -4075,7 +4080,8 @@ const T = {{ t_json|safe }};
 const LANG = {{ lang|tojson }};
 const WAREHOUSE_ENABLED = {{ warehouse_enabled|tojson }};
 const STORE_ENABLED = {{ store_enabled|tojson }};
-const FREQ_IN_SEARCH = {{ freq_in_search|tojson }};  // частые товары — внутри поиска (бета-переключатель)
+const FREQ_IN_SEARCH = {{ freq_in_search|tojson }};
+const RECEIPT_PRINT = {{ receipt_print|tojson }};  // печать чека на принтер 80 мм (бета-переключатель)  // частые товары — внутри поиска (бета-переключатель)
 // Направления точки, кроме масла: шиномонтаж (tire) и автозапчасти (part)
 const DIRS = {{ dirs|tojson }};
 const DIRS_ON = !!(DIRS.tire || DIRS.part);  // «Склад магазина»: основной склад + магазин
@@ -11276,8 +11282,37 @@ function rcRemove(i) {
   renderReceiptSheet();
 }
 
+// ---- Печать чека на принтер 80 мм (чек + талон «Следующая замена») ----
+// Чек открывается в скрытом фрейме и сразу уходит на печать: окно выбора
+// принтера показывает Chrome (или печатает молча, если Chrome запущен с
+// --kiosk-printing — так точки настраивают печать одним нажатием).
+function printReceipt(id, btn) {
+  if (!id) return;
+  if (btn) { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 2500); }
+  const old = document.getElementById('rpFrame');
+  if (old) old.remove();
+  const f = document.createElement('iframe');
+  f.id = 'rpFrame';
+  f.setAttribute('aria-hidden', 'true');
+  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+  f.onload = () => {
+    try {
+      const w = f.contentWindow;
+      if (!w || !w.document || !w.document.querySelector('.shop')) throw new Error('no receipt');
+      w.focus();
+      w.print();
+    } catch (e) {
+      // фрейм не открылся (нет сети, выход из аккаунта) — открываем чек отдельной вкладкой
+      const tab = window.open('/print/receipt/' + id + '?auto=1', '_blank');
+      if (!tab) showMsg(T.rp_err, false);
+    }
+  };
+  f.src = '/print/receipt/' + id;
+  document.body.appendChild(f);
+}
+
 // ---- Экран «Сохранено»: итог, отправить клиенту, отмена 10 секунд ----
-const SAVED = { id: null, timer: null, left: 0 };
+const SAVED = { id: null, printId: null, timer: null, left: 0 };
 function showSaved(data, payload, items) {
   const scr = document.getElementById('savedScreen');
   if (!scr) return false;
@@ -11316,6 +11351,9 @@ function showSaved(data, payload, items) {
     setSavedQrMode(false);
   }
   SAVED.id = data.oc_id || null;
+  SAVED.printId = data.oc_id || null;
+  const pb = document.getElementById('svPrint');
+  if (pb) { pb.hidden = !(RECEIPT_PRINT && SAVED.printId); pb.disabled = false; }
   clearInterval(SAVED.timer);
   const undo = document.getElementById('svUndo');
   if (SAVED.id && !data.duplicate) {
@@ -11373,6 +11411,7 @@ async function undoSaved() {
     ok = !!d.ok;
   } catch (e) {}
   SAVED.id = null;
+  if (ok) SAVED.printId = null;
   const scr = document.getElementById('savedScreen');
   if (scr) scr.hidden = true;
   document.body.style.overflow = '';
@@ -12396,7 +12435,7 @@ async function dsDelete(id) {
 }
 
 // ---- «Продажа без машины»: покупатель просто купил товар со склада ----
-const WS = { q: '', cart: [], pay: 'cash', cash: '', card: '', busy: false, token: null, err: '', dName: '', dPhone: '', dPaid: '', dDays: 7, qp: null, qv: null };
+const WS = { q: '', cart: [], pay: 'cash', cash: '', card: '', busy: false, token: null, err: '', dName: '', dPhone: '', dPaid: '', dDays: 7, qp: null, qv: null, lastId: null, lastSum: 0 };
 function wsMoney(v) { return (Math.round(Number(v) || 0)).toLocaleString('ru-RU'); }
 function wsOpen() { showTab('sale'); }
 function wsRender() {
@@ -12423,7 +12462,8 @@ function wsRender() {
       <span class="ir-step"><button type="button" onclick="wsStep(${i}, -1)" aria-label="−">−</button><button type="button" onclick="wsStep(${i}, 1)" aria-label="+">+</button></span>
       <b class="ws-sum">${wsMoney(c.price * c.qty)}</b>
     </div>`).join('') : `<div class="pr-empty" style="padding:12px;">${escapeHtml(T.ws_empty)}</div>`;
-  box.innerHTML = `
+  const printed = (RECEIPT_PRINT && WS.lastId && !WS.cart.length) ? `<div class="ws-printed"><span><i class="fa-solid fa-check"></i> ${wsMoney(WS.lastSum)} ${escapeHtml(T.currency)}</span><button type="button" class="sv-print" onclick="printReceipt(${Number(WS.lastId) || 0}, this)"><i class="fa-solid fa-print"></i> ${escapeHtml(T.rp_btn)}</button></div>` : '';
+  box.innerHTML = `${printed}
     <div class="pr-search"><i class="fa-solid fa-magnifying-glass"></i><input id="wsQ" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${escapeHtml(T.ws_search_ph)}" aria-label="${escapeHtml(T.ws_search_ph)}" value="${escapeHtml(WS.q)}" oninput="WS.q = this.value; wsRenderList()"></div>
     ${chips}
     <div id="wsList" class="ws-list">${list}</div>
@@ -12586,7 +12626,7 @@ async function wsSave() {
   } catch (e) { data = null; }
   WS.busy = false;
   if (!data || !data.ok) { WS.err = (data && data.error) || T.dc_err_net; wsRender(); return; }
-  Object.assign(WS, { cart: [], q: '', card: '', pay: 'cash', token: null, err: '', dName: '', dPhone: '', dPaid: '', dDays: 7 });
+  Object.assign(WS, { cart: [], q: '', card: '', pay: 'cash', token: null, err: '', dName: '', dPhone: '', dPaid: '', dDays: 7, lastId: data.id || null, lastSum: data.total || 0 });
   showMsg(T.ws_done.replace('{sum}', wsMoney(data.total)), true);
   try { ITEM_CATALOG_OK = false; await loadItemCatalog(); } catch (e) {}
   wsRender();
