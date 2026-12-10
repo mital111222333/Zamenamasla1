@@ -14,6 +14,7 @@ import time
 from flask import g, jsonify, redirect, render_template_string, request, send_file
 
 import database as db
+import features
 import i18n
 from webapp import (
     DISPLAY_SHOW_SECONDS, PLATE_DECODE_JS, _display_lock, _display_states, app,
@@ -24,23 +25,73 @@ from webapp import (
 # ============ ТАБЛО (для ANPR-камеры + телевизора у входа, своё на каждую точку) ============
 
 def _extract_plate_from_request():
+    """→ (номер, [запасные прочтения]). Камера OilBook присылает JSON с
+    candidates; ANPR-камеры Hikvision — XML, телефонный сканер — один номер."""
+    cands = []
     plate = request.args.get("plate")
-    if plate:
-        return plate
-    if request.is_json:
+    if not plate and request.is_json:
         data = request.get_json(silent=True) or {}
         for key in ("plate", "plateNumber", "licensePlate", "carNumber", "car_number"):
             if data.get(key):
-                return data[key]
-    if request.form.get("plate"):
-        return request.form.get("plate")
-    for f in request.files.values():
-        if (f.mimetype or "").endswith("xml") or (f.filename or "").endswith(".xml"):
-            xml_text = f.read().decode("utf-8", errors="ignore")
-            m = re.search(r"<(?:licensePlate|plateNumber)>([^<]+)</(?:licensePlate|plateNumber)>", xml_text)
-            if m:
-                return m.group(1)
-    return None
+                plate = data[key]
+                break
+        raw = data.get("candidates")
+        if isinstance(raw, list):
+            cands = [str(c) for c in raw[:6] if isinstance(c, (str, int))]
+    if not plate and request.form.get("plate"):
+        plate = request.form.get("plate")
+    if not plate:
+        for f in request.files.values():
+            if (f.mimetype or "").endswith("xml") or (f.filename or "").endswith(".xml"):
+                xml_text = f.read().decode("utf-8", errors="ignore")
+                m = re.search(r"<(?:licensePlate|plateNumber)>([^<]+)</(?:licensePlate|plateNumber)>", xml_text)
+                if m:
+                    plate = m.group(1)
+                    break
+    return plate, cands
+
+
+# Буквы и цифры, которые камера путает чаще всего (особенно издалека и в
+# движении). Если прочтение отличается от машины из базы точки ровно одним
+# таким символом — это та самая машина.
+_CONFUSABLE = {frozenset(p) for p in (
+    "0O", "0D", "OD", "0Q", "OQ", "DQ", "1I", "1T", "IT", "2Z", "5S", "6G", "8B", "3B", "4A", "7T",
+    "HM", "HN", "MN", "UV", "CG", "EF", "KX", "PR", "LI", "JI", "YV",
+)}
+_PLATE_OK = re.compile(r"^[A-Z0-9]{5,12}$")
+
+
+def _one_confusable_apart(a, b):
+    if len(a) != len(b):
+        return False
+    diff = [(x, y) for x, y in zip(a, b) if x != y]
+    return len(diff) == 1 and frozenset(diff[0]) in _CONFUSABLE
+
+
+def match_plate(shop_id, plate, candidates=()):
+    """Номер с камеры → (номер для табло, найден ли в базе точки).
+    1) любое из прочтений точно есть в базе — берём его;
+    2) ровно одна машина базы отличается от прочтения одним «спорным»
+       символом (O↔0, B↔8, …) — исправляем на неё;
+    3) иначе — первое прочтение (новый клиент)."""
+    order = []
+    for p in [plate, *candidates]:
+        p = db.normalize_plate(str(p or ""))[:20]
+        if _PLATE_OK.match(p) and p not in order:
+            order.append(p)
+    if not order:
+        return db.normalize_plate(str(plate or ""))[:20], False
+    with db.get_conn() as conn:
+        rows = conn.execute("SELECT plate_number FROM cars WHERE shop_id=?", (shop_id,)).fetchall()
+    known = {r["plate_number"] for r in rows}
+    for p in order:
+        if p in known:
+            return p, True
+    for p in order:
+        near = [k for k in known if _one_confusable_apart(p, k)]
+        if len(near) == 1:
+            return near[0], True
+    return order[0], False
 
 
 @app.route("/api/anpr/<anpr_token>", methods=["GET", "POST"])
@@ -52,15 +103,24 @@ def api_anpr(anpr_token):
     if not shop or not shop["is_active"]:
         return jsonify({"ok": False, "error": "invalid shop token"}), 403
 
-    plate = _extract_plate_from_request()
+    plate, cands = _extract_plate_from_request()
     if not plate:
         return jsonify({"ok": False, "error": "no plate found in request"}), 400
 
-    plate = db.normalize_plate(str(plate))[:20]
+    if features.enabled("camera_v2", shop):
+        plate, found = match_plate(shop["id"], plate, cands)
+    else:
+        plate, found = db.normalize_plate(str(plate))[:20], None
     with _display_lock:
         _display_states[shop["id"]] = {"plate": plate, "shown_at": time.time()}
 
-    return jsonify({"ok": True, "plate": plate})
+    name = None
+    if found:
+        car, _ = db.get_car_history(shop["id"], plate)
+        # программе камеры — только имя (для строки в её окне), без фамилии
+        name = ((car or {}).get("owner_name") or "").split()[:1] or None
+        name = name[0] if name else None
+    return jsonify({"ok": True, "plate": plate, "found": found, "name": name})
 
 
 @app.route("/api/display_state/<anpr_token>")
@@ -809,7 +869,7 @@ async function tick() {
 # чтобы владельцу не ходить на GitHub. .bat — всегда с CRLF, иначе Windows
 # ломается на метках/goto, как бы файлы ни лежали на сервере.
 PLATE_AGENT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools", "plate_agent")
-PLATE_AGENT_FILES = ("plate_agent.py", "requirements.txt", "install.bat", "setup.bat", "start.bat", "README.md")
+PLATE_AGENT_FILES = ("plate_agent.py", "plate_engine.py", "requirements.txt", "install.bat", "setup.bat", "start.bat", "README.md")
 
 
 @app.route("/download/plate-agent.zip")
@@ -837,13 +897,19 @@ def download_plate_agent():
 CAMERA_EXE_URL = os.environ.get(
     "CAMERA_EXE_URL",
     "https://github.com/mital111222333/Zamenamasla1/releases/download/camera-latest/OilBookCamera.exe")
+# Новая версия (camera_v2) собирается с ветки main в релиз camera-beta и
+# отдаётся тем точкам, у которых включена функция camera_v2.
+CAMERA_EXE_BETA_URL = os.environ.get(
+    "CAMERA_EXE_BETA_URL",
+    "https://github.com/mital111222333/Zamenamasla1/releases/download/camera-beta/OilBookCamera.exe")
 
 
 @app.route("/download/camera.exe")
 @login_required
 @employee_blocked
 def download_camera_exe():
-    return redirect(CAMERA_EXE_URL)
+    shop = db.get_shop(g.shop_id)
+    return redirect(CAMERA_EXE_BETA_URL if shop and features.enabled("camera_v2", shop) else CAMERA_EXE_URL)
 
 
 SCANNER_PAGE = SCANNER_PAGE.replace("/*__PLATE_DECODE_JS__*/", PLATE_DECODE_JS)

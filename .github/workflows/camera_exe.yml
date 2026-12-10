@@ -10,7 +10,7 @@ on:
     paths:
       - "tools/plate_agent/**"
       - "static/ocr/plate_ocr_uz.onnx"
-      - "static/ocr/plate_det_s256.onnx"
+      - "static/ocr/plate_det_384.onnx"
       - ".github/workflows/camera_exe.yml"
   workflow_dispatch:
 
@@ -35,7 +35,7 @@ jobs:
           pyinstaller --noconfirm --onefile --windowed --name OilBookCamera --icon app.ico
           --paths tools/plate_agent
           --add-data "static/ocr/plate_ocr_uz.onnx;."
-          --add-data "static/ocr/plate_det_s256.onnx;."
+          --add-data "static/ocr/plate_det_384.onnx;."
           tools/plate_agent/camera_app.py
       - name: Самопроверка exe
         shell: pwsh
@@ -49,13 +49,16 @@ jobs:
           name: OilBookCamera
           path: dist/OilBookCamera.exe
           retention-days: 14
-      - name: Выложить в релиз camera-latest
+      # Версия v2 сначала только для пробных точек: с main — в релиз camera-beta
+      # (его скачивают точки с функцией camera_v2). Остальные точки, пока
+      # функция в режиме «бета», получают прежний файл из camera-latest.
+      - name: Выложить в релиз camera-beta
         if: github.ref == 'refs/heads/main'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view camera-latest >/dev/null 2>&1 || \
-            gh release create camera-latest --title "OilBook — программа камеры для табло" \
-              --notes "Один файл для Windows 10/11. Скачивается из панели: «Mening nuqtam» → «Kirishdagi tablo»." --latest=false
-          gh release upload camera-latest dist/OilBookCamera.exe --clobber
+          gh release view camera-beta >/dev/null 2>&1 || \
+            gh release create camera-beta --title "OilBook — программа камеры v2 (пробные точки)" \
+              --notes "Один файл для Windows 10/11. Скачивается из панели: «Mening nuqtam» → «Kirishdagi tablo»." --latest=false --prerelease
+          gh release upload camera-beta dist/OilBookCamera.exe --clobber

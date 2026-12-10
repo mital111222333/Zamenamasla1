@@ -31,6 +31,14 @@ TXT = {
         "paste": "Joylash",
         "s2": "2. Kamera",
         "other": "Boshqa (RTSP)",
+        "auto_kind": "Avtomatik (Hikvision, HiLook, Dahua…)",
+        "scan": "Qidirish",
+        "scanning": "Tarmoqdan kamera qidirilmoqda…",
+        "scan_none": "Kamera topilmadi. Kompyuter kamera bilan bitta routerga ulanganini tekshiring yoki IP ni qo'lda yozing.",
+        "scan_pick": "Topilgan kameralar — keraklisini bosing:",
+        "check": "Kamerani tekshirish",
+        "check_title": "Kamerani tekshirish — mashinani kirish joyiga qo'ying",
+        "check_hint": "Ko'k ramka — topilgan raqam. Yashil yozuv chiqsa, kamera to'g'ri turibdi.",
         "ip": "Kamera IP manzili",
         "login": "Login",
         "password": "Parol",
@@ -39,7 +47,7 @@ TXT = {
         "show": "ko'rsatish",
         "auto": "Kompyuter yoqilganda avtomatik ishga tushsin",
         "connect": "Ulash va ishga tushirish",
-        "checking": "Kameraga ulanmoqda (20 soniyagacha)…",
+        "checking": "Kameraga ulanmoqda (1 daqiqagacha)…",
         "bad_link": "Havola noto'g'ri. Paneldan «Kirishdagi tablo» havolasini nusxalab, «Joylash»ni bosing.",
         "no_ip": "Kamera IP manzilini yozing (masalan 192.168.1.64).",
         "no_rtsp": "RTSP manzilni yozing (rtsp://…).",
@@ -65,6 +73,14 @@ TXT = {
         "paste": "Вставить",
         "s2": "2. Камера",
         "other": "Другая (RTSP)",
+        "auto_kind": "Автоматически (Hikvision, HiLook, Dahua…)",
+        "scan": "Найти",
+        "scanning": "Ищу камеры в сети…",
+        "scan_none": "Камера не найдена. Проверьте, что компьютер и камера подключены к одному роутеру, или введите IP вручную.",
+        "scan_pick": "Найденные камеры — нажмите нужную:",
+        "check": "Проверить камеру",
+        "check_title": "Проверка камеры — поставьте машину на въезд",
+        "check_hint": "Синяя рамка — найденный номер. Если надпись зелёная, камера стоит правильно.",
         "ip": "IP-адрес камеры",
         "login": "Логин",
         "password": "Пароль",
@@ -73,7 +89,7 @@ TXT = {
         "show": "показать",
         "auto": "Запускать при включении компьютера",
         "connect": "Подключить и запустить",
-        "checking": "Подключаюсь к камере (до 20 секунд)…",
+        "checking": "Подключаюсь к камере (до 1 минуты)…",
         "bad_link": "Ссылка неверная. Скопируйте в панели ссылку «Табло у входа» и нажмите «Вставить».",
         "no_ip": "Введите IP-адрес камеры (например 192.168.1.64).",
         "no_rtsp": "Введите RTSP-адрес (rtsp://…).",
@@ -126,6 +142,8 @@ def set_autostart(on):
 
 
 def build_rtsp(kind, ip, user, password, channel, rtsp):
+    """Адрес видео для «hikvision» / «dahua» / «other»; для «auto» адрес
+    подбирает pa.find_stream (перебором)."""
     if kind == "hikvision":
         return pa.hikvision_rtsp(ip, user, password, channel)
     if kind == "dahua":
@@ -160,7 +178,7 @@ class App:
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         self.v = {
             "link": tk.StringVar(value=self._saved_link()),
-            "kind": tk.StringVar(value=self.cfg.get("kind", "hikvision")),
+            "kind": tk.StringVar(value="other" if self.cfg.get("kind") == "other" else "auto"),
             "ip": tk.StringVar(value=self.cfg.get("ip", "")),
             "user": tk.StringVar(value=self.cfg.get("user", "admin")),
             "password": tk.StringVar(value=""),
@@ -170,6 +188,9 @@ class App:
             "show": tk.BooleanVar(value=False),
         }
         self.frame = None
+        self.preview = None          # окно «Проверка камеры»
+        self.preview_img = None
+        self._last_preview = 0.0
         if self._configured():
             self.show_running()
             self.start_worker()
@@ -246,9 +267,9 @@ class App:
         self.label(c2, self.t("s2"), 12, True).pack(fill="x")
         kinds = tk.Frame(c2, bg="white")
         kinds.pack(fill="x", pady=(4, 6))
-        for val, text in (("hikvision", "Hikvision"), ("dahua", "Dahua"), ("other", self.t("other"))):
+        for val, text in (("auto", self.t("auto_kind")), ("other", self.t("other"))):
             tk.Radiobutton(kinds, text=text, value=val, variable=self.v["kind"], bg="white", font=("Segoe UI", 10),
-                           command=self._kind_changed, activebackground="white").pack(side="left", padx=(0, 10))
+                           command=self._kind_changed, activebackground="white").pack(anchor="w")
         self.cam_box = tk.Frame(c2, bg="white")
         self.cam_box.pack(fill="x")
         self._kind_changed()
@@ -278,6 +299,16 @@ class App:
             name = {"user": "login"}.get(key, key)
             self.label(grid, self.t(name), 9, color="#5B6B80").grid(row=r, column=col, columnspan=span, sticky="w",
                                                                    padx=(0 if col == 0 else 6, 0), pady=(4, 0))
+            if key == "ip":
+                ipf = tk.Frame(grid, bg="white")
+                ipf.grid(row=r + 1, column=col, columnspan=span, sticky="ew")
+                e = self.entry(ipf, self.v[key])
+                e.pack(side="left", fill="x", expand=True, ipady=3)
+                tk.Button(ipf, text=self.t("scan"), command=self.scan, bg="#E3E8F0", fg=self.DARK, relief="flat",
+                          font=("Segoe UI", 10, "bold"), padx=10, cursor="hand2").pack(side="left", padx=(6, 0))
+                self.scan_box = tk.Frame(grid, bg="white")
+                self.scan_box.grid(row=6, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+                continue
             e = self.entry(grid, self.v[key], show="•" if key == "password" else None)
             e.grid(row=r + 1, column=col, columnspan=span, sticky="ew", padx=(0 if col == 0 else 6, 0), ipady=3)
             if key == "password":
@@ -285,6 +316,37 @@ class App:
         tk.Checkbutton(grid, text=self.t("show"), variable=self.v["show"], bg="white", font=("Segoe UI", 9),
                        command=lambda: self.pw_entry.config(show="" if self.v["show"].get() else "•"),
                        activebackground="white").grid(row=5, column=1, sticky="w", padx=(6, 0))
+
+    def scan(self):
+        for w in self.scan_box.winfo_children():
+            w.destroy()
+        self.label(self.scan_box, self.t("scanning"), 9, color=self.BLUE).pack(fill="x")
+
+        def work():
+            try:
+                found = pa.scan_cameras()
+            except Exception:   # noqa: BLE001
+                found = []
+            self.root.after(0, lambda: self._scan_done(found))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _scan_done(self, found):
+        if not self.scan_box.winfo_exists():
+            return
+        for w in self.scan_box.winfo_children():
+            w.destroy()
+        if not found:
+            self.label(self.scan_box, self.t("scan_none"), 9, color=self.RED).pack(fill="x")
+            return
+        if len(found) == 1:
+            self.v["ip"].set(found[0][0])
+        self.label(self.scan_box, self.t("scan_pick"), 9, color="#5B6B80").pack(fill="x")
+        row = self.tk.Frame(self.scan_box, bg="white")
+        row.pack(fill="x")
+        for ip, brand in found[:8]:
+            self.tk.Button(row, text=f"{ip}  {brand}".strip(), command=lambda v=ip: self.v["ip"].set(v),
+                           bg="#EAF3FF", fg=self.DARK, relief="flat", font=("Segoe UI", 9), padx=8,
+                           cursor="hand2").pack(side="left", padx=(0, 6), pady=(2, 0))
 
     def paste_link(self):
         try:
@@ -300,6 +362,8 @@ class App:
             self.err.config(text=self.t("bad_link"))
             return
         kind = self.v["kind"].get()
+        if kind not in ("other", "auto"):
+            kind = "auto"
         if kind != "other" and not self.v["ip"].get().strip():
             self.err.config(text=self.t("no_ip"))
             return
@@ -309,18 +373,23 @@ class App:
         password = self.v["password"].get()
         if not password and kind != "other" and self.cfg.get("ip") == self.v["ip"].get().strip():
             password = self.cfg.get("password", "")    # пароль не показываем — берём сохранённый
-        url = build_rtsp(kind, self.v["ip"].get(), self.v["user"].get().strip() or "admin", password,
-                         self.v["channel"].get(), self.v["rtsp"].get())
+        user = self.v["user"].get().strip() or "admin"
+        url = self.v["rtsp"].get().strip() if kind == "other" else ""
         self.err.config(text=self.t("checking"), fg=self.BLUE)
         self.btn.config(state="disabled")
         new = dict(self.cfg, server=server, token=token, rtsp=url, kind=kind, ip=self.v["ip"].get().strip(),
-                   user=self.v["user"].get().strip() or "admin", password=password,
+                   user=user, password=password,
                    channel=pa._channel_no(self.v["channel"].get()), autostart=bool(self.v["auto"].get()),
                    lang=self.lang)
         new.pop("zone", None)
 
         def check():
-            frame = pa.grab_one_frame(url)
+            if kind == "auto":
+                found, rtsp, frame = pa.find_stream(new["ip"], user, password, new["channel"])
+                if rtsp:
+                    new["rtsp"], new["cam"] = rtsp, found
+            else:
+                frame = pa.grab_one_frame(url)
             self.root.after(0, lambda: self._connected(new, frame is not None))
         threading.Thread(target=check, daemon=True).start()
 
@@ -358,6 +427,8 @@ class App:
                   font=("Segoe UI", 11, "bold"), pady=8, cursor="hand2").pack(side="left", fill="x", expand=True)
         tk.Button(btns, text=self.t("settings"), command=self.open_settings, bg="#E3E8F0", fg=self.DARK,
                   relief="flat", font=("Segoe UI", 11), pady=8, padx=14, cursor="hand2").pack(side="left", padx=(8, 0))
+        tk.Button(f, text="📷  " + self.t("check"), command=self.open_preview, bg="white", fg=self.BLUE,
+                  relief="solid", bd=1, font=("Segoe UI", 11, "bold"), pady=6, cursor="hand2").pack(fill="x", pady=(8, 0))
         self.logbox = tk.Text(f, height=10, font=("Consolas", 9), bg="#0F1B2D", fg="#C9D6E8", relief="flat",
                               padx=8, pady=6, state="disabled")
         self.logbox.pack(fill="both", expand=True, pady=(12, 0))
@@ -371,6 +442,53 @@ class App:
     def open_settings(self):
         self.show_setup()
 
+    # --- проверка камеры: живая картинка с рамкой номера и подсказкой ---
+    def open_preview(self):
+        tk = self.tk
+        if self.preview is not None and self.preview.winfo_exists():
+            self.preview.lift()
+            return
+        w = tk.Toplevel(self.root)
+        w.title(self.t("check_title"))
+        w.configure(bg="#0F1B2D")
+        self.preview_lbl = tk.Label(w, bg="#0F1B2D")
+        self.preview_lbl.pack(padx=8, pady=(8, 4))
+        self.preview_txt = tk.Label(w, text="…", font=("Segoe UI", 13, "bold"), fg="white", bg="#0F1B2D",
+                                    wraplength=620, justify="center")
+        self.preview_txt.pack(padx=8)
+        tk.Label(w, text=self.t("check_hint"), font=("Segoe UI", 9), fg="#9FB3C8", bg="#0F1B2D",
+                 wraplength=620, justify="center").pack(padx=8, pady=(2, 10))
+        self.preview = w
+
+    def on_frame(self, frame, engine):
+        """Из потока распознавания: раз в 0,5 с — кадр для окна проверки."""
+        if self.preview is None or time.time() - self._last_preview < 0.5:
+            return
+        self._last_preview = time.time()
+        import base64
+        import cv2
+        h, w = frame.shape[:2]
+        k = 640 / w
+        img = cv2.resize(frame, (640, int(h * k)), interpolation=cv2.INTER_AREA)
+        box = engine.last_box if engine.tracks else None
+        px = engine.last_plate_px if box else 0
+        if box:
+            x1, y1, x2, y2 = (int(v * k) for v in box)
+            cv2.rectangle(img, (x1, y1), (x2, y2), (255, 132, 10), 3)
+        ok, png = cv2.imencode(".png", img)
+        if ok:
+            level, uz, ru = pa.plate_size_verdict(px)
+            self.q.put(("frame", base64.b64encode(png.tobytes()).decode(), level, uz if self.lang == "uz" else ru))
+
+    def _show_preview(self, data, level, text):
+        if self.preview is None or not self.preview.winfo_exists():
+            self.preview = None
+            return
+        self.preview_img = self.tk.PhotoImage(data=data)
+        self.preview_lbl.config(image=self.preview_img)
+        color = {"good": "#34C759", "ok": "#FFD60A", "bad": "#FF6B5E"}.get(level, "#9FB3C8")
+        self.preview_txt.config(text=text, fg=color)
+
     def on_plate(self, plate):
         self.q.put(("plate", plate, time.strftime("%H:%M")))
 
@@ -383,7 +501,7 @@ class App:
         def work():
             while not stop.is_set():
                 try:
-                    pa.run(cfg=cfg, stop=stop, on_plate=self.on_plate)
+                    pa.run(cfg=cfg, stop=stop, on_plate=self.on_plate, on_frame=self.on_frame)
                 except BaseException as e:   # noqa: BLE001 — в т.ч. SystemExit: программа не должна падать
                     pa.log(f"{self.t('error')}: {e}")
                 stop.wait(10)
@@ -399,6 +517,9 @@ class App:
         try:
             while True:
                 item = self.q.get_nowait()
+                if isinstance(item, tuple) and item[0] == "frame":
+                    self._show_preview(*item[1:])
+                    continue
                 if isinstance(item, tuple) and item[0] == "plate":
                     day = time.strftime("%Y-%m-%d")
                     if day != self.today_key:
@@ -445,6 +566,20 @@ def selftest(out_path):
     tensor = pa.crop_tensor(frame, (100, 100, 256, 80))
     probs = sess.run(None, {sess.get_inputs()[0].name: tensor})[0].reshape(-1).tolist()
     lines.append(f"ocr={pa.decode(probs)}")
+    # движок: «машина» въезжает в пустой кадр — движение замечено, «искатель» запускался
+    from plate_engine import PlateEngine
+    eng = PlateEngine(det, sess, pa.decode)
+    t0 = 1000.0
+    for i in range(12):
+        f = np.full((1080, 1920, 3), 60, dtype=np.uint8)
+        if i >= 3:
+            x = 300 + i * 60
+            cv2.rectangle(f, (x, 500), (x + 700, 900), (150, 150, 160), -1)
+            cv2.rectangle(f, (x + 250, 760), (x + 450, 803), (255, 255, 255), -1)
+            cv2.putText(f, "01 A 123 BC", (x + 258, 795), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 0), 3)
+        eng.step(f, now=t0 + i * 0.1)
+    assert eng.stats["det_runs"] > 0, eng.stats
+    lines.append(f"engine={eng.stats}")
     backends = [cv2.videoio_registry.getBackendName(b) for b in cv2.videoio_registry.getStreamBackends()]
     assert "FFMPEG" in backends, backends
     lines.append(f"backends={backends}")

@@ -48,7 +48,9 @@ def test_flag_only_for_beta_points(env):
 
 def test_download_redirects_owner_only(env):
     r = _client(env, env["beta"]).get("/download/camera.exe")
-    assert r.status_code == 302 and r.headers["Location"].endswith("/camera-latest/OilBookCamera.exe")
+    # пробная точка с camera_v2 получает новую версию (camera-beta), остальные — camera-latest
+    assert r.status_code == 302 and r.headers["Location"].endswith("/OilBookCamera.exe")
+    assert "/releases/download/camera-" in r.headers["Location"]
     assert env["webapp"].app.test_client().get("/download/camera.exe").status_code in (302, 401, 403)
     assert "github" not in (env["webapp"].app.test_client().get("/download/camera.exe").headers.get("Location") or "")
     emp = _client(env, env["beta"], emp=True).get("/download/camera.exe")

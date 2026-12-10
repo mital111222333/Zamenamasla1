@@ -5507,7 +5507,7 @@ async function loadMyShop() {
         <div class="hint-text" style="margin:0 0 6px;">${escapeHtml(T.myshop_display_hint)}</div>
         ${myShopLinkRow(T.myshop_display_tv, '/display/' + encodeURIComponent(s.anpr_token))}
         ${myShopLinkRow(T.myshop_display_scanner, '/scanner/' + encodeURIComponent(s.anpr_token))}
-        ${d.camera_exe ? camGuideBlock(s) : `<div class="hint-text" style="margin:12px 0 6px;">${escapeHtml(T.myshop_agent_hint)}</div>
+        ${d.camera_exe ? camGuideBlock(s, d.camera_v2) : `<div class="hint-text" style="margin:12px 0 6px;">${escapeHtml(T.myshop_agent_hint)}</div>
         <a href="/download/plate-agent.zip" style="display:inline-flex; align-items:center; gap:6px; height:40px; padding:0 14px; border-radius:10px; border:1px solid var(--border); background:#fff; color:var(--blue); font-weight:600; font-size:14px; text-decoration:none;"><i class="fa-solid fa-download"></i> ${escapeHtml(T.myshop_agent_btn)}</a>`}
       </div>` : ''}
       ${RECEIPT_PRINT ? prnGuideBlock() : ''}
@@ -5599,7 +5599,7 @@ function camGuideStep(n, title, text, extra) {
       ${extra || ''}
     </div></div>`;
 }
-function camGuideBlock(s) {
+function camGuideBlock(s, v2) {
   const lang = T.cam_img_lang === 'ru' ? 'ru' : 'uz';
   const link = location.origin + '/scanner/' + encodeURIComponent(s.anpr_token);
   const img = name => `<img src="/static/camera/${name}_${lang}.jpg" alt="" loading="lazy" style="display:block; width:100%; max-width:360px; border-radius:12px; border:1px solid var(--border);">`;
@@ -5614,14 +5614,17 @@ function camGuideBlock(s) {
       <summary style="display:flex; align-items:center; justify-content:center; gap:8px; height:44px; border-radius:12px; border:1px solid var(--border); background:#fff; color:var(--blue); font-weight:600; font-size:14px; cursor:pointer; list-style:none;"><i class="fa-solid fa-book-open"></i> ${escapeHtml(T.cam_guide)}</summary>
       <div style="padding:6px 2px 4px;">
         <div style="margin-top:12px; font-weight:700; color:var(--text);">${escapeHtml(T.cam_need_t)}</div>
-        ${li(['cam_need_1', 'cam_need_2', 'cam_need_3', 'cam_need_4'])}
+        ${li(['cam_need_1', 'cam_need_2', v2 ? 'cam2_need_3' : 'cam_need_3', 'cam_need_4'])}
         ${camGuideStep(1, T.cam_s1_t, T.cam_s1, camGuideImgDl())}
         ${camGuideStep(2, T.cam_s2_t, T.cam_s2, camGuideImgSs())}
         ${camGuideStep(3, T.cam_s3_t, T.cam_s3, copyBtn + img('setup'))}
         ${camGuideStep(4, T.cam_s4_t, T.cam_s4, img('run'))}
         <div style="margin-top:20px; font-weight:700; color:var(--text);">${escapeHtml(T.cam_place_t)}</div>
         <div style="margin-top:8px;">${camGuideImgPlace()}</div>
-        ${li(['cam_place_1', 'cam_place_2', 'cam_place_3', 'cam_place_4'])}
+        ${v2 ? li(['cam2_place_1', 'cam2_place_2', 'cam_place_3', 'cam2_place_4']) : li(['cam_place_1', 'cam_place_2', 'cam_place_3', 'cam_place_4'])}
+        ${v2 ? `<div style="margin-top:20px; font-weight:700; color:var(--text);">${escapeHtml(T.cam2_set_t)}</div>
+        <div class="hint-text" style="margin:4px 0 0;">${escapeHtml(T.cam2_set_hint)}</div>
+        ${li(['cam2_set_1', 'cam2_set_2', 'cam2_set_3', 'cam2_set_4', 'cam2_set_5'])}` : ''}
         <div style="margin-top:20px; font-weight:700; color:var(--text);">${escapeHtml(T.cam_fix_t)}</div>
         ${fix}
         <div class="hint-text" style="margin-top:14px;">${escapeHtml(T.cam_privacy)}</div>

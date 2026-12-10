@@ -1210,6 +1210,8 @@ _OCR_FILES = {
     # «искатель»: находит номер в любом месте кадра. Имя с размером входа —
     # файлы кэшируются «навсегда», новая версия модели = новое имя файла
     "plate_det_s256.onnx": "application/octet-stream",
+    # для программы камеры на компьютере: вход 384 — находит номер издалека
+    "plate_det_384.onnx": "application/octet-stream",
 }
 _ocr_gz_cache = {}
 _ocr_gz_lock = threading.Lock()
@@ -5756,7 +5758,8 @@ def api_my_shop():
     if not g.is_branch:
         shops += db.get_branches(g.shop_id)
     return jsonify({"ok": True, "shops": [_shop_contacts(s) for s in shops if s],
-                    "camera_exe": features.enabled("camera_exe", shops[0])})
+                    "camera_exe": features.enabled("camera_exe", shops[0]),
+                    "camera_v2": features.enabled("camera_v2", shops[0])})
 
 
 @app.route("/api/my_shop/<int:shop_id>", methods=["POST"])
