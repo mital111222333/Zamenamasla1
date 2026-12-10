@@ -1029,8 +1029,22 @@ def sanitize_items(items):
                 clean["product_id"] = int(pid)
             except (TypeError, ValueError):
                 raise ValueError("неверный товар в позиции")
+        if it.get("bonus") in (True, 1, "1"):
+            # бонус клиенту: товар со склада бесплатно. В чеке 0, со склада
+            # списывается, из прибыли уходит по цене ЗАКУПКИ (cost_price)
+            if not clean.get("product_id") or not (clean.get("qty") or 0) > 0:
+                raise ValueError("бонус — только товар со склада")
+            clean.update({"key": "bonus", "bonus": 1, "unit_price": 0, "total": 0})
+            clean.pop("list_price", None)
         out.append(clean)
     return out
+
+
+def _check_bonus_items(items) -> None:
+    """Бонус без товара на складе точки — ошибка (а не тихое «бесплатно»)."""
+    for it in items or []:
+        if it.get("bonus") and not it.get("product_id"):
+            raise ValueError("бонус — только товар со склада этой точки")
 
 
 def generate_token() -> str:
@@ -2467,13 +2481,16 @@ def add_oil_change(car_id: int, mileage, service_type: str, oil_brand: str, filt
                     item["cost_price"] = product.get("purchase_price")
                     _stamp_item_dir(item, product)
                     # обычная цена — со склада; продали дороже — это наценка
-                    if product.get("sell_price"):
+                    if product.get("sell_price") and not item.get("bonus"):
                         item["list_price"] = product["sell_price"]
+                    if item.get("bonus") and product.get("unit"):
+                        item["unit"] = str(product["unit"])[:20]
                     stock_moves.append((pid, item.get("qty") or 0))
                 else:
                     item["product_id"] = None  # товар не принадлежит этой точке — не связываем со складом
             elif pid:
                 item["product_id"] = None
+        _check_bonus_items(items)
         items_json = json.dumps(items, ensure_ascii=False)
         cost = round(sum(i.get("total", 0) for i in items))
         # скидка: клиент платит сумму позиций минус скидку
@@ -2699,11 +2716,16 @@ def update_oil_change(oc_id: int, shop_id: int, change_date=None, mileage=None, 
                     # обычная цена — та, что была при продаже (или текущая на складе)
                     old_list = next((o.get("list_price") for o in old_items
                                      if o.get("product_id") == pid and o.get("list_price") is not None), None)
-                    if old_list is not None or product.get("sell_price"):
+                    if item.get("bonus"):
+                        item.pop("list_price", None)
+                        if product.get("unit"):
+                            item["unit"] = str(product["unit"])[:20]
+                    elif old_list is not None or product.get("sell_price"):
                         item["list_price"] = old_list if old_list is not None else product["sell_price"]
                     new_moves.append(item)
                 else:
                     item["product_id"] = None
+        _check_bonus_items(items)
 
         fields["items_json"] = json.dumps(items, ensure_ascii=False)
         subtotal = round(sum(i.get("total", 0) for i in items))
@@ -2981,8 +3003,8 @@ def get_top_products_by_qty_range(shop_id: int, date_from: str, date_to: str, li
             continue
         for item in items:
             name = item.get("name")
-            if not name:
-                continue
+            if not name or (isinstance(item, dict) and item.get("bonus")):
+                continue  # бонус клиенту — не продажа
             qty = item.get("qty") or 0
             totals[name] = totals.get(name, 0) + qty
     ranked = sorted(totals.items(), key=lambda kv: kv[1], reverse=True)[:limit]
@@ -3121,8 +3143,8 @@ def get_brand_breakdown(shop_id, date_from: str, date_to: str, limit: int = 10) 
         except (TypeError, ValueError):
             continue
         for item in items or []:
-            if not isinstance(item, dict) or item.get("key") == USED_OIL_KEY:
-                continue
+            if not isinstance(item, dict) or item.get("key") == USED_OIL_KEY or item.get("bonus"):
+                continue  # бонус — не продажа
             cat = _item_category_key(item, name_to_key)
             if cat == "other":
                 label = (item.get("name") or "").strip()
@@ -3613,6 +3635,7 @@ def get_net_profit_30d(shop_id: int) -> dict:
         "unpriced": br["unpriced"],
         "discounts": br["discounts"],
         "markups": br["markups"],
+        "bonuses": br["bonuses"],
         "expenses_total": expenses["total"],
         "net_profit": br["profit"] - expenses["total"],
         "net_profit_usd": usd["net_usd"],
@@ -4173,7 +4196,7 @@ def get_profit_breakdown(shop_id: int, date_from: str, date_to: str) -> dict:
             FROM oil_changes oc JOIN cars c ON c.id = oc.car_id
             WHERE c.shop_id=? AND oc.change_date >= ? AND oc.change_date <= ?
         """, (shop_id, date_from, date_to)).fetchall()
-    goods = services = unpriced = discounts = disc_profit = markups = 0
+    goods = services = unpriced = discounts = disc_profit = markups = bonuses = 0
     for row in rows:
         items = None
         if row["items_json"]:
@@ -4188,6 +4211,10 @@ def get_profit_breakdown(shop_id: int, date_from: str, date_to: str) -> dict:
         # внутри цены продажи и прибыли, здесь только показываем её отдельно
         markups += sum(max(0, (i.get("total") or 0) - i["list_price"] * (i.get("qty") or 1))
                        for i in items if isinstance(i, dict) and i.get("list_price") is not None)
+        # бонусы клиентам — по цене закупки (уже внутри прибыли по товарам:
+        # продажа 0 − закупка), здесь только показываем отдельной строкой
+        bonuses += sum((i.get("qty") or 0) * i["cost_price"] for i in items
+                       if isinstance(i, dict) and i.get("bonus") and i.get("cost_price") is not None)
         r_goods, r_services, r_unpriced, r_disc = _row_profit_parts(items, row["discount"])
         goods += r_goods
         services += r_services - r_disc
@@ -4199,7 +4226,8 @@ def get_profit_breakdown(shop_id: int, date_from: str, date_to: str) -> dict:
     # посчитанные продажи); discounts — сколько всего скидок дали за период
     return {"goods_profit": goods, "services": services, "unpriced": unpriced,
             "profit": goods + services,
-            "discounts": round(discounts), "discount_profit": disc_profit, "markups": round(markups)}
+            "discounts": round(discounts), "discount_profit": disc_profit, "markups": round(markups),
+            "bonuses": round(bonuses)}
 
 
 def _compute_profit_for_range(shop_id: int, date_from: str, date_to: str) -> int:
@@ -4539,8 +4567,8 @@ def get_network_overview(shop_ids) -> dict:
             sum(c[p]["base_current"] for c in cmp_parts), sum(c[p]["base_previous"] for c in cmp_parts))
     profit = {p: sum(x[p] for x in prof) for p in periods}
 
-    net = {"oil_profit": 0, "services": 0, "unpriced": 0, "discounts": 0, "markups": 0, "expenses_total": 0,
-           "net_profit": 0}
+    net = {"oil_profit": 0, "services": 0, "unpriced": 0, "discounts": 0, "markups": 0, "bonuses": 0,
+           "expenses_total": 0, "net_profit": 0}
     net_usd = []
     for sid in shop_ids:
         n = get_net_profit_30d(sid)
