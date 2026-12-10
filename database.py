@@ -4662,7 +4662,9 @@ def get_warehouse_overview(shop_id: int, days: int = 30) -> dict:
     summary = {"product_count": len(products), "stock_value": 0, "retail_value": 0,
                "potential_margin": 0, "missing_price_count": 0,
                "low_count": 0, "out_count": 0, "dead_count": 0, "dead_value": 0, "reorder_count": 0,
-               "store_low_count": 0, "store_out_count": 0, "store_suggest_count": 0}
+               "store_low_count": 0, "store_out_count": 0, "store_suggest_count": 0,
+               "main_value": 0, "shop_value": 0, "main_margin": 0, "shop_margin": 0,
+               "main_items": 0, "shop_items": 0}
     for p in products:
         sold = round(sales.get(p["id"], {}).get("qty", 0), 2)
         per_day = sold / days if sold else 0
@@ -4713,6 +4715,19 @@ def get_warehouse_overview(shop_id: int, days: int = 30) -> dict:
         if buy is None:
             summary["missing_price_count"] += 1
         if stock > 0:
+            # основной склад и магазин по отдельности (магазин ⊂ общего остатка)
+            shop_part = min(max(shop_qty, 0), stock)
+            main_part = stock - shop_part
+            if buy is not None:
+                summary["main_value"] += main_part * buy
+                summary["shop_value"] += shop_part * buy
+                if sell:
+                    summary["main_margin"] += main_part * (sell - buy)
+                    summary["shop_margin"] += shop_part * (sell - buy)
+            if main_part > 0:
+                summary["main_items"] += 1
+            if shop_part > 0:
+                summary["shop_items"] += 1
             if buy is not None:
                 summary["stock_value"] += stock * buy
             if sell:
@@ -4729,9 +4744,157 @@ def get_warehouse_overview(shop_id: int, days: int = 30) -> dict:
                 summary["dead_value"] += stock * buy
         if reorder > 0:
             summary["reorder_count"] += 1
-    for k in ("stock_value", "retail_value", "potential_margin", "dead_value"):
+    for k in ("stock_value", "retail_value", "potential_margin", "dead_value",
+              "main_value", "shop_value", "main_margin", "shop_margin"):
         summary[k] = round(summary[k])
     return {"products": items, "summary": summary}
+
+
+# ---------- Стоимость товара по местам и остатки поставщика ----------
+# Всё по цене закупки (сколько денег вложено в товар). Отрицательный остаток
+# считается нулём. Магазин — часть общего остатка точки (stock_qty), поэтому
+# основной склад = всего − магазин. У товара филиала без своей цены закупки
+# берётся цена главной точки (тот же тип и название) — как в единой цене сети.
+
+def _store_on_shop(shop) -> bool:
+    return bool(shop and shop.get("warehouse_enabled") and shop.get("store_enabled"))
+
+
+def _split_head_qty(p, store_on: bool):
+    total = max(p.get("stock_qty") or 0, 0)
+    shop_part = min(max(p.get("shop_qty") or 0, 0), total) if store_on else 0
+    return total - shop_part, shop_part
+
+
+def _value_acc() -> dict:
+    return {"value": 0, "retail": 0, "margin": 0, "items": 0, "missing": 0}
+
+
+def _value_add(acc: dict, qty, buy, sell):
+    if not qty or qty <= 0:
+        return
+    acc["items"] += 1
+    if buy is None:
+        acc["missing"] += 1
+    else:
+        acc["value"] += qty * buy
+    if sell:
+        acc["retail"] += qty * sell
+        if buy is not None:
+            acc["margin"] += qty * (sell - buy)
+
+
+def _value_round(acc: dict) -> dict:
+    for k in ("value", "retail", "margin"):
+        acc[k] = round(acc[k])
+    return acc
+
+
+def _network_branches(head_id: int) -> list:
+    """Филиалы со складом (или с товаром на остатке, если склад выключили)."""
+    out = []
+    for b in get_branches(head_id):
+        products = list_products(b["id"])
+        if b.get("warehouse_enabled") or any((p.get("stock_qty") or 0) > 0 for p in products):
+            out.append((b, products))
+    return out
+
+
+def stock_value_breakdown(shop_id: int) -> dict:
+    """«Где сколько денег в товаре»: основной склад, магазин, каждый филиал и
+    итог по всей сети — по цене закупки. Для главной / самостоятельной точки."""
+    shop = get_shop(shop_id) or {}
+    store_on = _store_on_shop(shop)
+    head_products = list_products(shop_id)
+    head_price = {_norm_product_key(p): p.get("purchase_price") for p in head_products
+                  if p.get("purchase_price") is not None}
+    main, store = _value_acc(), _value_acc()
+    for p in head_products:
+        m, s = _split_head_qty(p, store_on)
+        _value_add(main, m, p.get("purchase_price"), p.get("sell_price"))
+        _value_add(store, s, p.get("purchase_price"), p.get("sell_price"))
+    name = shop.get("shop_name") or shop.get("username") or ""
+    locations = [{"kind": "main", "id": shop_id, "name": name, **_value_round(main)}]
+    if store_on:
+        locations.append({"kind": "store", "id": shop_id, "name": name, **_value_round(store)})
+    for b, products in _network_branches(shop_id):
+        acc = _value_acc()
+        for p in products:
+            buy = p.get("purchase_price")
+            if buy is None:
+                buy = head_price.get(_norm_product_key(p))
+            _value_add(acc, max(p.get("stock_qty") or 0, 0), buy, p.get("sell_price"))
+        locations.append({"kind": "branch", "id": b["id"], "name": b.get("shop_name") or b["username"],
+                          **_value_round(acc)})
+    total = {k: sum(loc[k] for loc in locations) for k in ("value", "retail", "margin", "missing")}
+    return {"locations": locations, "total": total, "store_on": store_on,
+            "has_branches": any(loc["kind"] == "branch" for loc in locations)}
+
+
+def supplier_stock(shop_id: int, supplier_id: int = None) -> dict:
+    """Остатки товаров поставщика — по всем местам сети.
+
+    supplier_id задан → подробно: каждый товар (основной склад / магазин /
+    филиалы), стоимость по цене закупки. supplier_id=None → только итоги по
+    каждому поставщику {sid: {...}} для списка поставщиков.
+    Товар филиала относится к поставщику, если у главной точки такой же товар
+    (тип + название) закреплён за этим поставщиком."""
+    shop = get_shop(shop_id) or {}
+    store_on = _store_on_shop(shop)
+    head_products = [p for p in list_products(shop_id)
+                     if p.get("supplier_id") and (supplier_id is None or p["supplier_id"] == supplier_id)]
+    by_key = {}
+    items = {}
+    for p in head_products:
+        m, s = _split_head_qty(p, store_on)
+        buy = p.get("purchase_price")
+        it = {"product_id": p["id"], "supplier_id": p["supplier_id"], "name": p["name"],
+              "category": p["category"], "unit": p["unit"], "purchase_price": buy,
+              "sell_price": p.get("sell_price"), "main": round(m, 3), "store": round(s, 3),
+              "branch_qty": 0, "branches": [], "value": (m + s) * buy if buy is not None else 0,
+              "missing": buy is None and (m + s) > 0, "branch_value": 0,
+              "main_value": m * buy if buy is not None else 0, "store_value": s * buy if buy is not None else 0}
+        items[p["id"]] = it
+        by_key.setdefault(_norm_product_key(p), it)
+    if items:
+        for b, products in _network_branches(shop_id):
+            bname = b.get("shop_name") or b["username"]
+            for p in products:
+                it = by_key.get(_norm_product_key(p))
+                q = max(p.get("stock_qty") or 0, 0)
+                if not it or q <= 0:
+                    continue
+                buy = p.get("purchase_price")
+                if buy is None:
+                    buy = it["purchase_price"]
+                it["branch_qty"] = round(it["branch_qty"] + q, 3)
+                it["branches"].append({"id": b["id"], "name": bname, "qty": round(q, 3)})
+                if buy is None:
+                    it["missing"] = True
+                else:
+                    it["value"] += q * buy
+                    it["branch_value"] += q * buy
+    for it in items.values():
+        it["total"] = round(it["main"] + it["store"] + it["branch_qty"], 3)
+        for k in ("value", "branch_value", "main_value", "store_value"):
+            it[k] = round(it[k])
+
+    def totals(lst):
+        return {"value": sum(i["value"] for i in lst),
+                "main_value": sum(i["main_value"] for i in lst),
+                "store_value": sum(i["store_value"] for i in lst),
+                "branch_value": sum(i["branch_value"] for i in lst),
+                "items": len(lst), "in_stock": sum(1 for i in lst if i["total"] > 0),
+                "missing": sum(1 for i in lst if i["missing"])}
+
+    if supplier_id is None:
+        grouped = {}
+        for it in items.values():
+            grouped.setdefault(it["supplier_id"], []).append(it)
+        return {sid: totals(lst) for sid, lst in grouped.items()}
+    lst = sorted(items.values(), key=lambda i: (i["total"] <= 0, i["category"], -i["value"], i["name"].upper()))
+    return {"items": lst, "totals": totals(lst), "store_on": store_on,
+            "has_branches": any(i["branches"] for i in lst) or bool(get_branches(shop_id))}
 
 
 def _norm_product_key(p) -> tuple:
