@@ -5510,7 +5510,36 @@ async function loadMyShop() {
         ${d.camera_exe ? camGuideBlock(s) : `<div class="hint-text" style="margin:12px 0 6px;">${escapeHtml(T.myshop_agent_hint)}</div>
         <a href="/download/plate-agent.zip" style="display:inline-flex; align-items:center; gap:6px; height:40px; padding:0 14px; border-radius:10px; border:1px solid var(--border); background:#fff; color:var(--blue); font-weight:600; font-size:14px; text-decoration:none;"><i class="fa-solid fa-download"></i> ${escapeHtml(T.myshop_agent_btn)}</a>`}
       </div>` : ''}
+      ${RECEIPT_PRINT ? prnGuideBlock() : ''}
     </div>`).join('');
+}
+// ---------- Чековый принтер 80 мм: пошаговая инструкция с картинками (UZ/RU) ----------
+function prnGuideBlock() {
+  const lang = T.prn_img_lang === 'ru' ? 'ru' : 'uz';
+  const img = name => `<img src="/static/printer/${name}_${lang}.jpg" alt="" loading="lazy" style="display:block; width:100%; max-width:420px; border-radius:12px; border:1px solid var(--border);">`;
+  const li = keys => `<ul style="margin:6px 0 0; padding-left:20px; font-size:14px; line-height:1.5; color:var(--text);">${keys.map(k => `<li>${escapeHtml(T[k])}</li>`).join('')}</ul>`;
+  const fix = [1, 2, 3, 4, 5].map(i => `<div style="margin-top:10px;"><div style="font-weight:600; font-size:14px; color:var(--text);">${escapeHtml(T['prn_fix_' + i + '_q'])}</div><div style="font-size:14px; line-height:1.45; color:var(--text);">${escapeHtml(T['prn_fix_' + i + '_a'])}</div></div>`).join('');
+  const copyBtn = `<button type="button" style="display:inline-flex; align-items:center; gap:6px; height:40px; padding:0 14px; border-radius:10px; border:0; background:var(--blue); color:#fff; font-weight:600; font-size:14px; font-family:inherit; cursor:pointer; margin-bottom:10px;" onclick="myShopCopy(this, ' --kiosk-printing')"><i class="fa-regular fa-copy"></i> ${escapeHtml(T.prn_copy)}</button>`;
+  return `<div class="prn-box" style="margin-top:18px; padding:14px; border-radius:14px; background:rgba(10,132,255,.06); border:1px solid rgba(10,132,255,.18);">
+    <div style="font-weight:700; color:var(--text);"><i class="fa-solid fa-print"></i> ${escapeHtml(T.prn_title)}</div>
+    <div class="hint-text" style="margin:4px 0 10px;">${escapeHtml(T.prn_hint)}</div>
+    <details class="prn-guide">
+      <summary style="display:flex; align-items:center; justify-content:center; gap:8px; height:44px; border-radius:12px; border:1px solid var(--border); background:#fff; color:var(--blue); font-weight:600; font-size:14px; cursor:pointer; list-style:none;"><i class="fa-solid fa-book-open"></i> ${escapeHtml(T.prn_guide)}</summary>
+      <div style="padding:6px 2px 4px;">
+        <div style="margin-top:12px; font-weight:700; color:var(--text);">${escapeHtml(T.prn_need_t)}</div>
+        ${li(['prn_need_1', 'prn_need_2', 'prn_need_3', 'prn_need_4'])}
+        ${camGuideStep(1, T.prn_s1_t, T.prn_s1, img('connect'))}
+        ${camGuideStep(2, T.prn_s2_t, T.prn_s2, img('windows'))}
+        ${camGuideStep(3, T.prn_s3_t, T.prn_s3, img('paper'))}
+        ${camGuideStep(4, T.prn_s4_t, T.prn_s4, img('print'))}
+        ${camGuideStep(5, T.prn_s5_t, T.prn_s5, copyBtn + img('kiosk'))}
+        <div style="margin-top:20px; font-weight:700; color:var(--text);">${escapeHtml(T.prn_fix_t)}</div>
+        ${fix}
+        <div class="hint-text" style="margin-top:14px;">${escapeHtml(T.prn_fiscal)}</div>
+        <div style="margin-top:10px; font-size:14px; color:var(--text);">${escapeHtml(T.cam_help)} <a href="https://t.me/Saidbonur405" target="_blank" rel="noopener" style="color:var(--blue); font-weight:600;">@Saidbonur405</a></div>
+      </div>
+    </details>
+  </div>`;
 }
 // ---------- Камера для табло: OilBookCamera.exe + пошаговая инструкция с картинками ----------
 function camGuideImgDl() {
