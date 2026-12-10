@@ -1728,6 +1728,53 @@ if ('serviceWorker' in navigator) {
   .pl-row .pl-name span { font-size:11px; color:#64748B; }
   .pl-row input[type=number] { width:78px !important; padding:6px 8px !important; margin:0 !important; font-size:13px; }
   .pl-row input[type=checkbox] { width:18px; height:18px; margin:0; }
+  /* «Сколько денег в товаре»: основной склад / магазин / филиалы / вся сеть */
+  .wv-card { margin-bottom:12px; }
+  .wv-head { display:flex; align-items:baseline; justify-content:space-between; gap:8px; font-size:13px; color:#64748B; font-weight:600; }
+  .wv-head b { font-size:15px; color:var(--text); font-weight:700; }
+  .wv-total { margin:6px 0 2px; display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; }
+  .wv-total .x { font-family:var(--font-display); font-size:25px; font-weight:800; color:var(--text); line-height:1.1; }
+  .wv-total .x small { font-size:14px; font-weight:700; color:#64748B; margin-left:4px; }
+  .wv-total em { font-style:normal; font-weight:700; color:#475569; font-size:14px; }
+  .wv-total .lbl { width:100%; font-size:12px; color:#64748B; }
+  .wv-bar { display:flex; height:8px; border-radius:999px; overflow:hidden; background:#F1F5F9; margin:8px 0 4px; }
+  .wv-bar i { display:block; height:100%; }
+  .wv-rows { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; margin-top:8px; }
+  @media (min-width: 900px) { .wv-rows { grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); } }
+  .wv-row { background:#F8FAFC; border:1.5px solid transparent; border-radius:12px; padding:8px 10px; cursor:pointer; min-width:0; transition:border-color .15s, background .15s; }
+  .wv-row:active { transform:scale(.98); }
+  .wv-row.active { border-color:var(--blue); background:#EFF6FF; }
+  .wv-top { display:flex; align-items:center; gap:6px; min-width:0; }
+  .wv-dot { flex:0 0 10px; width:10px; height:10px; border-radius:3px; }
+  .wv-top .n { flex:1; min-width:0; font-size:12px; color:#475569; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .wv-pct { font-size:11.5px; font-weight:700; color:#64748B; }
+  .wv-row .v { font-family:var(--font-display); font-size:16px; font-weight:800; color:var(--text); line-height:1.25; margin-top:2px; white-space:nowrap; }
+  .wv-row .v small { font-size:11px; color:#64748B; font-weight:700; }
+  .wv-row .s { font-size:11px; color:#64748B; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .wv-warn { margin-top:8px; font-size:12px; color:#B45309; background:#FFFBEB; border-radius:10px; padding:7px 10px; }
+  /* остатки поставщика в его карточке */
+  .sps-total { background:linear-gradient(135deg, #EFF6FF, #F8FAFC); border-radius:14px; padding:12px 14px; }
+  .sps-total .l { font-size:12px; color:#64748B; font-weight:600; }
+  .sps-total .x { font-family:var(--font-display); font-size:26px; font-weight:800; color:var(--text); line-height:1.15; }
+  .sps-total .x small { font-size:13px; color:#64748B; margin-left:4px; }
+  .sps-total .u { font-size:12.5px; color:#475569; font-weight:600; }
+  .sps-split { display:grid; grid-template-columns:repeat(auto-fit, minmax(78px, 1fr)); gap:6px; margin-top:10px; }
+  .sps-split div { background:#fff; border-radius:10px; padding:7px 9px; font-size:11.5px; color:#64748B; }
+  .sps-split b { display:block; font-size:14px; color:var(--text); }
+  .sps-cat { display:flex; justify-content:space-between; gap:8px; margin:14px 0 4px; font-size:12px; font-weight:800; color:#475569; text-transform:uppercase; letter-spacing:.02em; }
+  .sps-cat span { text-transform:none; letter-spacing:0; font-weight:700; color:#64748B; }
+  .sps-row { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:9px 0; border-bottom:1px solid #F1F5F9; }
+  .sps-row:last-child { border-bottom:none; }
+  .sps-n { min-width:0; }
+  .sps-n b { display:block; font-size:14px; color:var(--text); }
+  .sps-n span { font-size:12px; color:#64748B; }
+  .sps-v { text-align:right; white-space:nowrap; }
+  .sps-v b { display:block; font-family:var(--font-display); font-size:16px; color:var(--text); }
+  .sps-v span { font-size:12px; color:#64748B; }
+  .sps-row.zero .sps-n b, .sps-row.zero .sps-v b { color:#94A3B8; }
+  .sup-stk { display:block; font-size:11.5px; color:#475569; margin-top:4px; font-weight:600; }
+  .sup-stk i { color:#0F52BA; margin-right:3px; }
+  .sp-hero .sup-stk-h { margin-top:10px; padding-top:8px; border-top:1px solid rgba(255,255,255,.18); font-size:12.5px; font-weight:600; opacity:.92; }
   .whn-summary { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; margin-bottom:6px; }
   .whn-shop { background:#F8FAFC; border-radius:12px; padding:9px 11px; font-size:12px; color:#64748B; }
   .whn-shop { cursor:pointer; border:1px solid transparent; }
@@ -3444,6 +3491,7 @@ if ('serviceWorker' in navigator) {
   <div id="view-warehouse" style="display:none;">
     {% if a3d %}<h2 class="a3-title">{{ T.tab_warehouse }}</h2>{% endif %}
 
+    {% if stock_values %}<div class="card wv-card" id="whValues" style="display:none;"></div>{% endif %}
     {% if not is_employee %}
     <div class="subtabs">
       <div class="subtab active" id="subwh-own" onclick="showWhSubTab('own')">{{ T.st_sub_main if store_enabled else T.wh_sub_own }}</div>
@@ -4081,6 +4129,7 @@ const LANG = {{ lang|tojson }};
 const WAREHOUSE_ENABLED = {{ warehouse_enabled|tojson }};
 const STORE_ENABLED = {{ store_enabled|tojson }};
 const FREQ_IN_SEARCH = {{ freq_in_search|tojson }};
+const STOCK_VALUES = {{ stock_values|tojson }};  // суммы склада по местам + остатки поставщика (бета-переключатель)
 const RECEIPT_PRINT = {{ receipt_print|tojson }};  // печать чека на принтер 80 мм (бета-переключатель)  // частые товары — внутри поиска (бета-переключатель)
 // Направления точки, кроме масла: шиномонтаж (tire) и автозапчасти (part)
 const DIRS = {{ dirs|tojson }};
@@ -6114,6 +6163,7 @@ async function loadWarehouse() {
   renderWhCategoryChips('own');
   renderProductCards('own');
   if (STORE_ENABLED) renderStore();
+  if (STOCK_VALUES) loadWhValues();
   loadRestockHistory();
   // склад мог поменяться — обновляем списки «марка» в формах замены
   renderItemLists();
@@ -6146,6 +6196,77 @@ async function loadWarehouse() {
 }
 
 function whUnit(u) { return u === 'pc' ? T.unit_pc : T.unit_l; }
+
+// ---- «Сколько денег в товаре»: основной склад, магазин, филиалы, вся сеть ----
+const WV = { data: null, seq: 0 };
+const WV_COLORS = { main: '#0F52BA', store: '#0EA5E9' };
+const WV_BRANCH_COLORS = ['#7C3AED', '#F59E0B', '#10B981', '#EC4899', '#64748B', '#EF4444', '#14B8A6'];
+
+async function loadWhValues() {
+  const el = document.getElementById('whValues');
+  if (!el) return;
+  const seq = ++WV.seq;
+  let d = null;
+  try { d = await (await fetch('/api/warehouse/values')).json(); } catch (e) {}
+  if (seq !== WV.seq) return;
+  WV.data = d && d.ok ? d : null;
+  renderWhValues();
+}
+
+function wvColor(loc, i) { return loc.kind === 'branch' ? WV_BRANCH_COLORS[i % WV_BRANCH_COLORS.length] : WV_COLORS[loc.kind]; }
+function wvName(loc) { return loc.kind === 'main' ? T.wv_main : loc.kind === 'store' ? T.wv_store : loc.name; }
+function wvUsd(v) { return USD_RATE > 0 && v ? '≈ ' + fmtUsdShort(Math.round(v / USD_RATE)) : ''; }
+
+function renderWhValues() {
+  const el = document.getElementById('whValues');
+  if (!el) return;
+  const d = WV.data;
+  // одно место (нет магазина и филиалов) — хватает обычной сводки склада
+  if (!d || !d.locations || d.locations.length < 2) { el.style.display = 'none'; el.innerHTML = ''; return; }
+  const total = d.total.value || 0;
+  let bi = 0;
+  const locs = d.locations.map(l => ({ ...l, color: wvColor(l, l.kind === 'branch' ? bi++ : 0) }));
+  const bar = total > 0 ? locs.filter(l => l.value > 0).map(l => `<i style="width:${l.value / total * 100}%; background:${l.color};"></i>`).join('') : '';
+  const rows = locs.map((l, i) => {
+    const pct = total > 0 ? Math.round(l.value / total * 100) : 0;
+    const sub = [T.wv_items.replace('{n}', l.items), wvUsd(l.value)].filter(Boolean).join(' · ');
+    return `<div class="wv-row" data-i="${i}" onclick="openWhValue(${i})" title="${escapeHtml(wvName(l))}">
+      <div class="wv-top"><span class="wv-dot" style="background:${l.color};"></span><span class="n">${escapeHtml(wvName(l))}</span><span class="wv-pct">${pct}%</span></div>
+      <div class="v">${fmtShort(l.value)} <small>${T.currency}</small></div><div class="s">${sub}</div>
+    </div>`;
+  }).join('');
+  const missing = d.total.missing || 0;
+  el.innerHTML = `
+    <div class="wv-head"><b>${T.wv_title}</b><span>${T.wv_sub}</span></div>
+    <div class="wv-total"><span class="x">${fmtNum(total)}<small>${T.currency}</small></span>${wvUsd(total) ? `<em>${wvUsd(total)}</em>` : ''}
+      <span class="lbl">${d.has_branches ? T.wv_total_net : T.wv_total_shop}${d.total.margin ? ' · ' + T.wv_margin.replace('{sum}', fmtShort(d.total.margin)) : ''}</span></div>
+    ${bar ? `<div class="wv-bar">${bar}</div>` : ''}
+    <div class="wv-rows">${rows}</div>
+    ${missing ? `<div class="wv-warn">⚠️ ${T.wv_missing.replace('{n}', missing)}</div>` : ''}`;
+  el.style.display = '';
+  WV.locs = locs;
+  markWhValues();
+}
+
+function markWhValues() {
+  const el = document.getElementById('whValues');
+  if (!el || !WV.locs) return;
+  const sub = WH.sub || 'own';
+  el.querySelectorAll('.wv-row').forEach(r => {
+    const l = WV.locs[Number(r.dataset.i)];
+    const on = (l.kind === 'main' && sub === 'own') || (l.kind === 'store' && sub === 'store')
+      || (l.kind === 'branch' && sub === 'branches' && WH.branchId === l.id);
+    r.classList.toggle('active', on);
+  });
+}
+
+function openWhValue(i) {
+  const l = (WV.locs || [])[i];
+  if (!l) return;
+  if (l.kind === 'main') showWhSubTab('own');
+  else if (l.kind === 'store') showWhSubTab('store');
+  else { WH.branchId = l.id; showWhSubTab('branches'); }
+}
 
 // ---- «Склад магазина» ----
 // Продаём из магазина: в формах замены показываем остаток магазина. Хозяину
@@ -6184,11 +6305,17 @@ function renderStore() {
   const s = ST.summary || {};
   const inStore = list.filter(p => (p.shop_qty || 0) > 0).length;
   const suggest = list.filter(p => p.store_status !== 'ok' && (p.store_suggest || 0) > 0);
-  const boxes = [
+  const boxes = [];
+  if (STOCK_VALUES && !IS_EMPLOYEE && s.shop_value !== undefined) {
+    const u = v => USD_RATE > 0 ? `<em class="wh-kpi-usd">≈ ${v < 0 ? '−' : ''}${fmtUsdShort(Math.round(Math.abs(v) / USD_RATE))}</em>` : '';
+    boxes.push(`<div class="wh-kpi"><b>${fmtShort(s.shop_value)}</b><span>${T.st_kpi_value}</span>${u(s.shop_value)}</div>`);
+    boxes.push(`<div class="wh-kpi ${s.shop_margin < 0 ? 'bad' : 'good'}"><b>${s.shop_margin < 0 ? '' : '+'}${fmtShort(s.shop_margin)}</b><span>${T.st_kpi_margin}</span>${u(s.shop_margin)}</div>`);
+  }
+  boxes.push(
     `<div class="wh-kpi"><b>${inStore}</b><span>${T.st_kpi_items}</span></div>`,
     `<div class="wh-kpi ${s.store_low_count ? 'bad' : ''}"><b>${s.store_low_count || 0}</b><span>${T.st_kpi_low}</span></div>`,
     `<div class="wh-kpi ${s.store_out_count ? 'muted' : ''}"><b>${s.store_out_count || 0}</b><span>${T.st_kpi_out}</span></div>`,
-  ];
+  );
   if (!IS_EMPLOYEE) boxes.push(`<div class="wh-kpi ${suggest.length ? 'bad' : 'good'}"><b>${suggest.length}</b><span>${T.st_kpi_suggest}</span></div>`);
   k.innerHTML = boxes.join('');
   const badge = document.getElementById('stTabBadge');
@@ -6377,9 +6504,14 @@ function renderWarehouseSummary(key) {
   const boxes = [];
   if (ctx.showCost) {
     const usdLine = (v, sign) => (USD_RATE > 0 && v != null) ? `<em class="wh-kpi-usd">≈ ${v < 0 ? '−' : (sign && v > 0 ? '+' : '')}${fmtUsdShort(Math.round(Math.abs(v) / USD_RATE))}</em>` : '';
-    boxes.push(`<div class="wh-kpi"><b>${fmtShort(s.stock_value)}</b><span>${T.whs_kpi_value}</span>${usdLine(s.stock_value, false)}</div>`);
-    const neg = s.potential_margin < 0;
-    boxes.push(`<div class="wh-kpi ${neg ? 'bad' : 'good'}"><b>${neg ? '' : '+'}${fmtShort(s.potential_margin)}</b><span>${neg ? T.whs_kpi_margin_neg : T.whs_kpi_margin}</span>${usdLine(s.potential_margin, true)}</div>`);
+    // «Склад магазина» включён: на вкладке «Основной склад» — сумма только
+    // основного склада (магазин считается на своей вкладке)
+    const mainOnly = STOCK_VALUES && STORE_ENABLED && key === 'own' && s.main_value !== undefined;
+    const val = mainOnly ? s.main_value : s.stock_value;
+    const mg = mainOnly ? s.main_margin : s.potential_margin;
+    boxes.push(`<div class="wh-kpi"><b>${fmtShort(val)}</b><span>${mainOnly ? T.whs_kpi_value_main : T.whs_kpi_value}</span>${usdLine(val, false)}</div>`);
+    const neg = mg < 0;
+    boxes.push(`<div class="wh-kpi ${neg ? 'bad' : 'good'}"><b>${neg ? '' : '+'}${fmtShort(mg)}</b><span>${neg ? T.whs_kpi_margin_neg : (mainOnly ? T.whs_kpi_margin_main : T.whs_kpi_margin)}</span>${usdLine(mg, true)}</div>`);
   } else {
     boxes.push(`<div class="wh-kpi"><b>${s.product_count}</b><span>${T.whs_kpi_products}</span></div>`);
     boxes.push(`<div class="wh-kpi"><b>${s.reorder_count}</b><span>${T.whs_kpi_reorder}</span></div>`);
@@ -6672,7 +6804,7 @@ async function loadSuppliers() {
   const d = await ordFetch('/api/suppliers');
   if (d.ok) {
     SUP.list = d.suppliers; SUP.loaded = true; SUP.botReady = !!d.bot_ready;
-    SUP.totals = d.totals; SUP.archived = d.archived_count || 0;
+    SUP.totals = d.totals; SUP.archived = d.archived_count || 0; SUP.stockTotal = d.stock_total || 0;
     NAV_BADGES.suppliers = (d.totals && d.totals.overdue_count) || 0;
     renderNavBadges();
   }
@@ -6732,13 +6864,18 @@ function renderSuppliers() {
         <div class="u">${SUP.list.length ? T.sp_hero_zero : T.sp_hero_empty}${t.overpaid > 0 ? ' · ' + T.sp_st_overpaid + ' ' + supShort(t.overpaid) : ''}</div></div>`;
     }
   }
+  const heroCard = hero && hero.querySelector('.sp-hero');
+  if (heroCard && STOCK_VALUES && SUP.stockTotal > 0) {
+    heroCard.insertAdjacentHTML('beforeend', `<div class="sup-stk-h"><i class="fa-solid fa-boxes-stacked"></i> ${T.sps_hero_stock.replace('{sum}', fmtShort(SUP.stockTotal) + ' ' + T.currency)}${USD_RATE > 0 ? ' · ≈ ' + fmtUsdShort(Math.round(SUP.stockTotal / USD_RATE)) : ''}</div>`);
+  }
   const list = SUP.list.slice().sort((a, b) => (b.overdue > 0) - (a.overdue > 0) || b.balance - a.balance || a.name.localeCompare(b.name));
   el.innerHTML = list.length ? list.map(s => {
     const st = supStatus(s);
     const amt = s.balance ? `<b>${supShort(Math.abs(s.balance))}</b><span>${USD_RATE ? '≈ ' + fmtUsd(Math.abs(s.balance) / USD_RATE) : T.currency}</span>` : `<b>0</b><span>${T.currency}</span>`;
+    const stk = STOCK_VALUES && s.stock && s.stock.items ? `<span class="sup-stk"><i class="fa-solid fa-boxes-stacked"></i>${T.sps_list_stock.replace('{sum}', fmtShort(s.stock.value) + ' ' + T.currency)}${USD_RATE > 0 && s.stock.value ? ' · ≈ ' + fmtUsdShort(Math.round(s.stock.value / USD_RATE)) : ''}</span>` : '';
     return `<div class="sp-row" onclick="openSupplierCard(${s.id})">
       <div class="sp-av ${st.c}">${escapeHtml(supInitials(s.name))}</div>
-      <div class="sp-mid"><div class="sp-nm">${escapeHtml(s.name)}${s.tg_connected ? ' <i class="fa-brands fa-telegram" style="color:#229ED9; font-size:13px;"></i>' : ''}</div><span class="sp-chip ${st.c}">${st.t}</span></div>
+      <div class="sp-mid"><div class="sp-nm">${escapeHtml(s.name)}${s.tg_connected ? ' <i class="fa-brands fa-telegram" style="color:#229ED9; font-size:13px;"></i>' : ''}</div><span class="sp-chip ${st.c}">${st.t}</span>${stk}</div>
       <div class="sp-amt">${amt}${s.balance > 0 ? `<br><button class="sp-pay" onclick="event.stopPropagation(); openSupplierCard(${s.id}, 'payment');">${T.sp_pay_btn}</button>` : ''}</div>
     </div>`;
   }).join('') : `<div class="sp-empty">${T.sup_empty}<br><button class="sp-pay" onclick="openSupplierModal()"><i class="fa-solid fa-plus"></i> ${T.sp_menu_add}</button></div>`;
@@ -6891,7 +7028,7 @@ function renderSupProducts() {
     return `
       <label class="pl-row" style="cursor:pointer;">
         <input type="checkbox" ${SUP.checked.has(p.id) ? 'checked' : ''} onchange="toggleSupProduct(${p.id}, this.checked)">
-        <div class="pl-name"><b>${escapeHtml(p.name)}</b><span>${escapeHtml(whCatName(p.category))}${other}</span></div>
+        <div class="pl-name"><b>${escapeHtml(p.name)}</b><span>${escapeHtml(whCatName(p.category))} · ${T.sps_qty_now} ${whQty(Math.max(0, p.stock_qty || 0))} ${whUnit(p.unit)}${other}</span></div>
       </label>`;
   }).join('');
   document.getElementById('supProdCount').textContent = T.sup_selected.replace('{n}', SUP.checked.size);
@@ -6917,8 +7054,10 @@ async function saveSupplierProducts() {
   });
   closeWhModal('supProductsModal');
   showMsg(T.sup_assign_saved, true);
-  loadSuppliers();
+  await loadSuppliers();
   if (ordDraftOpen() && ORD.cur.supplier_id === id) loadOrderSuggestion();
+  // сразу показываем, сколько товара этого поставщика сейчас на складе
+  else if (STOCK_VALUES) openSupplierCard(id);
 }
 
 function ordDraftOpen() {
@@ -7386,6 +7525,8 @@ async function openSupplierCard(id, then) {
   SUP.cardYear = null;
   SUP.pay = null;
   SUP.cardThen = then || null;  // 'payment' — сразу открыть форму оплаты
+  SUP.stock = null;
+  if (STOCK_VALUES) loadSupStock(id);
   const m = document.getElementById('supCardModal');
   document.getElementById('supCardFoot').innerHTML = '';
   document.getElementById('supCardBody').innerHTML = `<div class="hint-text" style="padding:24px 0; text-align:center;">${T.stats_loading}</div>`;
@@ -7497,7 +7638,8 @@ function renderSupplierCard() {
       ${notes}
     </div>
     <div id="supPayForm" style="display:none;"></div>
-    <details class="sp-det" open>
+    ${STOCK_VALUES ? `<details class="sp-det" id="supStockDet" open><summary>${T.sps_title}<span id="supStockSum">${supStockSumText()}</span></summary><div class="sp-det-in" id="supStockBox">${supStockHtml()}</div></details>` : ''}
+    <details class="sp-det" ${STOCK_VALUES ? '' : 'open'}>
       <summary>${T.sd_ops}<span>${c.year ? T.sp_tot_year.replace('{y}', c.year) : T.sp_tot_all}</span></summary>
       <div class="sp-det-in">${yearChips}${totals}${ops}${more}</div>
     </details>
@@ -7517,6 +7659,81 @@ function renderSupplierCard() {
       </div>
     </details>`;
   renderSupCardFoot();
+}
+
+// ---- остатки товаров поставщика (основной склад, магазин, филиалы) ----
+async function loadSupStock(id) {
+  let d = null;
+  try { d = await (await fetch(`/api/suppliers/${id}/stock`)).json(); } catch (e) {}
+  if (SUP.cardId !== id) return;
+  SUP.stock = d && d.ok ? d : { error: true };
+  const box = document.getElementById('supStockBox');
+  if (box) box.innerHTML = supStockHtml();
+  const sum = document.getElementById('supStockSum');
+  if (sum) sum.textContent = supStockSumText();
+}
+
+function supStockSumText() {
+  const st = SUP.stock;
+  return st && st.totals && st.totals.items ? fmtShort(st.totals.value) + ' ' + T.currency : '';
+}
+
+function supQtyParts(it, st) {
+  const u = whUnit(it.unit);
+  const parts = [];
+  const many = st.store_on || it.branches.length;
+  if (many && it.main > 0) parts.push(`${T.wv_main} ${whQty(it.main)}`);
+  if (st.store_on && it.store > 0) parts.push(`${T.wv_store} ${whQty(it.store)}`);
+  it.branches.forEach(b => parts.push(`${escapeHtml(b.name)} ${whQty(b.qty)}`));
+  return parts.length ? parts.join(' · ') + ' ' + u : '';
+}
+
+function supStockHtml() {
+  const st = SUP.stock;
+  if (!st) return `<div class="hint-text" style="padding:8px 0;">${T.stats_loading}</div>`;
+  if (st.error) return `<div class="hint-text" style="padding:8px 0;">${T.msg_error}</div>`;
+  const act = SUP.card && SUP.card.supplier && SUP.card.supplier.is_active;
+  const assignBtn = act ? `<button class="wh-tbtn wh-tbtn-wide" style="margin-top:10px;" onclick="closeWhModal('supCardModal'); openSupProducts(${SUP.cardId});"><i class="fa-solid fa-boxes-stacked"></i> ${T.sps_assign_btn}</button>` : '';
+  if (!st.items.length) return `<div class="hint-text" style="padding:4px 0;">${T.sps_empty}</div>${assignBtn}`;
+  const t = st.totals;
+  const split = [];
+  if (st.store_on || t.branch_value > 0) {
+    split.push(`<div>${T.wv_main}<b>${fmtShort(t.main_value)}</b></div>`);
+    if (st.store_on) split.push(`<div>${T.wv_store}<b>${fmtShort(t.store_value)}</b></div>`);
+    if (t.branch_value > 0 || st.has_branches) split.push(`<div>${T.sps_branches}<b>${fmtShort(t.branch_value)}</b></div>`);
+  }
+  const head = `<div class="sps-total">
+      <div class="l">${T.sps_total_label}</div>
+      <div class="x">${fmtNum(t.value)}<small>${T.currency}</small></div>
+      <div class="u">${USD_RATE > 0 && t.value ? '≈ ' + fmtUsdShort(Math.round(t.value / USD_RATE)) + ' · ' : ''}${T.sps_in_stock.replace('{n}', t.in_stock).replace('{m}', t.items)}</div>
+      ${split.length ? `<div class="sps-split">${split.join('')}</div>` : ''}
+    </div>
+    ${t.missing ? `<div class="wv-warn">⚠️ ${T.wv_missing.replace('{n}', t.missing)}</div>` : ''}`;
+  const have = st.items.filter(i => i.total > 0);
+  const zero = st.items.filter(i => i.total <= 0);
+  // по категориям: моторное масло, АКПП, фильтры… — сумма и сколько литров/штук
+  const cats = [];
+  have.forEach(i => {
+    let c = cats.find(x => x.key === i.category);
+    if (!c) { c = { key: i.category, items: [], value: 0, l: 0, pc: 0 }; cats.push(c); }
+    c.items.push(i); c.value += i.value;
+    if (i.unit === 'pc') c.pc += i.total; else c.l += i.total;
+  });
+  cats.sort((a, b) => b.value - a.value);
+  const row = i => {
+    const parts = supQtyParts(i, st);
+    const price = i.purchase_price != null ? `${T.whs_buy} ${fmtNum(i.purchase_price)}` : `<span style="color:#B45309;">${T.sps_no_price}</span>`;
+    return `<div class="sps-row ${i.total > 0 ? '' : 'zero'}">
+      <div class="sps-n"><b>${escapeHtml(i.name)}</b><span>${[parts, price].filter(Boolean).join(' · ')}</span></div>
+      <div class="sps-v"><b>${whQty(i.total)} ${whUnit(i.unit)}</b><span>${i.value ? fmtShort(i.value) + ' ' + T.currency : '—'}</span></div>
+    </div>`;
+  };
+  const body = cats.map(c => {
+    const q = [c.l ? whQty(c.l) + ' ' + T.unit_l : '', c.pc ? whQty(c.pc) + ' ' + T.unit_pc : ''].filter(Boolean).join(' · ');
+    return `<div class="sps-cat">${escapeHtml(whCatName(c.key))}<span>${q} · ${fmtShort(c.value)} ${T.currency}</span></div>${c.items.map(row).join('')}`;
+  }).join('');
+  const zeroHtml = zero.length ? `<details style="margin-top:10px;"><summary class="sps-cat" style="cursor:pointer; list-style:none;">${T.sps_out_title.replace('{n}', zero.length)}<span>›</span></summary>${zero.map(row).join('')}</details>` : '';
+  return head + body + zeroHtml + assignBtn;
 }
 
 function renderSupCardFoot() {
@@ -8037,6 +8254,7 @@ async function submitEditProduct() {
 
 async function selectWhBranch(branchId) {
   WH.branchId = branchId;
+  if (STOCK_VALUES) markWhValues();
   const seq = (WH.brSeq = (WH.brSeq || 0) + 1);
   document.querySelectorAll('#branchWarehouseSummary .whn-shop').forEach((el, i) => {
     el.classList.toggle('active', WH.branches[i] && WH.branches[i].id === branchId);
@@ -8203,6 +8421,8 @@ function showWhSubTab(t) {
     const tab = document.getElementById('subwh-' + k);
     if (tab) tab.classList.toggle('active', t === k);
   });
+  WH.sub = t;
+  if (STOCK_VALUES) markWhValues();
   if (t === 'network') { WH.net = null; loadNetworkStock(); }
   if (t === 'store') renderStore();
   if (t === 'branches') {

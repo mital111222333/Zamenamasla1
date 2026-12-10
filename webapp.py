@@ -1911,6 +1911,7 @@ def index():
         steps_on=_ff["add_steps"],
         freq_in_search=_ff["freq_in_search"],
         receipt_print=_ff["receipt_print"],
+        stock_values=_ff["stock_values"] and not g.is_employee and not g.is_branch,
         demo_tg=(demo_routes.TELEGRAM_CONTACT if (shop and shop.get("is_demo")) else ""),
         demo_session=bool(getattr(g, "demo", False)),
         quick_sale=_ff["add_steps"] and bool(shop and shop.get("warehouse_enabled")),
@@ -3446,6 +3447,18 @@ def api_my_branches():
     return jsonify(result)
 
 
+@app.route("/api/warehouse/values")
+@login_required
+@profit_blocked
+def api_warehouse_values():
+    """Сколько денег в товаре (по цене закупки): основной склад, магазин,
+    каждый филиал и вся сеть. Только хозяину главной / самостоятельной точки."""
+    denied = _warehouse_required()
+    if denied:
+        return denied
+    return jsonify({"ok": True, **db.stock_value_breakdown(g.shop_id), "usd_rate": db.shop_usd_rate(g.shop_id)})
+
+
 @app.route("/api/branches/<int:branch_id>/products")
 @login_required
 @profit_blocked
@@ -3907,7 +3920,8 @@ def api_warehouse_overview():
         for p in result["products"]:
             p.pop("purchase_price", None)
             p.pop("margin_pct", None)
-        for k in ("stock_value", "retail_value", "potential_margin", "dead_value", "missing_price_count"):
+        for k in ("stock_value", "retail_value", "potential_margin", "dead_value", "missing_price_count",
+                  "main_value", "shop_value", "main_margin", "shop_margin"):
             result["summary"].pop(k, None)
     result["ok"] = True
     return jsonify(result)
@@ -4265,12 +4279,32 @@ def api_list_suppliers():
     if request.args.get("archived"):
         return jsonify({"ok": True, "suppliers": [_public_supplier(x) for x in db.list_suppliers(g.shop_id, archived=True)]})
     sups = db.list_suppliers(g.shop_id)
+    # сколько товара каждого поставщика лежит сейчас (по цене закупки, вся сеть)
+    stock = db.supplier_stock(g.shop_id)
+    empty = {"value": 0, "items": 0, "in_stock": 0, "missing": 0}
+    for x in sups:
+        x["stock"] = stock.get(x["id"], empty)
     with db.get_conn() as conn:
         archived = conn.execute("SELECT COUNT(*) FROM suppliers WHERE shop_id=? AND is_active=0", (g.shop_id,)).fetchone()[0]
     return jsonify({"ok": True, "suppliers": [_public_supplier(x) for x in sups],
+                    "stock_total": sum(v["value"] for k, v in stock.items() if any(x["id"] == k for x in sups)),
                     "totals": db.supplier_totals(sups), "archived_count": archived,
                     "usd_rate": db.shop_usd_rate(g.shop_id),
                     "bot_ready": bool(BOT_TOKEN and BOT_USERNAME)})
+
+
+@app.route("/api/suppliers/<int:supplier_id>/stock")
+@login_required
+@profit_blocked
+def api_supplier_stock(supplier_id):
+    """Что из товаров поставщика есть сейчас: по товарам и местам, на какую
+    сумму по цене закупки."""
+    denied = _orders_allowed()
+    if denied:
+        return denied
+    if not db.get_supplier(g.shop_id, supplier_id, include_archived=True):
+        return jsonify({"ok": False, "error": "not_found"}), 404
+    return jsonify({"ok": True, **db.supplier_stock(g.shop_id, supplier_id), "usd_rate": db.shop_usd_rate(g.shop_id)})
 
 
 @app.route("/api/suppliers/<int:supplier_id>/restore", methods=["POST"])
