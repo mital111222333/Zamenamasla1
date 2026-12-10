@@ -17,15 +17,17 @@ from datetime import datetime, timedelta
 from flask import g, jsonify, request, session
 
 import database as db
+import features
+import winback
 from webapp import app, login_required
 
 
 # порядок = порядок в списке «+ Виджет»
-WIDGETS = ("rev", "branches", "clients", "due", "queue", "debts", "stock", "month", "profit", "newrep", "avg",
+WIDGETS = ("returned", "rev", "branches", "clients", "due", "queue", "debts", "stock", "month", "profit", "newrep", "avg",
            "dayclose", "usedoil", "cash", "team", "suppliers", "expenses", "topoils", "brands", "lost", "course",
            "rate", "recent")
 # самое нужное — первым: на компьютере всё это помещается на один экран без прокрутки
-DEFAULT_OWNER = ["rev", "due", "queue", "debts", "clients", "branches", "stock", "month", "profit", "dayclose", "brands", "recent"]
+DEFAULT_OWNER = ["returned", "rev", "due", "queue", "debts", "clients", "branches", "stock", "month", "profit", "dayclose", "brands", "recent"]
 DEFAULT_EMPLOYEE = ["rev", "due", "queue", "debts", "cash", "team", "usedoil", "recent"]
 
 
@@ -35,7 +37,8 @@ def _ctx():
     staff = (not emp) and bool(db.list_shop_employees(g.shop_id))
     nets = [] if (emp or branch) else db.get_branches(g.shop_id)
     return {"shop": shop, "emp": emp, "branch": branch, "staff": staff, "nets": nets,
-            "wh": bool(shop.get("warehouse_enabled"))}
+            "wh": bool(shop.get("warehouse_enabled")),
+            "winback": (not emp) and features.enabled(winback.FEATURE, shop)}
 
 
 def _available(c) -> list:
@@ -49,6 +52,7 @@ def _available(c) -> list:
         "team": emp or c["staff"],
         "topoils": wh,
         "branches": bool(c.get("nets")),
+        "returned": bool(c.get("winback")),
     }
     return [w for w in WIDGETS if rules.get(w, True)]
 
@@ -59,8 +63,17 @@ def _owner_key() -> str:
     return f"{g.shop_id}:o"
 
 
+# метка в сохранённой раскладке: виджет «OilBook вернул» уже предлагали —
+# если владелец его убрал, сам он больше не появится
+_RET_MARK = "!returned"
+
+
 def _layout(avail) -> list:
     saved = db.get_home_layout(_owner_key())
+    if saved is not None and "returned" in avail and "returned" not in saved and _RET_MARK not in saved:
+        # новая функция у точки, которая уже настроила «Главную»: ставим первым один раз
+        saved = ["returned"] + list(saved) + [_RET_MARK]
+        db.set_home_layout(_owner_key(), saved)
     base = saved if saved is not None else (DEFAULT_EMPLOYEE if g.is_employee else DEFAULT_OWNER)
     seen, out = set(), []
     for w in base:
@@ -196,6 +209,9 @@ def _data(w: str, c: dict, cache: dict):
             cache["due"] = db.base_due(sid)
         return cache["due"]
 
+    if w == "returned":
+        import returned_routes
+        return returned_routes.home_widget(c["shop"], c["branch"])
     if w == "rev":
         r = rev()
         t = r.get("today") or {}
@@ -358,5 +374,6 @@ def api_home_layout():
     for w in ids:
         if isinstance(w, str) and w in avail and w not in clean:
             clean.append(w)
-    db.set_home_layout(_owner_key(), clean)
+    saved = clean + ([_RET_MARK] if "returned" in avail else [])
+    db.set_home_layout(_owner_key(), saved)
     return jsonify({"ok": True, "layout": clean})

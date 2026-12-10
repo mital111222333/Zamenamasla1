@@ -41,6 +41,7 @@ import database as db
 import widgets
 import backup_store
 import digest
+import winback
 import webapp
 import i18n
 import sms
@@ -760,6 +761,11 @@ async def check_and_send_reminders(context: ContextTypes.DEFAULT_TYPE):
             logger.exception(f"Ошибка напоминания {item.get('id')}: {e}")
 
 
+def _nudge_sent(item):
+    """Напоминание дошло — в журнал «Возврат клиентов» (winback.py)."""
+    winback.log_nudge(item.get("shop_id"), item.get("car_id"), "remind", item.get("id"))
+
+
 async def _send_one_reminder(context, item, sms_creds):
     due_oil, due_atf = item.get("due_oil", True), item.get("due_atf", False)
     # о чём напоминаем: моторное масло, масло АКПП или оба — одним сообщением
@@ -803,11 +809,13 @@ async def _send_one_reminder(context, item, sms_creds):
             widgets.reminder_data(item, db.reminder_card(item), kinds), text, garage_link(item["plate_number"]))
         if sent:
             mark()
+            _nudge_sent(item)
             return
         text += reminder_card_text(item, lang)
         try:
             await context.bot.send_message(chat_id=item["telegram_id"], text=text, reply_markup=keyboard)
             mark()
+            _nudge_sent(item)
         except Forbidden:
             # клиент остановил бота — отмечаем, иначе попытка повторялась каждый час
             mark()
@@ -830,6 +838,7 @@ async def _send_one_reminder(context, item, sms_creds):
         )
         if ok:
             mark()
+            _nudge_sent(item)
         else:
             logger.warning(f"Не удалось отправить SMS-напоминание {item['id']}: {err}")
     # иначе — ни Telegram, ни SMS недоступны для этого клиента, пропускаем
@@ -961,6 +970,7 @@ async def check_and_send_installment_reminders(context: ContextTypes.DEFAULT_TYP
                 try:
                     await context.bot.send_message(chat_id=plan["telegram_id"], text=text)
                     client_ok = True
+                    await asyncio.to_thread(winback.log_nudge, plan.get("shop_id"), plan.get("car_id"), "debt")
                 except Exception as e:
                     logger.warning(f"Напоминание о рассрочке {plan['id']} клиенту не дошло: {e}")
 
@@ -1033,6 +1043,63 @@ async def send_digests(context: ContextTypes.DEFAULT_TYPE):
             logger.warning(f"Сводка для точки {shop['id']} не отправлена: {e}")
         await asyncio.sleep(0.05)
     logger.info(f"Сводка ({kind}) отправлена: {sent} из {len(shops)} точек")
+
+
+# ============ «OilBook вам вернул»: авто-возврат и отчёт 1-го числа ============
+
+async def send_winbacks(context: ContextTypes.DEFAULT_TYPE):
+    """11:00 по Ташкенту: пропавшим клиентам (срок замены прошёл 30/60/120 дней
+    назад, визита нет) бот пишет от имени точки. Кто и когда — решает winback.py."""
+    items = await asyncio.to_thread(winback.due_winbacks)
+    sent = 0
+    for it in items:
+        lang = it["lang"] if it["lang"] in winback.TEXT else "ru"
+        L = winback.TEXT[lang]
+        rows = [[InlineKeyboardButton(L["book"], callback_data=f"book:{it['oc_id']}:o"),
+                 InlineKeyboardButton(L["changed"], callback_data=f"changed:{it['oc_id']}:o")]]
+        garage = garage_link(it["plate"])
+        if garage:
+            rows.append([InlineKeyboardButton(i18n.t("btn_open_garage", lang), web_app=WebAppInfo(url=garage))])
+        try:
+            await context.bot.send_message(chat_id=it["telegram_id"], text=winback.client_text(it),
+                                           reply_markup=InlineKeyboardMarkup(rows))
+            await asyncio.to_thread(winback.log_nudge, it["shop_id"], it["car_id"], f"winback{it['step']}", it["oc_id"])
+            sent += 1
+        except Forbidden:
+            # клиент остановил бота — шаг больше не повторяем
+            await asyncio.to_thread(winback.log_nudge, it["shop_id"], it["car_id"], f"winback{it['step']}", it["oc_id"])
+        except Exception as e:
+            logger.warning(f"Авто-возврат {it['oc_id']} не отправлен: {e}")
+        await asyncio.sleep(0.05)
+    if items:
+        logger.info(f"Авто-возврат: отправлено {sent} из {len(items)}")
+
+
+def _returned_keyboard(lang):
+    base = (webapp.PUBLIC_URL or "").rstrip("/")
+    if not base.startswith("https://"):
+        return None
+    L = winback.TEXT.get(lang) or winback.TEXT["ru"]
+    return InlineKeyboardMarkup([[InlineKeyboardButton(L["r_btn"], url=f"{base}/?tab=returned")]])
+
+
+async def send_returned_reports(context: ContextTypes.DEFAULT_TYPE):
+    """9:00 по Ташкенту 1-го числа: владельцу — «OilBook вам вернул» за прошлый месяц."""
+    if datetime.now(DIGEST_TZ).day != 1:
+        return
+    shops, ym = await asyncio.to_thread(winback.report_shops)
+    for shop in shops:
+        try:
+            text = await asyncio.to_thread(winback.owner_report_text, shop, ym)
+            lang = shop.get("language") if shop.get("language") in winback.TEXT else "ru"
+            await context.bot.send_message(chat_id=int(shop["notify_telegram_id"]), text=text,
+                                           reply_markup=_returned_keyboard(lang))
+            await asyncio.to_thread(winback.mark_report_sent, shop["id"], ym)
+        except Forbidden:
+            await asyncio.to_thread(winback.mark_report_sent, shop["id"], ym)
+        except Exception as e:
+            logger.warning(f"Отчёт «OilBook вернул» для точки {shop['id']} не отправлен: {e}")
+        await asyncio.sleep(0.05)
 
 
 async def digest_off_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1454,6 +1521,9 @@ def main():
     # сводка владельцу: 8:00 и 22:00 по Ташкенту (часовой пояс указан явно)
     job_queue.run_daily(send_digests, time=dtime(hour=8, minute=0, tzinfo=DIGEST_TZ), data="morning")
     job_queue.run_daily(send_digests, time=dtime(hour=22, minute=0, tzinfo=DIGEST_TZ), data="evening")
+    # «OilBook вам вернул»: авто-возврат пропавших — 11:00, отчёт за месяц — 1-го числа в 9:00
+    job_queue.run_daily(send_winbacks, time=dtime(hour=11, minute=0, tzinfo=DIGEST_TZ))
+    job_queue.run_daily(send_returned_reports, time=dtime(hour=9, minute=0, tzinfo=DIGEST_TZ))
 
     app.add_error_handler(on_error)
 

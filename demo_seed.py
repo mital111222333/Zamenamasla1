@@ -427,3 +427,70 @@ def enrich_all(notify=None, admin_chat_id=None):
     with db.get_conn() as conn:
         ids = [r[0] for r in conn.execute("SELECT id FROM shops WHERE COALESCE(is_demo,0)=1 AND role='shop'").fetchall()]
     return [enrich(i, notify, admin_chat_id) for i in ids]
+
+
+def seed_winback(shop_ids: list, rnd=None) -> int:
+    """Пробные данные для «Возврат клиентов»: перед частью повторных визитов
+    за полгода — напоминание OilBook (как будто бот написал), перед некоторыми —
+    авто-возврат; часть пропавших уже получила сообщения. Только демо-точки."""
+    rnd = rnd or random.Random(77)
+    n = 0
+    now = datetime.now()
+    since = (now - timedelta(days=185)).strftime("%Y-%m-%d")
+    with db.get_conn() as conn:
+        for sid in shop_ids:
+            if not conn.execute("SELECT 1 FROM shops WHERE id=? AND COALESCE(is_demo,0)=1", (sid,)).fetchone():
+                continue
+            rows = conn.execute("""
+                SELECT oc.id, oc.car_id, oc.change_date FROM oil_changes oc JOIN cars c ON c.id = oc.car_id
+                WHERE c.shop_id=? AND c.plate_number <> ? AND oc.change_date >= ?
+                  AND EXISTS (SELECT 1 FROM oil_changes p WHERE p.car_id = oc.car_id AND p.change_date < oc.change_date)
+            """, (sid, db.WALKIN_PLATE, since)).fetchall()
+            for r in rows:
+                x = rnd.random()
+                if x > 0.62:
+                    continue
+                kind = "winback1" if x < 0.06 else ("winback2" if x < 0.1 else "remind")
+                day = datetime.strptime(r["change_date"], "%Y-%m-%d") - timedelta(days=rnd.randint(2, 18))
+                conn.execute("INSERT INTO nudge_log (shop_id, car_id, oil_change_id, kind, created_at) VALUES (?, ?, NULL, ?, ?)",
+                             (sid, r["car_id"], kind, day.strftime("%Y-%m-%d 11:00:00")))
+                if rnd.random() < 0.45:
+                    conn.execute("INSERT INTO nudge_log (shop_id, car_id, oil_change_id, kind, created_at) VALUES (?, ?, NULL, 'booked', ?)",
+                                 (sid, r["car_id"], (day + timedelta(hours=2)).strftime("%Y-%m-%d %H:%M:%S")))
+                n += 1
+            # напомнили, но ещё не приехали (срок недавно прошёл) — как в жизни
+            for r in conn.execute("""
+                SELECT oc.car_id FROM oil_changes oc JOIN cars c ON c.id = oc.car_id
+                WHERE c.shop_id=? AND c.plate_number <> ? AND oc.next_change_date <= ? AND oc.next_change_date >= ?
+                  AND oc.id = (SELECT MAX(o2.id) FROM oil_changes o2 WHERE o2.car_id = oc.car_id)
+            """, (sid, db.WALKIN_PLATE, now.strftime("%Y-%m-%d"), (now - timedelta(days=60)).strftime("%Y-%m-%d"))).fetchall():
+                conn.execute("INSERT INTO nudge_log (shop_id, car_id, oil_change_id, kind, created_at) VALUES (?, ?, NULL, 'remind', ?)",
+                             (sid, r["car_id"], (now - timedelta(days=rnd.randint(1, 9))).strftime("%Y-%m-%d 11:00:00")))
+            # пропавшие сейчас: части из них авто-возврат уже написал
+            lost = conn.execute("""
+                SELECT oc.id, oc.car_id, oc.next_change_date FROM oil_changes oc JOIN cars c ON c.id = oc.car_id
+                WHERE c.shop_id=? AND c.plate_number <> ? AND oc.next_change_date <= ?
+                  AND oc.id = (SELECT MAX(o2.id) FROM oil_changes o2 WHERE o2.car_id = oc.car_id)
+            """, (sid, db.WALKIN_PLATE, (now - timedelta(days=31)).strftime("%Y-%m-%d"))).fetchall()
+            for r in lost:
+                if rnd.random() < 0.5:
+                    conn.execute("INSERT INTO nudge_log (shop_id, car_id, oil_change_id, kind, created_at) VALUES (?, ?, ?, 'winback1', ?)",
+                                 (sid, r["car_id"], r["id"], (now - timedelta(days=rnd.randint(1, 20))).strftime("%Y-%m-%d 11:00:00")))
+                # без Telegram часть клиентов — их точка обзванивает сама
+        conn.commit()
+    return n
+
+
+def seed_winback_all() -> int:
+    """Один раз для пробных сетей (кроме публичного демо — его собирает demo_live)."""
+    total = 0
+    with db.get_conn() as conn:
+        heads = [r[0] for r in conn.execute(
+            "SELECT id FROM shops WHERE COALESCE(is_demo,0)=1 AND role='shop' AND username NOT LIKE 'demo\\_%' ESCAPE '\\'").fetchall()]
+    for h in heads:
+        with db.get_conn() as conn:
+            ids = [h] + [r[0] for r in conn.execute("SELECT id FROM shops WHERE parent_shop_id=?", (h,)).fetchall()]
+            if conn.execute(f"SELECT 1 FROM nudge_log WHERE shop_id IN ({','.join('?' * len(ids))}) LIMIT 1", ids).fetchone():
+                continue
+        total += seed_winback(ids, random.Random(h))
+    return total

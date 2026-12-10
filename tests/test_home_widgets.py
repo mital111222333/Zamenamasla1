@@ -103,7 +103,11 @@ def test_layout_is_per_user_and_validated(env):
     assert emp.get("/api/home").get_json()["layout"] == ["queue"]  # чужое и лишнее отброшено
     assert owner.post("/api/home/layout", json={"layout": "x"}).status_code == 400
     r = owner.post("/api/home/layout", json={"reset": True}).get_json()
-    assert r["ok"] and r["layout"][0] == "rev"
+    # «OilBook вернул» (бета-функция winback) встаёт первым, если включена у точки
+    import database as db
+    import features
+    first = "returned" if features.enabled("winback", db.get_shop(env["sid"])) else "rev"
+    assert r["ok"] and r["layout"][0] == first
 
 
 def test_layout_needs_login(env):
