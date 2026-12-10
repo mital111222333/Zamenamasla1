@@ -1912,6 +1912,7 @@ def index():
         freq_in_search=_ff["freq_in_search"],
         receipt_print=_ff["receipt_print"],
         stock_values=_ff["stock_values"] and not g.is_employee and not g.is_branch,
+        bonus_items=_ff["bonus_items"],
         demo_tg=(demo_routes.TELEGRAM_CONTACT if (shop and shop.get("is_demo")) else ""),
         demo_session=bool(getattr(g, "demo", False)),
         quick_sale=_ff["add_steps"] and bool(shop and shop.get("warehouse_enabled")),
@@ -3576,6 +3577,7 @@ def api_stats_range():
         result["unpriced"] = pb["unpriced"]
         result["discounts"] = pb["discounts"]
         result["markups"] = pb["markups"]
+        result["bonuses"] = pb["bonuses"]
         result["expenses"] = expenses
         result["net_profit"] = pb["profit"] - expenses
         usd = db.profit_usd_range(g.shop_id, date_from, date_to)

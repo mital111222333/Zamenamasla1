@@ -1022,6 +1022,27 @@ if ('serviceWorker' in navigator) {
   .disc-custom input { flex:1; min-width:0; margin:0; }
   .disc-unit { display:flex; gap:4px; }
   .disc-unit button { padding:8px 12px; }
+  .bn-add { margin-top:8px; width:100%; padding:12px; border:1.5px dashed #86EFAC; border-radius:14px; background:#F0FDF4; color:#15803D; font-weight:700; font-size:14px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; }
+  .bn-add:active { transform:scale(.98); }
+  .bn-hint { margin-top:6px; font-size:11.5px; color:var(--hint); line-height:1.35; }
+  .bn-row { display:flex; align-items:center; gap:10px; margin-top:8px; padding:10px 10px 10px 12px; background:#F0FDF4; border:1px solid #BBF7D0; border-radius:14px; }
+  .bn-ic { flex:none; width:34px; height:34px; border-radius:10px; background:#DCFCE7; color:#16A34A; display:flex; align-items:center; justify-content:center; }
+  .bn-main { flex:1; min-width:0; }
+  .bn-main b { display:block; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .bn-main span { display:block; font-size:12px; color:var(--hint); margin-top:2px; line-height:1.35; }
+  .bn-main span b { display:inline; font-size:12px; white-space:normal; }
+  .bn-main .bn-free { display:inline; color:#15803D; font-size:12px; }
+  .bn-warn { color:#B45309; }
+  .bn-x { flex:none; border:0; background:none; color:#94A3B8; font-size:15px; cursor:pointer; padding:4px; }
+  .bn-total { display:flex; justify-content:space-between; gap:8px; margin-top:8px; padding:8px 12px; border-radius:12px; background:#FEF2F2; font-size:12.5px; color:#991B1B; }
+  .bn-line b { color:#15803D; }
+  .bn-line em, .bn-line .ir-sum { color:#15803D; font-style:normal; font-weight:700; }
+  .bn-sheet-sub { font-size:13px; color:var(--hint); margin:-4px 0 10px; }
+  .bn-search { display:flex; align-items:center; gap:8px; padding:0 12px; border:1.5px solid var(--border); border-radius:14px; background:var(--field-bg); }
+  .bn-search i { color:var(--hint); }
+  .bn-search input { flex:1; border:0 !important; background:none !important; padding:13px 0 !important; font-size:16px; outline:none; box-shadow:none !important; }
+  .bn-results { margin-top:10px; max-height:58vh; overflow:auto; }
+  .bn-results .bn-plus { color:#16A34A; font-weight:700; white-space:nowrap; }
   .disc-sum { margin-top:10px; padding:10px 12px; background:var(--field-bg); border-radius:12px; font-size:13px; }
   .disc-sum div { display:flex; justify-content:space-between; gap:8px; padding:2px 0; }
   .disc-sum .d-minus { color:#B3241C; font-weight:700; }
@@ -2893,6 +2914,12 @@ if ('serviceWorker' in navigator) {
         </div>
       </div>
       <div id="discSummary" class="disc-sum" style="display:none;"></div>
+      {% if bonus_items %}
+      <div class="af-h" style="margin-top:16px;"><i class="fa-solid fa-gift"></i>{{ T.bn_title }}</div>
+      <div id="bnList"></div>
+      <button type="button" class="bn-add" onclick="openBnSheet()"><i class="fa-solid fa-gift"></i> {{ T.bn_add }}</button>
+      <div class="bn-hint">{{ T.bn_hint }}</div>
+      {% endif %}
       <div class="af-h" style="margin-top:16px;"><i class="fa-solid fa-wallet"></i>{{ T.af_payment }}</div>
       <div class="pay-seg" id="paySeg">
         <button type="button" data-m="cash" class="on" onclick="setPayMode('cash')"><i class="fa-solid fa-money-bill"></i> {{ T.payment_cash }}</button>
@@ -2983,6 +3010,16 @@ if ('serviceWorker' in navigator) {
     </div>
     <div class="ob-sheet-foot"><button type="button" class="af-save" style="width:100%; padding:16px;" onclick="closeObSheets(); submitCar()"><i class="fa-solid fa-check"></i> {{ T.btn_save }}</button></div>
   </div>
+  {% if bonus_items %}
+  <div class="ob-sheet bn-sheet" id="bnSheet" role="dialog" aria-modal="true" aria-labelledby="bnSheetTitle">
+    <div class="ob-sheet-h"><b id="bnSheetTitle"><i class="fa-solid fa-gift" style="color:#16A34A;"></i> {{ T.bn_sheet_title }}</b><button type="button" class="ob-sheet-x" onclick="closeBnSheet()" aria-label="{{ T.close }}">✕</button></div>
+    <div class="ob-sheet-body">
+      <div class="bn-sheet-sub">{{ T.bn_sheet_sub }}</div>
+      <div class="bn-search"><i class="fa-solid fa-magnifying-glass"></i><input id="bnSearch" type="search" autocomplete="off" placeholder="{{ T.bn_search_ph }}" oninput="renderBnResults()"></div>
+      <div id="bnResults" class="bn-results"></div>
+    </div>
+  </div>
+  {% endif %}
   <div class="sv-wrap" id="savedScreen" hidden role="dialog" aria-modal="true" aria-labelledby="svTitle">
     <div class="sv-in">
       <div class="sv-ok" id="svOk"><i class="fa-solid fa-check"></i></div>
@@ -4130,7 +4167,8 @@ const WAREHOUSE_ENABLED = {{ warehouse_enabled|tojson }};
 const STORE_ENABLED = {{ store_enabled|tojson }};
 const FREQ_IN_SEARCH = {{ freq_in_search|tojson }};
 const STOCK_VALUES = {{ stock_values|tojson }};  // суммы склада по местам + остатки поставщика (бета-переключатель)
-const RECEIPT_PRINT = {{ receipt_print|tojson }};  // печать чека на принтер 80 мм (бета-переключатель)  // частые товары — внутри поиска (бета-переключатель)
+const RECEIPT_PRINT = {{ receipt_print|tojson }};
+const BONUS_ON = {{ bonus_items|tojson }};  // бонус клиенту товаром со склада (бета-переключатель)  // печать чека на принтер 80 мм (бета-переключатель)  // частые товары — внутри поиска (бета-переключатель)
 // Направления точки, кроме масла: шиномонтаж (tire) и автозапчасти (part)
 const DIRS = {{ dirs|tojson }};
 const DIRS_ON = !!(DIRS.tire || DIRS.part);  // «Склад магазина»: основной склад + магазин
@@ -8950,6 +8988,8 @@ function renderNetProfitHtml(np) {
     </div>
     ${(np.discounts || 0) > 0 ? `
     <div style="margin-top:10px; font-size:12px; color:var(--hint); text-align:center;"><i class="fa-solid fa-tag"></i> ${T.np_discounts_1} <b>−${(np.discounts).toLocaleString('ru-RU')} ${T.currency}</b> ${T.np_discounts_2}</div>` : ''}
+    ${(np.bonuses || 0) > 0 ? `
+    <div style="margin-top:6px; font-size:12px; color:var(--hint); text-align:center;"><i class="fa-solid fa-gift"></i> ${T.np_bonuses_1} <b>−${(np.bonuses).toLocaleString('ru-RU')} ${T.currency}</b> ${T.np_bonuses_2}</div>` : ''}
     ${(np.markups || 0) > 0 ? `
     <div style="margin-top:6px; font-size:12px; color:var(--hint); text-align:center;"><i class="fa-solid fa-arrow-trend-up"></i> ${T.np_markups_1} <b style="color:#15803D;">+${(np.markups).toLocaleString('ru-RU')} ${T.currency}</b> ${T.np_markups_2}</div>` : ''}
     ${unpriced > 0 ? `
@@ -10111,7 +10151,7 @@ async function applyStatsRange() {
     ${renderStatCard({ label: `${T.stats_range_result} ${from} — ${to}`, d: data, profit: hasProfit ? data.profit : null, profitUsd: hasProfit ? data.profit_usd : null })}
     ${hasProfit ? `
     <div class="stats-card" style="margin-top:10px; background:linear-gradient(135deg, #F0FDF4, #ECFDF5); border-color:#86EFAC;">
-      ${renderNetProfitHtml({ oil_profit: data.goods_profit || 0, services: data.services || 0, unpriced: data.unpriced || 0, discounts: data.discounts || 0, markups: data.markups || 0, expenses_total: data.expenses || 0, net_profit: data.net_profit, net_profit_usd: data.net_profit_usd })}
+      ${renderNetProfitHtml({ oil_profit: data.goods_profit || 0, services: data.services || 0, unpriced: data.unpriced || 0, discounts: data.discounts || 0, markups: data.markups || 0, bonuses: data.bonuses || 0, expenses_total: data.expenses || 0, net_profit: data.net_profit, net_profit_usd: data.net_profit_usd })}
     </div>
     ` : ''}
     <div class="stats-card" style="margin-top:10px;">
@@ -10884,6 +10924,7 @@ function renderItRcpt(items, subtotal) {
   const head = `<div class="ir-h"><span>${T.rcpt_title}</span><b>${escapeHtml(plate)}</b></div>`;
   if (!items.length) { box.innerHTML = head + `<div class="ir-empty">${T.cat_rcpt_empty}</div>`; return; }
   const lines = items.map((it, i) => {
+    if (it.bonus) return '';
     const c = catOfItem(it);
     const title = it.key === 'other' ? String(it.name || '').replace(T.other_prefix + ': ', '') : (it.brand || it.name);
     const catName = it.key === 'other_stock' ? (c ? catTitle(c) : T.cat_goods) : (it.key === 'other' ? T.cat_work : (it.key === 'tire_svc' ? T.cat_tire_svc : (T[it.key] || '')));
@@ -10895,7 +10936,7 @@ function renderItRcpt(items, subtotal) {
   }).join('');
   const d = discountFor(subtotal);
   const disc = d ? `<div class="ir-line ir-disc"><div class="ir-main"><b>${T.disc_title}</b></div><span class="ir-sum">−${csMoney(d)}</span></div>` : '';
-  box.innerHTML = head + lines + disc + `<div class="ir-tot"><span>${T.field_total}</span><b>${csMoney(subtotal - d)} ${T.currency}</b></div>`;
+  box.innerHTML = head + lines + bnRcptHtml(items, 'ir') + disc + `<div class="ir-tot"><span>${T.field_total}</span><b>${csMoney(subtotal - d)} ${T.currency}</b></div>`;
 }
 
 // литры масла: по 0,5 л; прочие товары: по 1 шт (или 0,5 л)
@@ -11469,13 +11510,14 @@ function renderReceiptSheet() {
   document.getElementById('rcSheetPlate').textContent = plate;
   const money = v => (Math.round(Number(v) || 0)).toLocaleString('ru-RU');
   box.innerHTML = items.length ? items.map((it, i) => {
+    if (it.bonus) return '';
     const title = it.brand || it.name;
     const q = it.qty && it.qty !== 1 ? `${String(it.qty).replace('.', ',')} × ${money(it.unit_price)}` : `1 × ${money(it.unit_price)}`;
     const canEdit = it.key !== 'other_stock';
     const step = FILTER_KEYS.indexOf(it.key) >= 0 || it.key === 'tire_svc'
       ? `<span class="ir-step"><button type="button" onclick="rcStep(${i}, -1)" aria-label="−">−</button><button type="button" onclick="rcStep(${i}, 1)" aria-label="+">+</button></span>` : '';
     return `<div class="rc-line"><div><b>${escapeHtml(title)}</b><span>${it.brand ? escapeHtml(it.name) + ' · ' : ''}${q}${canEdit ? ` · <a onclick="rcPrice(${i})">${T.rc_price}</a>` : ''}</span></div>${step}<button type="button" class="rc-sum" onclick="rcTotal(${i})" title="${T.rc_total_hint}">${money(it.total)}${rcExtraHtml(it)}</button>${canEdit ? `<button type="button" class="rc-x" onclick="rcRemove(${i})" aria-label="${T.af_remove}">✕</button>` : ''}</div>`;
-  }).join('') + (() => {
+  }).join('') + bnRcptHtml(items, 'rc') + (() => {
     const d = discountFor(itemsSubtotal(items));
     return d ? `<div class="rc-line rc-disc"><div><b>${T.disc_title}</b></div><em>−${money(d)}</em></div>` : '';
   })() : `<div class="rcpt-empty" style="display:block;">${T.rcpt_empty}</div>`;
@@ -11739,7 +11781,138 @@ function collectItems() {
   items.push(...collectOtherStockItems('other'));
   TSV.forEach((t, i) => items.push({ key: 'tire_svc', name: t.name, unit_price: t.price, qty: t.qty,
     total: Math.round(t.price * t.qty), dir: 'tire', _ts: i }));
-  return withListPrice(items);
+  // бонусы — всегда в КОНЦЕ списка: номера обычных позиций (для ✕, −/+ и
+  // «своей суммы» в чеке) от них не сдвигаются
+  return withListPrice(items).concat(bnItems());
+}
+
+// ---- Бонус клиенту товаром со склада ----
+// Клиенту бесплатно: в чеке 0, со склада списывается, а из прибыли сервер
+// вычитает цену ЗАКУПКИ (продажа 0 − закупка), а не цену продажи.
+let BONUS = [];  // [{id: product_id, qty}]
+const BN_SEE_COST = !IS_BRANCH && !IS_EMPLOYEE;  // закупку видит только владелец
+function bnProd(id) { return productsCache.find(p => p.id === id); }
+function bnItems() {
+  if (!BONUS_ON) return [];
+  return BONUS.filter(b => b.qty > 0).map(b => {
+    const p = bnProd(b.id);
+    return { key: 'bonus', name: p ? p.name : (b.name || ''), brand: null, product_id: b.id,
+             unit_price: 0, qty: b.qty, total: 0, bonus: 1 };
+  });
+}
+function bnAvail(p) { return p ? sellQty(p) + mainQtyOf(p) : 0; }  // магазин + основной склад
+function bnUnit(p) { return p && p.unit === 'pc' ? T.unit_pc : T.unit_l; }
+function bnStep(p) { return p && p.unit !== 'pc' ? 0.5 : 1; }
+function bnQtyTxt(q) { return String(Math.round(q * 100) / 100).replace('.', ','); }
+function bnCostOf(b) {
+  const p = bnProd(b.id);
+  return p && p.purchase_price != null ? Number(p.purchase_price) * b.qty : null;
+}
+function bnChanged() {
+  renderBnList();
+  updateTotal();
+  if (typeof scheduleAddDraft === 'function') scheduleAddDraft();
+  const rc = document.getElementById('rcSheet');
+  if (rc && rc.classList.contains('open')) renderReceiptSheet();
+}
+function renderBnList() {
+  const box = document.getElementById('bnList');
+  if (!box) return;
+  const m = v => Math.round(Number(v) || 0).toLocaleString('ru-RU');
+  if (!BONUS.length) { box.innerHTML = ''; return; }
+  let lost = 0, noCost = false;
+  box.innerHTML = BONUS.map((b, i) => {
+    const p = bnProd(b.id);
+    const cost = bnCostOf(b);
+    if (cost == null) noCost = true; else lost += cost;
+    let sub = `${bnQtyTxt(b.qty)} ${bnUnit(p)} · <b class="bn-free">0 · ${T.bn_free}</b>`;
+    if (BN_SEE_COST) sub += cost != null
+      ? ` · ${T.bn_cost} ${m(p.purchase_price)} × ${bnQtyTxt(b.qty)} = <b>${m(cost)}</b>`
+      : ` · <span class="bn-warn">${T.bn_no_cost}</span>`;
+    const left = bnAvail(p);
+    if (p && b.qty > left) sub += ` · <span class="bn-warn">⚠️ ${T.bn_out} (${whQty(left)})</span>`;
+    return `<div class="bn-row"><span class="bn-ic"><i class="fa-solid fa-gift"></i></span>
+      <div class="bn-main"><b>${escapeHtml(p ? p.name : (b.name || ''))}</b><span>${sub}</span></div>
+      <span class="ir-step"><button type="button" onclick="bnQty(${i}, -1)" aria-label="−">−</button><button type="button" onclick="bnQty(${i}, 1)" aria-label="+">+</button></span>
+      <button type="button" class="bn-x" onclick="bnRemove(${i})" aria-label="${T.bn_remove}">✕</button></div>`;
+  }).join('') + (BN_SEE_COST && lost > 0
+    ? `<div class="bn-total"><span>${T.bn_cost_total}</span><b>−${m(lost)} ${T.currency}</b></div>` : '');
+}
+function bnQty(i, dir) {
+  const b = BONUS[i];
+  if (!b) return;
+  const st = bnStep(bnProd(b.id));
+  b.qty = Math.round((b.qty + dir * st) * 100) / 100;
+  if (b.qty <= 0) BONUS.splice(i, 1);
+  bnChanged();
+}
+function bnRemove(i) { BONUS.splice(i, 1); bnChanged(); }
+function bnAdd(id) {
+  const p = bnProd(id);
+  if (!p) return;
+  const have = BONUS.find(b => b.id === id);
+  if (have) have.qty = Math.round((have.qty + bnStep(p) * (p.unit === 'pc' ? 1 : 2)) * 100) / 100;
+  else BONUS.push({ id, qty: 1, name: p.name });
+  closeBnSheet();
+  bnChanged();
+}
+function openBnSheet() {
+  const inp = document.getElementById('bnSearch');
+  if (inp) inp.value = '';
+  renderBnResults();
+  openObSheet('bnSheet');
+  if (inp && !('ontouchstart' in window)) setTimeout(() => inp.focus(), 250);
+}
+function closeBnSheet() {
+  const sh = document.getElementById('bnSheet');
+  if (sh) sh.classList.remove('open');
+  // чек-шторка могла быть открыта под окном бонуса — её не закрываем
+  if (!document.querySelector('.ob-sheet.open')) {
+    const bg = document.getElementById('obSheetBg');
+    if (bg) bg.classList.remove('open');
+    document.body.style.overflow = '';
+  }
+}
+function renderBnResults() {
+  const box = document.getElementById('bnResults');
+  if (!box) return;
+  const inp = document.getElementById('bnSearch');
+  const words = String((inp && inp.value) || '').trim().split(/\\s+/).map(pickNorm).filter(Boolean);
+  const m = v => Math.round(Number(v) || 0).toLocaleString('ru-RU');
+  const list = productsCache.filter(p => p && p.id && (p.active === undefined || p.active))
+    .map(p => {
+      const hay = pickNorm(p.name) + '|' + pickNorm(pickCatLabel(p.category));
+      if (words.length && !words.every(w => hay.includes(w))) return null;
+      const q = bnAvail(p);
+      return { p, score: (q > 0 ? 0 : 10) + (words.length && pickNorm(p.name).startsWith(words[0]) ? -2 : 0) };
+    })
+    .filter(Boolean)
+    .filter(x => words.length || bnAvail(x.p) > 0)
+    .sort((a, b) => a.score - b.score || String(a.p.name).localeCompare(String(b.p.name)))
+    .slice(0, 40).map(x => x.p);
+  if (!list.length) { box.innerHTML = `<div class="pick-note">${T.bn_nothing}</div>`; return; }
+  box.innerHTML = list.map(p => {
+    const q = sellQty(p);
+    const stock = (q > 0 ? `${whQty(q)} ${bnUnit(p)}` : `<span class="pi-out">${whQty(q)} ${bnUnit(p)} ⚠️</span>`) + mainTail(p, bnUnit(p));
+    const cost = BN_SEE_COST && p.purchase_price != null ? ` · ${T.bn_cost} ${m(p.purchase_price)}` : '';
+    return `<div class="pick-item" role="button" tabindex="0" onclick="bnAdd(${p.id})">
+      <div class="pi-main"><div class="pi-name">${escapeHtml(p.name)}</div>
+      <div class="pi-sub">${escapeHtml(pickCatLabel(p.category))} · ${stock}${cost}</div></div>
+      <div class="pi-price bn-plus"><i class="fa-solid fa-gift"></i> +</div></div>`;
+  }).join('');
+}
+// строки бонусов в чеках (cls: rcpt — справа на ПК, ir — чек в форме, rc — чек-шторка)
+function bnRcptHtml(items, cls) {
+  const bi = (items || []).filter(it => it.bonus);
+  if (!bi.length) return '';
+  return bi.map(it => {
+    const i = BONUS.findIndex(b => b.id === it.product_id);
+    const p = bnProd(it.product_id);
+    const sub = `${T.bn_tag} · ${bnQtyTxt(it.qty)} ${bnUnit(p)} · ${T.bn_free}`;
+    const x = i >= 0 ? `<button type="button" class="${cls === 'rcpt' ? 'rc-x' : cls + '-x'}" onclick="bnRemove(${i})" aria-label="${T.bn_remove}">✕</button>` : '';
+    if (cls === 'ir') return `<div class="ir-line bn-line"><div class="ir-main"><b>🎁 ${escapeHtml(it.name || '')}</b><span>${escapeHtml(sub)}</span></div><span class="ir-sum">0</span>${x}</div>`;
+    return `<div class="${cls}-line bn-line"><div><b>🎁 ${escapeHtml(it.name || '')}</b><span>${escapeHtml(sub)}</span></div><em>0</em>${cls === 'rc' ? x : ''}</div>`;
+  }).join('');
 }
 
 let paymentSplitTouched = false;
@@ -11835,7 +12008,7 @@ function resetDiscount() {
 // чеке и в «Статистике» (сервер для товаров со склада ставит цену сам).
 function withListPrice(items) {
   items.forEach(it => {
-    if (it.list_price != null) return;
+    if (it.list_price != null || it.bonus) return;
     const p = it.product_id ? productsCache.find(x => x.id === it.product_id) : null;
     it.list_price = p && p.sell_price ? Number(p.sell_price) : it.unit_price;
   });
@@ -11885,13 +12058,14 @@ function renderReceipt(items) {
   if (!items.length) { box.innerHTML = `<div class="rcpt-empty">${T.rcpt_empty}</div>`; return; }
   const money = v => (Math.round(Number(v) || 0)).toLocaleString('ru-RU');
   box.innerHTML = items.map((it, i) => {
+    if (it.bonus) return '';
     const title = it.brand ? it.brand : it.name;
     const sub = (it.brand ? it.name + ' · ' : '') + (it.qty && it.qty !== 1 ? `${it.qty} × ${money(it.unit_price)}` : '1 × ' + money(it.unit_price));
     // фильтр — сколько штук (−/+), как в чеке на телефоне
     const step = FILTER_KEYS.indexOf(it.key) >= 0
       ? `<span class="ir-step"><button type="button" onclick="irStep(${i}, -1)" aria-label="−">−</button><button type="button" onclick="irStep(${i}, 1)" aria-label="+">+</button></span>` : '';
     return `<div class="rcpt-line"><div><b>${escapeHtml(title)}</b><span>${escapeHtml(sub)}</span></div>${step}<button type="button" class="rc-sum" onclick="rcTotal(${i})" title="${T.rc_total_hint}">${money(it.total)}${rcExtraHtml(it)}</button></div>`;
-  }).join('') + (() => {
+  }).join('') + bnRcptHtml(items, 'rcpt') + (() => {
     const d = discountFor(itemsSubtotal(items));
     return d ? `<div class="rcpt-line rcpt-disc"><div><b>${T.disc_title}</b></div><em>−${money(d)}</em></div>` : '';
   })();
@@ -13491,6 +13665,8 @@ document.addEventListener('keydown', e => {
 });
 
 function resetItemInputs() {
+  BONUS = [];
+  if (typeof renderBnList === 'function') renderBnList();
   FLUID_KEYS.forEach((_, i) => {
     document.getElementById(`fluid_brand_${i}`).value = '';
     document.getElementById(`fluid_price_${i}`).value = '';
@@ -13624,7 +13800,7 @@ async function lookupPlate(force) {
         const items = JSON.parse(last.items_json);
         LAST_VISIT_ITEMS = Array.isArray(items) ? items : [];
         lastItemsHtml = '<div class="kc-lv-items">' + items.map(it =>
-          `<div class="kc-lv-item"><span>${escapeHtml(it.name)}${it.brand ? ' (' + escapeHtml(it.brand) + ')' : ''}${it.qty && it.qty !== 1 ? ' — ' + escapeHtml(it.qty) + ' ' + T.liters_ph : ''}</span><span>${(Number(it.total) || 0).toLocaleString('ru-RU')} ${T.currency}</span></div>`
+          `<div class="kc-lv-item"><span>${it.bonus ? '🎁 ' : ''}${escapeHtml(it.name)}${it.brand ? ' (' + escapeHtml(it.brand) + ')' : ''}${it.qty && it.qty !== 1 ? ' — ' + escapeHtml(it.qty) + ' ' + T.liters_ph : ''}</span><span>${it.bonus ? T.bn_tag : (Number(it.total) || 0).toLocaleString('ru-RU') + ' ' + T.currency}</span></div>`
         ).join('') + '</div>';
       } catch (e) { /* старая запись без items_json — просто не показываем разбивку */ }
     }
@@ -13649,7 +13825,7 @@ async function lookupPlate(force) {
           <div class="kc-lv-cost">${h.cost ? h.cost.toLocaleString('ru-RU') + ' ' + T.currency : '—'}</div>
         </div>
         ${its.length ? '<div class="kc-lv-items">' + its.map(it =>
-          `<div class="kc-lv-item"><span>${escapeHtml(it.name)}${it.brand ? ' (' + escapeHtml(it.brand) + ')' : ''}${it.qty && it.qty !== 1 ? ' — ' + escapeHtml(it.qty) + ' ' + T.liters_ph : ''}</span><span>${(Number(it.total) || 0).toLocaleString('ru-RU')} ${T.currency}</span></div>`
+          `<div class="kc-lv-item"><span>${it.bonus ? '🎁 ' : ''}${escapeHtml(it.name)}${it.brand ? ' (' + escapeHtml(it.brand) + ')' : ''}${it.qty && it.qty !== 1 ? ' — ' + escapeHtml(it.qty) + ' ' + T.liters_ph : ''}</span><span>${it.bonus ? T.bn_tag : (Number(it.total) || 0).toLocaleString('ru-RU') + ' ' + T.currency}</span></div>`
         ).join('') + (h.discount_amount > 0 ? `<div class="kc-lv-item" style="color:#B3241C;"><span>${T.disc_title}</span><span>−${Number(h.discount_amount).toLocaleString('ru-RU')} ${T.currency}</span></div>` : '') + '</div>'
           : (h.service_type ? `<div class="kc-lv-items"><div class="kc-lv-item"><span>${escapeHtml(h.service_type)}</span></div></div>` : '')}
         ${h.notes ? `<div class="kc-note"><i class="fa-solid fa-note-sticky"></i> ${escapeHtml(h.notes)}</div>` : ''}
@@ -13826,7 +14002,7 @@ function renderCrossNetworkHistory(crossHistory) {
       try {
         const items = JSON.parse(h.items_json);
         itemsHtml = '<div class="kc-lv-items">' + items.map(it =>
-          `<div class="kc-lv-item"><span>${escapeHtml(it.name)}${it.brand ? ' (' + escapeHtml(it.brand) + ')' : ''}${it.qty && it.qty !== 1 ? ' — ' + escapeHtml(it.qty) + ' ' + T.liters_ph : ''}</span></div>`
+          `<div class="kc-lv-item"><span>${it.bonus ? '🎁 ' : ''}${escapeHtml(it.name)}${it.brand ? ' (' + escapeHtml(it.brand) + ')' : ''}${it.qty && it.qty !== 1 ? ' — ' + escapeHtml(it.qty) + ' ' + T.liters_ph : ''}</span></div>`
         ).join('') + '</div>';
       } catch (e) {}
     }
@@ -13965,7 +14141,7 @@ function saveAddDraft() {
     const items = collectItems();
     if (!plate.trim() && !items.length) { localStorage.removeItem(ADD_DRAFT_KEY); return; }
     localStorage.setItem(ADD_DRAFT_KEY, JSON.stringify({
-      at: Date.now(), f, stock: collectOtherStockItems('other'), ts: TSV, pay: typeof PAY_MODE !== 'undefined' ? PAY_MODE : 'cash', disc: DISC,
+      at: Date.now(), f, stock: collectOtherStockItems('other'), ts: TSV, bn: BONUS, pay: typeof PAY_MODE !== 'undefined' ? PAY_MODE : 'cash', disc: DISC,
       touched: !!paymentSplitTouched,
     }));
   } catch (e) { /* память телефона недоступна — просто без черновика */ }
@@ -14017,6 +14193,10 @@ function restoreAddDraft() {
     fillOtherStockRowsFrom('other', d.stock);
   }
   if (Array.isArray(d.ts)) TSV = d.ts.filter(t => t && t.name).map(t => ({ name: String(t.name), price: Number(t.price) || 0, qty: Number(t.qty) || 1 }));
+  if (BONUS_ON && Array.isArray(d.bn)) {
+    BONUS = d.bn.filter(b => b && Number(b.id) > 0 && Number(b.qty) > 0).map(b => ({ id: Number(b.id), qty: Number(b.qty), name: String(b.name || '') }));
+    renderBnList();
+  }
   updateTotal();
   if (d.pay && d.pay !== 'cash') setPayMode(d.pay);
   if (payF.debt_enabled) {
@@ -14794,7 +14974,7 @@ async function toggleHistory(plate) {
       try {
         const items = JSON.parse(h.items_json);
         itemsHtml = '<div class="kc-he-items">' + items.map(it =>
-          `${escapeHtml(it.name)}${it.brand ? ' (' + escapeHtml(it.brand) + ')' : ''}${it.qty && it.qty !== 1 ? ' — ' + escapeHtml(it.qty) + ' ' + T.liters_ph : ''}: ${(Number(it.total) || 0).toLocaleString('ru-RU')} ${T.currency}`
+          `${it.bonus ? '🎁 ' : ''}${escapeHtml(it.name)}${it.brand ? ' (' + escapeHtml(it.brand) + ')' : ''}${it.qty && it.qty !== 1 ? ' — ' + escapeHtml(it.qty) + ' ' + T.liters_ph : ''}: ${it.bonus ? T.bn_tag : (Number(it.total) || 0).toLocaleString('ru-RU') + ' ' + T.currency}`
         ).join('<br>') + (h.discount_amount > 0
           ? `<br><span style="color:#B3241C; font-weight:700;"><i class="fa-solid fa-tag"></i> ${T.disc_title}${h.discount_pct ? ' ' + String(h.discount_pct).replace('.', ',') + '%' : ''}: −${Number(h.discount_amount).toLocaleString('ru-RU')} ${T.currency}</span>`
           : '') + '</div>';
@@ -15156,8 +15336,10 @@ function collectSvcItems() {
     items.push({key: 'other', name: `${T.other_prefix}: ${otherName || T.other_unnamed}`, unit_price: otherPrice, qty: 1, total: Math.round(otherPrice)});
   }
   items.push(...collectOtherStockItems('svcOther'));
-  SVC_KEEP.forEach(it => items.push({ key: 'tire_svc', name: it.name, unit_price: it.unit_price, qty: it.qty,
-    total: Math.round(Number(it.total) || 0), dir: 'tire' }));
+  SVC_KEEP.forEach(it => items.push(it.bonus
+    ? { key: 'bonus', name: it.name, brand: null, product_id: it.product_id, unit_price: 0, qty: it.qty, total: 0, bonus: 1 }
+    : { key: 'tire_svc', name: it.name, unit_price: it.unit_price, qty: it.qty,
+        total: Math.round(Number(it.total) || 0), dir: 'tire' }));
   return items;
 }
 
@@ -15258,13 +15440,13 @@ function renderSvcKeep() {
   const el = document.getElementById('svcKeepNote');
   if (!el) return;
   el.style.display = SVC_KEEP.length ? '' : 'none';
-  el.textContent = SVC_KEEP.length ? T.ts_in_edit + ' ' + SVC_KEEP.map(it =>
-    it.name + (it.qty > 1 ? ' × ' + it.qty : '') + ' — ' + Math.round(it.total || 0).toLocaleString('ru-RU')).join(', ') : '';
+  el.textContent = SVC_KEEP.length ? T.ts_in_edit + ' ' + SVC_KEEP.map(it => (it.bonus ? '🎁 ' : '') +
+    it.name + (it.qty > 1 ? ' × ' + it.qty : '') + ' — ' + (it.bonus ? T.bn_tag : Math.round(it.total || 0).toLocaleString('ru-RU'))).join(', ') : '';
 }
 function fillSvcItemsFrom(items) {
   // подставляет уже сохранённые позиции в поля модалки (режим редактирования)
   const otherStockItems = [];
-  SVC_KEEP = (items || []).filter(it => it && it.key === 'tire_svc');
+  SVC_KEEP = (items || []).filter(it => it && (it.key === 'tire_svc' || it.bonus));
   renderSvcKeep();
   (items || []).forEach(it => {
     if (!it.key) return;

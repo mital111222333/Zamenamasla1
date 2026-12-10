@@ -103,7 +103,8 @@ def receipt_data(oc_id: int, shop_id: int, T: dict):
         extra = ""
         if qs and qs != "1":
             extra = f"{qs} {T.get('unit_l', 'l')}" if _is_liquid(it) else f"{qs} {T.get('unit_pc', 'dona')}"
-        lines.append({"name": _line_name(it), "extra": extra, "total": _money(it.get("total"))})
+        lines.append({"name": _line_name(it), "extra": extra,
+                      "total": T.get("bn_tag", "BONUS") if it.get("bonus") else _money(it.get("total"))})
     cost = rec.get("cost") or 0
     discount = rec.get("discount_amount") or 0
     cash, card = rec.get("cash_amount") or 0, rec.get("card_amount") or 0
