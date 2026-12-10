@@ -327,6 +327,16 @@ def init_db():
             conn.execute("ALTER TABLE oil_changes ADD COLUMN offline_saved INTEGER")
             conn.commit()
         _bootstrap_accounts(conn)
+    # у филиалов пустые цены закупки берём у главного (тот же товар) — один раз
+    # заполняет пропуски в уже существующих данных, дальше это пустая проверка
+    try:
+        with get_conn() as conn:
+            branch_ids = [r["id"] for r in conn.execute(
+                "SELECT id FROM shops WHERE role='branch' AND parent_shop_id IS NOT NULL").fetchall()]
+        for bid in branch_ids:
+            sync_network_purchase(bid)
+    except Exception:
+        pass  # синхронизация цен не должна мешать запуску
 
 
 def _migrate(conn):
@@ -1503,7 +1513,10 @@ def create_product(shop_id: int, category: str, name: str, unit: str = "l",
         if purchase_currency == "USD":
             set_product_currency(conn, cur.lastrowid, shop_id, "USD", purchase_usd, purchase_price)
         conn.commit()
-        return get_product(cur.lastrowid, shop_id)
+        new_id = cur.lastrowid
+    # главный завёл товар с ценой — она у филиалов; филиал завёл — берёт цену главного
+    sync_network_purchase(shop_id, [new_id])
+    return get_product(new_id, shop_id)
 
 
 @_serialized
@@ -1598,6 +1611,8 @@ def update_product(product_id: int, shop_id: int, name=None, sell_price=None, pu
         conn.commit()
     if existing.get("purchase_price") is None and fields.get("purchase_price") is not None:
         backfill_cost_price(shop_id, product_id, fields["purchase_price"])
+    if "purchase_price" in fields or purchase_currency in ("USD", "UZS") or "name" in fields:
+        sync_network_purchase(shop_id, [product_id])
     return True, None
 
 
@@ -1669,6 +1684,8 @@ def restock_product(product_id: int, shop_id: int, quantity: float, purchase_pri
         conn.commit()
     if existing.get("purchase_price") is None and purchase_price is not None:
         backfill_cost_price(shop_id, product_id, purchase_price)
+    if purchase_price is not None:
+        sync_network_purchase(shop_id, [product_id])
     return True
 
 
@@ -4791,6 +4808,65 @@ def transfer_stock(parent_shop_id: int, from_shop_id: int, product_id: int, to_s
     return {"ok": True, "to_product_id": dst_id}
 
 
+@_serialized
+def sync_network_purchase(shop_id: int, product_ids=None) -> int:
+    """Одна цена закупки на всю сеть. Главный вписывает цену закупки один раз —
+    у филиалов тот же товар (тот же тип и название) получает её автоматически.
+    • точка — главный: его цена закупки (и валюта $/сумы) копируется во все
+      филиалы, где есть такой же товар;
+    • точка — филиал: товары без цены закупки берут цену у главного.
+    product_ids — только эти товары точки (None — все). Прошлые продажи
+    филиала, где цены не было, дозаполняются. Возвращает число изменённых."""
+    shop = get_shop(shop_id)
+    if not shop:
+        return 0
+    is_branch = shop.get("role") == "branch" and shop.get("parent_shop_id")
+    head_id = shop["parent_shop_id"] if is_branch else shop_id
+    ids = set(int(i) for i in product_ids) if product_ids is not None else None
+    changed, backfills = 0, []
+    with get_conn() as conn:
+        def products(sid):
+            rows = conn.execute("SELECT * FROM products WHERE shop_id=? AND is_active=1", (sid,)).fetchall()
+            return [dict(r) for r in rows]
+
+        def copy(src, dst, bid):
+            nonlocal changed
+            if src.get("purchase_price") is None:
+                return
+            same = (dst.get("purchase_price") == src["purchase_price"]
+                    and (dst.get("purchase_currency") or "UZS") == (src.get("purchase_currency") or "UZS")
+                    and dst.get("purchase_usd_cents") == src.get("purchase_usd_cents"))
+            if same:
+                return
+            conn.execute("UPDATE products SET purchase_price=? WHERE id=?", (src["purchase_price"], dst["id"]))
+            _copy_currency(conn, src, dst["id"])
+            if dst.get("purchase_price") is None:
+                backfills.append((bid, dst["id"], src["purchase_price"]))
+            changed += 1
+
+        if is_branch:
+            head_by_key = {_norm_product_key(p): p for p in products(head_id)}
+            for p in products(shop_id):
+                if (ids is None or p["id"] in ids) and p.get("purchase_price") is None:
+                    src = head_by_key.get(_norm_product_key(p))
+                    if src:
+                        copy(src, p, shop_id)
+        else:
+            own = [p for p in products(shop_id)
+                   if (ids is None or p["id"] in ids) and p.get("purchase_price") is not None]
+            if own:
+                for b in conn.execute("SELECT id FROM shops WHERE parent_shop_id=?", (shop_id,)).fetchall():
+                    br_by_key = {_norm_product_key(p): p for p in products(b["id"])}
+                    for src in own:
+                        dst = br_by_key.get(_norm_product_key(src))
+                        if dst:
+                            copy(src, dst, b["id"])
+        conn.commit()
+    for bid, pid, price in backfills:
+        backfill_cost_price(bid, pid, price)
+    return changed
+
+
 def get_stock_movements(shop_id: int, limit: int = 60) -> list:
     """История движения склада точки: пополнения + перемещения (пришло/ушло)."""
     out = []
@@ -4971,6 +5047,8 @@ def copy_catalog_to_branch(parent_shop_id: int, branch_id: int, categories=None)
             have.add(key)
             created += 1
         conn.commit()
+    # уже бывшие у филиала товары без цены закупки — берут цену главного
+    sync_network_purchase(branch_id)
     return {"ok": True, "created": created, "skipped": skipped}
 
 
@@ -5187,6 +5265,7 @@ def apply_import(shop_id: int, rows: list, allow_purchase: bool) -> dict:
             raise
     for pid, price in backfills:
         backfill_cost_price(shop_id, pid, price)
+    sync_network_purchase(shop_id)
     return {"ok": True, "created": created, "restocked": restocked, "updated": updated}
 
 
@@ -5648,6 +5727,7 @@ def receive_order(shop_id: int, order_id: int, lines: list) -> dict:
             raise
     for pid, price in backfills:
         backfill_cost_price(shop_id, pid, price)
+    sync_network_purchase(shop_id, [l["product_id"] for l in order_lines])
     return {"ok": True, "status": status}
 
 
