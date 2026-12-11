@@ -306,3 +306,18 @@ def test_miniapp_page_has_points_tab():
     c = webapp.app.test_client()
     html = c.get("/m").get_data(as_text=True)
     assert "/static/m_points.js" in html and "nav-points" in html and '"pt_tab"' in html
+
+
+def test_garage_ios_flag_admin_and_beta(w, monkeypatch):
+    import webapp
+    db.set_feature_mode("garage_ios", "off")
+    assert not webapp._garage_ios_on(TG_A)
+    db.set_feature_mode("garage_ios", "beta")
+    assert webapp._garage_ios_on(TG_A)                      # клиент пробной точки
+    monkeypatch.setattr(webapp, "ADMIN_TELEGRAM_ID", "4242")
+    assert webapp._garage_ios_on(4242)                      # админ — всегда
+    c = webapp.app.test_client()
+    g = c.get("/api/m/garage", headers=_init_data(TG_A)).get_json()
+    assert g["garage_ios"] and "rating" in (g["cars"][0].get("shop_brief") or {})
+    html = c.get("/m").get_data(as_text=True)
+    assert "/static/m_garage.js" in html and '"gi_book_v"' in html

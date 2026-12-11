@@ -6022,6 +6022,21 @@ def miniapp_page():
     return render_template_string(MINIAPP_PAGE, ma_json=json.dumps(texts, ensure_ascii=False))
 
 
+def _garage_ios_on(tg_id) -> bool:
+    """Новый вид «Мой гараж» (iOS, виджеты): переключатель garage_ios; в режиме
+    «Пробные» — клиентам пробных точек, платформенный админ видит всегда."""
+    mode = features.modes().get("garage_ios", "off")
+    if mode == "off":
+        return False
+    if mode == "all" or (ADMIN_TELEGRAM_ID and str(ADMIN_TELEGRAM_ID).strip() == str(tg_id)):
+        return True
+    for sid in db.client_shop_ids_by_telegram(tg_id):
+        shop = db.get_shop(sid)
+        if shop and features.enabled("garage_ios", shop):
+            return True
+    return False
+
+
 @app.route("/api/m/garage")
 @tg_client_required
 def api_miniapp_garage():
@@ -6034,6 +6049,11 @@ def api_miniapp_garage():
     import points  # карта точек и отзывы (вкладка «Точки», «Оцените визит»)
     garage["points_on"] = points.client_enabled(g.tg_id)
     garage["pending_reviews"] = points.pending_reviews(g.tg_id) if garage["points_on"] else []
+    garage["garage_ios"] = _garage_ios_on(g.tg_id)
+    if garage["garage_ios"] and garage["points_on"]:
+        for c in garage["cars"]:
+            sid = (c.get("shop") or {}).get("id")
+            c["shop_brief"] = points.shop_brief(sid) if sid else None
     garage["ok"] = True
     return jsonify(garage)
 
@@ -6132,6 +6152,7 @@ MINIAPP_PAGE = """<!DOCTYPE html>
 <title>OilBook</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="stylesheet" href="/static/m_points.css?v=1">
+<link rel="stylesheet" href="/static/m_garage.css?v=1">
 <style>
   :root {
     --bg1: #F4F8FF; --bg2: #DCE8FB; --text: #0B1B3A; --hint: #5B6B86;
@@ -6273,6 +6294,7 @@ MINIAPP_PAGE = """<!DOCTYPE html>
 </nav>
 <div class="toast" id="toast"></div>
 <script src="/static/m_points.js?v=1"></script>
+<script src="/static/m_garage.js?v=1"></script>
 <script>
 const TX = {{ ma_json|safe }};
 const tg = window.Telegram && window.Telegram.WebApp;
@@ -6373,6 +6395,7 @@ function render() {
   document.getElementById('nav-points').style.display = S.data && S.data.points_on && window.PTS ? '' : 'none';
   ['garage', 'history', 'points', 'docs'].forEach(t => document.getElementById('nav-' + t).classList.toggle('on', S.tab === t));
   if (window.PTS) PTS.leave();
+  if (window.GIOS) GIOS.prepare();
   const d = S.data;
   document.getElementById('hi').textContent = d && d.name ? `${T('hello')}, ${d.name} 👋` : '';
   const v = document.getElementById('view');
@@ -6384,7 +6407,7 @@ function render() {
   }
   if (!d) return;
   if (S.tab === 'garage' && S.sell) v.innerHTML = sellView();
-  else if (S.tab === 'garage') { v.innerHTML = garageView(); bindWallet(); }
+  else if (S.tab === 'garage') { v.innerHTML = window.GIOS && GIOS.on() ? GIOS.view() : garageView(); bindWallet(); }
   else if (S.tab === 'history') v.innerHTML = historyView();
   else if (S.tab === 'points' && window.PTS) { v.innerHTML = PTS.view(); PTS.after(); }
   else v.innerHTML = S.doc ? docForm(S.doc) : docsView();

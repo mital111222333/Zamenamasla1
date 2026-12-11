@@ -1,0 +1,84 @@
+/* «Мой гараж» в стиле iOS (m_garage.js): включается классом body.gi */
+body.gi { --bg1: #F2F2F7; --bg2: #EBEBF0; --card: #FFFFFF; --sep: rgba(60,60,67,.12); --lbl2: rgba(60,60,67,.6);
+  font-family: -apple-system, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif; background: #F2F2F7; }
+body.gi.dark { --bg1: #000; --bg2: #0B0B0D; --card: #1C1C1E; --sep: rgba(84,84,88,.6); --lbl2: rgba(235,235,245,.6); background: #000; }
+body.gi .top { padding-top: 4px; }
+body.gi .hi { font-size: 13px; color: var(--lbl2); }
+.gi-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 2px 0 12px; }
+.gi-h1 { margin: 0; font-size: 34px; font-weight: 800; letter-spacing: -.8px; }
+.gi-chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 16px; border: none;
+  background: var(--card); color: var(--accent); font: 600 13px inherit; font-family: inherit; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+/* большая карточка машины */
+.gi-car { position: relative; overflow: hidden; border-radius: 28px; padding: 20px; color: #fff; min-height: 188px; cursor: pointer;
+  display: flex; align-items: center; gap: 12px; box-shadow: 0 14px 30px rgba(10,40,120,.25); }
+.gi-car:active { transform: scale(.985); }
+.gi-c0 { background: linear-gradient(150deg, #2F7BFF, #0B3AA8); }
+.gi-c1 { background: linear-gradient(150deg, #7B61FF, #3A1FA8); box-shadow: 0 14px 30px rgba(60,30,160,.25); }
+.gi-c2 { background: linear-gradient(150deg, #14B8A6, #0B6B73); box-shadow: 0 14px 30px rgba(7,94,107,.25); }
+.gi-c3 { background: linear-gradient(150deg, #3A4558, #12161F); box-shadow: 0 14px 30px rgba(15,23,42,.3); }
+.gi-car-l { flex: 1; min-width: 0; position: relative; z-index: 1; }
+.gi-car-m { font-size: 13px; opacity: .8; }
+.gi-car-p { font-size: 24px; font-weight: 800; letter-spacing: .8px; margin-top: 2px; }
+.gi-car-k { font-size: 12px; opacity: .75; margin-top: 18px; }
+.gi-car-v { font-size: 26px; font-weight: 800; letter-spacing: -.4px; margin-top: 2px; }
+.gi-car-s { font-size: 12px; opacity: .75; margin-top: 3px; min-height: 15px; }
+.gi-car-r { position: relative; flex: none; width: 104px; height: 104px; color: #fff; z-index: 1; }
+.gi-ring { display: block; }
+.gi-ring-t { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.gi-ring-t b { font-size: 22px; font-weight: 800; }
+.gi-ring-t span { font-size: 10px; opacity: .8; margin-top: 1px; text-align: center; line-height: 1.15; max-width: 70px; }
+.gi-wm { position: absolute; right: 18px; top: 14px; font-weight: 800; font-size: 12px; opacity: .55; z-index: 1; }
+.gi-wm span { opacity: .7; }
+.gi-car:after { content: ""; position: absolute; left: -60px; bottom: -110px; width: 230px; height: 230px; border-radius: 50%; background: rgba(255,255,255,.07); }
+body.gi .wallet { padding-bottom: 22px; margin-bottom: -10px; }
+/* плитки-виджеты */
+.gi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.gi-w { position: relative; display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 2px; min-height: 132px;
+  padding: 14px; border: none; border-radius: 22px; background: var(--card); color: var(--text); font-family: inherit; cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 6px 18px rgba(0,0,0,.04); transition: transform .12s; }
+.gi-w:active { transform: scale(.97); }
+.gi-w-h { display: flex; justify-content: space-between; align-items: center; width: 100%; margin-bottom: auto; }
+.gi-ic { width: 32px; height: 32px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.gi-w-t { font-size: 13px; font-weight: 600; color: var(--lbl2); margin-top: 14px; }
+.gi-w-v { font-size: 18px; font-weight: 800; letter-spacing: -.3px; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.gi-w-s { font-size: 12.5px; color: var(--lbl2); display: flex; align-items: center; gap: 5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 100%; }
+.gi-accent { background: linear-gradient(150deg, #0A84FF, #0060DF); color: #fff; box-shadow: 0 10px 22px rgba(10,132,255,.28); }
+.gi-accent .gi-w-t, .gi-accent .gi-w-s { color: rgba(255,255,255,.8); }
+.gi-accent .gi-ic { background: rgba(255,255,255,.22) !important; }
+.gi-done { background: linear-gradient(150deg, #30D158, #1FA347); box-shadow: 0 10px 22px rgba(48,209,88,.25); cursor: default; }
+.gi-alert { box-shadow: 0 0 0 2px #FF453A, 0 6px 18px rgba(255,69,58,.15); }
+.gi-alert .gi-w-v { color: #FF453A; }
+.gi-rate { display: inline-flex; align-items: center; gap: 3px; font-size: 13px; font-weight: 800; color: #FF9F0A; }
+.gi-dot { width: 7px; height: 7px; border-radius: 50%; background: #30D158; flex: none; display: inline-block; }
+.gi-dot.w { background: #FF9F0A; }
+/* секции и списки */
+.gi-sec { font-size: 13px; font-weight: 600; color: var(--lbl2); text-transform: uppercase; letter-spacing: .3px; margin: 22px 4px 8px; }
+.gi-card { background: var(--card); border-radius: 20px; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+.gi-last { padding: 14px; cursor: pointer; }
+.gi-last-h { display: flex; align-items: center; gap: 12px; color: var(--lbl2); }
+.gi-last-h .b { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.gi-last-h b { color: var(--text); font-size: 15px; }
+.gi-last-h span { font-size: 13px; }
+.gi-last-i { font-size: 14px; line-height: 1.45; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--sep); }
+.gi-list { overflow: hidden; }
+.gi-row { width: 100%; display: flex; align-items: center; gap: 12px; padding: 11px 14px; border: none; background: none; color: var(--text);
+  font: 500 15.5px inherit; font-family: inherit; text-align: left; cursor: pointer; text-decoration: none; position: relative; }
+.gi-row .b { flex: 1; }
+.gi-row svg:last-child { color: rgba(60,60,67,.3); }
+.gi-row + .gi-row:before { content: ""; position: absolute; left: 58px; right: 0; top: 0; height: 1px; background: var(--sep); }
+.gi-row:active { background: rgba(0,0,0,.04); }
+.gi-empty { text-align: center; padding: 26px 18px; background: var(--card); border-radius: 22px; }
+.gi-empty-i { width: 72px; height: 72px; margin: 0 auto 6px; border-radius: 20px; background: rgba(10,132,255,.1); color: #0A84FF; display: flex; align-items: center; justify-content: center; }
+/* iOS: нижняя панель, точки кошелька, остальные карточки */
+body.gi .nav { background: rgba(249,249,251,.82); border: 1px solid rgba(255,255,255,.7); box-shadow: 0 8px 30px rgba(0,0,0,.1);
+  -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); }
+body.gi.dark .nav { background: rgba(30,30,32,.82); border-color: rgba(255,255,255,.08); }
+body.gi .nav button { color: #8E8E93; font-size: 10.5px; }
+body.gi .nav button.on { color: #0A84FF; }
+body.gi .nav button b { display: flex; height: 26px; align-items: center; }
+body.gi .dots i.on { background: #0A84FF; }
+body.gi .g { background: var(--card); border-color: transparent; box-shadow: 0 1px 2px rgba(0,0,0,.05); -webkit-backdrop-filter: none; backdrop-filter: none; }
+body.gi h1 { letter-spacing: -.8px; }
+body.gi .btn { border-radius: 14px; background: linear-gradient(150deg, #0A84FF, #0060DF); }
+body.gi .btn.ghost { background: var(--card); color: #0A84FF; border: none; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+body.gi .pt-ask { border: none !important; box-shadow: 0 0 0 1.5px rgba(255,159,10,.5), 0 6px 18px rgba(255,159,10,.12); }
