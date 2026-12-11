@@ -6031,6 +6031,9 @@ def api_miniapp_garage():
     garage["owner"] = db.shop_owner_telegram(g.tg_id)
     for c in garage["cars"]:
         c["sale_ok"] = carhist.sale_allowed(g.tg_id, c.get("plate"))
+    import points  # карта точек и отзывы (вкладка «Точки», «Оцените визит»)
+    garage["points_on"] = points.client_enabled(g.tg_id)
+    garage["pending_reviews"] = points.pending_reviews(g.tg_id) if garage["points_on"] else []
     garage["ok"] = True
     return jsonify(garage)
 
@@ -6128,6 +6131,7 @@ MINIAPP_PAGE = """<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>OilBook</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="/static/m_points.css?v=1">
 <style>
   :root {
     --bg1: #F4F8FF; --bg2: #DCE8FB; --text: #0B1B3A; --hint: #5B6B86;
@@ -6264,9 +6268,11 @@ MINIAPP_PAGE = """<!DOCTYPE html>
 <nav class="nav g">
   <button id="nav-garage" class="on" onclick="go('garage')"><b>🚗</b><span id="navGarage"></span></button>
   <button id="nav-history" onclick="go('history')"><b>🕘</b><span id="navHistory"></span></button>
+  <button id="nav-points" onclick="go('points')" style="display:none"><b>📍</b><span id="navPoints"></span></button>
   <button id="nav-docs" onclick="go('docs')"><b>📄</b><span id="navDocs"></span></button>
 </nav>
 <div class="toast" id="toast"></div>
+<script src="/static/m_points.js?v=1"></script>
 <script>
 const TX = {{ ma_json|safe }};
 const tg = window.Telegram && window.Telegram.WebApp;
@@ -6279,7 +6285,9 @@ const WANT = (function () {
   let p = q.get('car') || '';
   const sp = tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param;
   if (!p && sp && sp.indexOf('car_') === 0) p = sp.slice(4);
-  return { car: p.toUpperCase(), tab: q.get('tab') || '' };
+  let oc = parseInt(q.get('oc') || '', 10);
+  if (!oc && sp && sp.indexOf('rate_') === 0) oc = parseInt(sp.slice(5), 10);
+  return { car: p.toUpperCase(), tab: q.get('tab') || (oc ? 'rate' : ''), oc: oc || 0 };
 })();
 
 function savedLang() { try { return localStorage.getItem('ma_lang'); } catch (e) { return null; } }
@@ -6339,11 +6347,17 @@ async function load() {
       if (i >= 0) S.idx = i;
     }
     if (['history', 'docs'].indexOf(WANT.tab) >= 0) S.tab = WANT.tab;
+    if (WANT.tab === 'points' && d.points_on) S.tab = 'points';
   } catch (e) { S.error = e.message === 'auth' ? 'auth' : 'load'; }
   render();
+  if (!S.error && WANT.tab === 'rate' && WANT.oc && window.PTS) { WANT.tab = ''; PTS.rate(WANT.oc); }
 }
 
-function go(tab) { haptic(); S.tab = tab; S.doc = null; S.sell = null; render(); window.scrollTo(0, 0); }
+function go(tab) {
+  haptic();
+  if (window.PTS && tab === 'points' && S.tab === 'points') PTS.reset();  // повторный тап по «Точки» — к списку
+  S.tab = tab; S.doc = null; S.sell = null; render(); window.scrollTo(0, 0);
+}
 function setBack(on) {
   if (!tg || !tg.BackButton) return;
   if (on) tg.BackButton.show(); else tg.BackButton.hide();
@@ -6355,7 +6369,10 @@ function render() {
   document.getElementById('navGarage').textContent = T('tab_garage');
   document.getElementById('navHistory').textContent = T('tab_history');
   document.getElementById('navDocs').textContent = T('tab_docs');
-  ['garage', 'history', 'docs'].forEach(t => document.getElementById('nav-' + t).classList.toggle('on', S.tab === t));
+  document.getElementById('navPoints').textContent = T('pt_tab');
+  document.getElementById('nav-points').style.display = S.data && S.data.points_on && window.PTS ? '' : 'none';
+  ['garage', 'history', 'points', 'docs'].forEach(t => document.getElementById('nav-' + t).classList.toggle('on', S.tab === t));
+  if (window.PTS) PTS.leave();
   const d = S.data;
   document.getElementById('hi').textContent = d && d.name ? `${T('hello')}, ${d.name} 👋` : '';
   const v = document.getElementById('view');
@@ -6369,8 +6386,9 @@ function render() {
   if (S.tab === 'garage' && S.sell) v.innerHTML = sellView();
   else if (S.tab === 'garage') { v.innerHTML = garageView(); bindWallet(); }
   else if (S.tab === 'history') v.innerHTML = historyView();
+  else if (S.tab === 'points' && window.PTS) { v.innerHTML = PTS.view(); PTS.after(); }
   else v.innerHTML = S.doc ? docForm(S.doc) : docsView();
-  setBack(!!S.doc || !!S.sell);
+  setBack(!!S.doc || !!S.sell || (window.PTS && PTS.canBack()));
 }
 
 function forecast(c) {
@@ -6431,6 +6449,7 @@ function garageView() {
   const booked = S.booked[c.plate];
   const soon = (d.docs || []).filter(x => x.days_left <= 30);
   return `${d.owner ? `<button class="lang" style="float:right;margin-top:10px;" onclick="location.href='/tg'">🛠 ${T('owner_panel')}</button>` : ''}<h1>${T('garage_title')}</h1>
+    ${window.PTS && d.points_on ? PTS.banner() : ''}
     <div class="wallet ${many ? 'many' : ''}" id="wallet">${d.cars.map(walletCard).join('')}</div>
     ${many ? `<div class="dots">${d.cars.map((_, i) => `<i class="${i === S.idx ? 'on' : ''}"></i>`).join('')}</div>` : ''}
     <div style="margin-top:12px;"><span class="pill ${f.cls}">${f.pill}</span></div>
@@ -6632,7 +6651,10 @@ function editDoc(i) {
   S.doc = i >= 0 ? Object.assign({}, S.data.docs[i]) : { kind: 'insurance', title: '', plate: plates.length === 1 ? plates[0] : '', expires_on: '' };
   render(); window.scrollTo(0, 0);
 }
-function closeView() { S.doc = null; S.sell = null; render(); window.scrollTo(0, 0); }
+function closeView() {
+  if (window.PTS && PTS.canBack()) { PTS.back(); return; }
+  S.doc = null; S.sell = null; render(); window.scrollTo(0, 0);
+}
 function keepForm() {
   const t = document.getElementById('docTitle'), p = document.getElementById('docPlate'), d = document.getElementById('docDate');
   if (t) S.doc.title = t.value;
@@ -6743,6 +6765,11 @@ def run_webapp():
             demo_seed.seed_winback_all()  # «Возврат клиентов» на пробной сети — один раз
         except Exception as e:
             logger.error(f"Пробные данные «Возврат клиентов» не добавлены: {e}")
+        try:
+            import demo_seed
+            demo_seed.seed_points_all()  # карта точек и отзывы на пробной сети — один раз
+        except Exception as e:
+            logger.error(f"Пробные данные карты точек не добавлены: {e}")
     threading.Thread(target=_ensure_test_account, daemon=True).start()
     # живой демо-аккаунт для посетителей сайта: собирается каждую ночь, днём пополняется
     try:
@@ -6790,6 +6817,7 @@ import queue_routes  # noqa: E402,F401  («Машина готова» и жив
 import demo_routes  # noqa: E402,F401  (живой демо-аккаунт для посетителей сайта: /demo)
 import home_routes  # noqa: E402,F401  («Главная»: сводка точки, вариант A «Светлый 3D»)
 import returned_routes  # noqa: E402,F401  («Возврат клиентов»: «OilBook вам вернул» и авто-возврат)
+import points_routes  # noqa: E402,F401  (карта точек OilBook и отзывы водителей)
 
 
 if __name__ == "__main__":
