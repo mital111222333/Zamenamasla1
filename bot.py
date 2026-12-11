@@ -42,6 +42,7 @@ import widgets
 import backup_store
 import digest
 import winback
+import points
 import webapp
 import i18n
 import sms
@@ -1075,6 +1076,74 @@ async def send_winbacks(context: ContextTypes.DEFAULT_TYPE):
         logger.info(f"Авто-возврат: отправлено {sent} из {len(items)}")
 
 
+# ============ Карта точек и отзывы: «Оцените обслуживание» (points.py) ============
+
+def _rate_link(oc_id):
+    url = miniapp_url()
+    return f"{url}?oc={int(oc_id)}" if url else None
+
+
+def _review_keyboard(oc_id, lang):
+    rows = [[InlineKeyboardButton(f"{n}⭐", callback_data=f"rv:{int(oc_id)}:{n}") for n in range(1, 6)]]
+    link = _rate_link(oc_id)
+    if link:
+        rows.append([InlineKeyboardButton(i18n.t("bot_rv_more", lang), web_app=WebAppInfo(url=link))])
+    return InlineKeyboardMarkup(rows)
+
+
+async def send_review_asks(context: ContextTypes.DEFAULT_TYPE):
+    """Каждые 10 минут: через час после замены — «Оцените обслуживание»
+    (один раз на визит). Ночью не пишем: только 9:00–21:00 по Ташкенту."""
+    hour = datetime.now(DIGEST_TZ).hour
+    if not 9 <= hour < 21:
+        return
+    items = await asyncio.to_thread(points.due_asks)
+    for it in items:
+        lang = it["lang"] if it["lang"] in ("ru", "uz") else "ru"
+        try:
+            await context.bot.send_message(chat_id=it["telegram_id"],
+                                           text=i18n.t("bot_rv_ask", lang, shop=it["shop_name"] or "", plate=it["plate"]),
+                                           reply_markup=_review_keyboard(it["oc_id"], lang))
+        except Forbidden:
+            pass  # клиент остановил бота — больше не спрашиваем
+        except Exception as e:
+            logger.warning(f"Просьба оценить визит {it['oc_id']} не отправлена: {e}")
+            continue
+        await asyncio.to_thread(points.mark_asked, it["oc_id"], it["telegram_id"])
+        await asyncio.sleep(0.05)
+
+
+async def review_button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Звёзды под сообщением «Оцените обслуживание»: сохраняем оценку сразу,
+    дальше — кнопка «Добавить пару слов» (метки и комментарий в «Мой гараж»)."""
+    query = update.callback_query
+    try:
+        _, oc, n = query.data.split(":")
+        oc_id, rating = int(oc), int(n)
+    except (ValueError, AttributeError):
+        await query.answer()
+        return
+    lang = await asyncio.to_thread(db.client_lang_by_telegram, query.from_user.id)
+    res = await asyncio.to_thread(points.save_review, query.from_user.id, oc_id, rating)
+    if not res.get("ok"):
+        await query.answer(i18n.t("bot_rv_late" if res.get("error") == "too_late" else "bot_rv_fail", lang), show_alert=True)
+        return
+    await query.answer("⭐" * rating)
+    await asyncio.to_thread(webapp_notify_low, res)
+    text = i18n.t("bot_rv_thanks_low" if rating <= 3 else "bot_rv_thanks", lang, stars="⭐" * rating)
+    link = _rate_link(oc_id)
+    kb = InlineKeyboardMarkup([[InlineKeyboardButton(i18n.t("bot_rv_words", lang), web_app=WebAppInfo(url=link))]]) if link else None
+    try:
+        await query.edit_message_text(text, reply_markup=kb)
+    except Exception:
+        pass
+
+
+def webapp_notify_low(res):
+    import points_routes
+    points_routes.notify_low(res)
+
+
 def _returned_keyboard(lang):
     base = (webapp.PUBLIC_URL or "").rstrip("/")
     if not base.startswith("https://"):
@@ -1500,6 +1569,7 @@ def main():
     app.add_handler(CallbackQueryHandler(sub_payment_callback, pattern="^subpay:"))
     app.add_handler(CallbackQueryHandler(registration_decide_callback, pattern="^reg:"))
     app.add_handler(CallbackQueryHandler(digest_off_callback, pattern="^digest:"))
+    app.add_handler(CallbackQueryHandler(review_button_callback, pattern="^rv:"))
     app.add_handler(CommandHandler("svodka", digest_on_command))
     app.add_handler(MessageHandler(filters.CONTACT, registration_contact))
     app.add_handler(MessageHandler(filters.LOCATION, registration_location))
@@ -1524,6 +1594,8 @@ def main():
     # «OilBook вам вернул»: авто-возврат пропавших — 11:00, отчёт за месяц — 1-го числа в 9:00
     job_queue.run_daily(send_winbacks, time=dtime(hour=11, minute=0, tzinfo=DIGEST_TZ))
     job_queue.run_daily(send_returned_reports, time=dtime(hour=9, minute=0, tzinfo=DIGEST_TZ))
+    # карта точек: через час после замены — «Оцените обслуживание» (9:00–21:00)
+    job_queue.run_repeating(send_review_asks, interval=600, first=240)
 
     app.add_error_handler(on_error)
 

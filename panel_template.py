@@ -5716,7 +5716,89 @@ async function loadMyShop() {
         <a href="/download/plate-agent.zip" style="display:inline-flex; align-items:center; gap:6px; height:40px; padding:0 14px; border-radius:10px; border:1px solid var(--border); background:#fff; color:var(--blue); font-weight:600; font-size:14px; text-decoration:none;"><i class="fa-solid fa-download"></i> ${escapeHtml(T.myshop_agent_btn)}</a>`}
       </div>` : ''}
       ${RECEIPT_PRINT ? prnGuideBlock() : ''}
+      <div id="ms_rev_${s.id}"></div>
     </div>`).join('');
+  loadShopReviews(seq);
+}
+// ---------- Карта OilBook и отзывы водителей (points.py): показывать на карте, ответ владельца ----------
+let RV_DATA = {};
+function rvStars(n) {
+  let h = '';
+  for (let i = 1; i <= 5; i++) h += `<i class="fa-solid fa-star" style="color:${i <= Math.round(n || 0) ? '#F5A524' : '#D5DCE6'}; font-size:12px;"></i>`;
+  return h;
+}
+function rvTag(t) { return T['prv_tag_' + t] || t; }
+async function loadShopReviews(seq) {
+  let d;
+  try { d = await (await fetch('/api/my_shop/reviews', { credentials: 'same-origin' })).json(); } catch (e) { return; }
+  if (seq !== MYSHOP_SEQ || !d || !d.ok || !d.enabled) return;
+  RV_DATA = {};
+  d.shops.forEach(s => { RV_DATA[s.shop_id] = s; renderShopReviews(s, d.top_rule || {}); });
+}
+function renderShopReviews(s, rule) {
+  const box = document.getElementById('ms_rev_' + s.shop_id);
+  if (!box) return;
+  const left = Math.max(0, (rule.n || 30) - (s.n90 || 0));
+  const topLine = s.top
+    ? `<span style="display:inline-flex; align-items:center; gap:4px; height:24px; padding:0 9px; border-radius:12px; background:#0B1B3A; color:#fff; font-size:12px; font-weight:700;"><i class="fa-solid fa-star" style="color:#F5A524;"></i> Top OilBook</span>`
+    : `<span class="hint-text">${escapeHtml(staffFmt(T.prv_top_need, { avg: String(rule.avg || 4.7).replace('.', ','), n: rule.n || 30, d: rule.days || 90, left: left }))}</span>`;
+  const list = (s.reviews || []).slice(0, 15).map(r => `
+    <div style="padding:12px 0; border-top:1px solid var(--border);">
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">${rvStars(r.rating)}
+        <b style="font-size:14px; color:var(--text);">${escapeHtml(r.author || T.prv_driver)}</b>
+        <span class="hint-text" style="margin:0;">${escapeHtml([r.car, r.date].filter(Boolean).join(' · '))}</span></div>
+      ${r.tags.length ? `<div style="display:flex; gap:5px; flex-wrap:wrap; margin-top:6px;">${r.tags.map(t => `<span style="font-size:12px; font-weight:600; background:rgba(10,132,255,.08); color:var(--text); border-radius:9px; padding:3px 8px;">${escapeHtml(rvTag(t))}</span>`).join('')}</div>` : ''}
+      ${r.comment ? `<div style="font-size:14px; line-height:1.45; color:var(--text); margin-top:6px;">${escapeHtml(r.comment)}</div>` : ''}
+      ${r.reply
+        ? `<div style="margin-top:8px; padding:9px 11px; border-radius:10px; background:rgba(10,132,255,.07); font-size:13.5px; color:var(--text);"><b style="display:block; font-size:12px; color:var(--blue);">${escapeHtml(T.prv_your_reply)}</b>${escapeHtml(r.reply)}
+           <button type="button" style="display:block; margin-top:6px; border:0; background:none; color:var(--blue); font-weight:600; font-size:13px; padding:0; cursor:pointer; font-family:inherit;" onclick="rvEdit(${s.shop_id}, ${r.id})">${escapeHtml(T.prv_edit_reply)}</button></div>`
+        : `<button type="button" style="margin-top:8px; height:36px; padding:0 12px; border-radius:10px; border:1px solid var(--border); background:#fff; color:var(--blue); font-weight:600; font-size:13px; cursor:pointer; font-family:inherit;" onclick="rvEdit(${s.shop_id}, ${r.id})"><i class="fa-regular fa-comment"></i> ${escapeHtml(T.prv_reply_btn)}</button>`}
+      <div id="rv_form_${r.id}"></div>
+    </div>`).join('');
+  box.innerHTML = `<div style="margin-top:18px; padding-top:14px; border-top:1px solid var(--border);">
+    <div style="font-weight:700; color:var(--text);"><i class="fa-solid fa-star" style="color:#F5A524;"></i> ${escapeHtml(T.prv_title)}</div>
+    <label style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin:10px 0 4px; cursor:pointer;">
+      <span style="font-size:14px; color:var(--text);">${escapeHtml(T.prv_show_on_map)}</span>
+      <input type="checkbox" ${s.show_on_map ? 'checked' : ''} onchange="rvMap(${s.shop_id}, this)" style="width:22px; height:22px; flex:none;"></label>
+    <div class="hint-text" style="margin:0 0 10px;">${escapeHtml(s.has_location ? T.prv_map_hint : T.prv_map_noloc)}</div>
+    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:6px;">
+      ${s.n ? `<b style="font-size:22px; color:var(--text);">${String(s.rating).replace('.', ',')}</b>${rvStars(s.rating)}<span class="hint-text" style="margin:0;">${escapeHtml(staffFmt(T.prv_count, { n: s.n }))}</span>` : `<span class="hint-text" style="margin:0;">${escapeHtml(T.prv_none)}</span>`}
+    </div>
+    <div style="margin-bottom:8px;">${topLine}</div>
+    <div class="hint-text" style="margin:0 0 6px;">${escapeHtml(T.prv_rules)}</div>
+    ${list}
+  </div>`;
+}
+function rvEdit(shopId, rid) {
+  const s = RV_DATA[shopId] || {};
+  const r = (s.reviews || []).find(x => x.id === rid) || {};
+  const box = document.getElementById('rv_form_' + rid);
+  if (!box) return;
+  box.innerHTML = `<div style="margin-top:8px;">
+    <textarea id="rv_ta_${rid}" rows="3" maxlength="500" style="width:100%; box-sizing:border-box; padding:10px; border-radius:10px; border:1px solid var(--border); font:inherit; font-size:14px;" placeholder="${escapeHtml(T.prv_reply_ph)}">${escapeHtml(r.reply || '')}</textarea>
+    <button class="submit" style="margin-top:6px;" onclick="rvSave(${shopId}, ${rid})">${escapeHtml(T.prv_reply_send)}</button></div>`;
+  const ta = document.getElementById('rv_ta_' + rid);
+  if (ta) ta.focus();
+}
+async function rvSave(shopId, rid) {
+  const ta = document.getElementById('rv_ta_' + rid);
+  let d;
+  try {
+    d = await (await fetch(`/api/my_shop/reviews/${rid}/reply`, { method: 'POST', credentials: 'same-origin',
+      headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ text: ta ? ta.value : '' }) })).json();
+  } catch (e) { d = null; }
+  if (!d || !d.ok) { showMsg(T.msg_error, false); return; }
+  showMsg(T.prv_reply_saved, true);
+  loadShopReviews(MYSHOP_SEQ);
+}
+async function rvMap(shopId, el) {
+  let d;
+  try {
+    d = await (await fetch(`/api/my_shop/${shopId}/map`, { method: 'POST', credentials: 'same-origin',
+      headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ on: el.checked }) })).json();
+  } catch (e) { d = null; }
+  if (!d || !d.ok) { el.checked = !el.checked; showMsg(T.msg_error, false); return; }
+  showMsg(el.checked ? T.prv_map_on : T.prv_map_off, true);
 }
 // ---------- Чековый принтер 80 мм: пошаговая инструкция с картинками (UZ/RU) ----------
 function prnGuideBlock() {

@@ -323,6 +323,7 @@ def init_db():
         _migrate_used_oil(conn)
         _migrate_winback(conn)
         _migrate_carhist(conn)
+        _migrate_points(conn)
         _oc_cols = {r[1] for r in conn.execute("PRAGMA table_info(oil_changes)").fetchall()}
         if "offline_saved" not in _oc_cols:
             # 1 — замену внесли без интернета, на сервер она пришла позже
@@ -12136,4 +12137,46 @@ def _migrate_carhist(conn):
     )
     """)
     conn.execute("CREATE INDEX IF NOT EXISTS idx_sale_links_plate ON sale_links(plate, tg_id)")
+    conn.commit()
+
+
+# ---------- Карта точек OilBook и отзывы водителей (логика — points.py) ----------
+#   shops.show_on_map — точка показывается водителям на карте (1 по умолчанию;
+#     без локации на карте её всё равно нет);
+#   reviews — оценка 1–5 за ОДИН реальный визит (oil_change_id уникален):
+#     метки, комментарий, ответ владельца, hidden — скрыл платформенный админ;
+#   review_asks — кому бот уже прислал «Оцените обслуживание» (один раз на визит).
+
+def _migrate_points(conn):
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(shops)").fetchall()}
+    if "show_on_map" not in cols:
+        conn.execute("ALTER TABLE shops ADD COLUMN show_on_map INTEGER DEFAULT 1")
+    conn.execute("""
+    CREATE TABLE IF NOT EXISTS reviews (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        shop_id INTEGER NOT NULL,
+        oil_change_id INTEGER NOT NULL UNIQUE,
+        car_id INTEGER,
+        tg_id INTEGER NOT NULL,
+        rating INTEGER NOT NULL,
+        tags TEXT,
+        comment TEXT,
+        author TEXT,
+        car_label TEXT,
+        reply TEXT,
+        reply_at TEXT,
+        hidden INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT
+    )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_reviews_shop ON reviews(shop_id, created_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_reviews_tg ON reviews(tg_id)")
+    conn.execute("""
+    CREATE TABLE IF NOT EXISTS review_asks (
+        oil_change_id INTEGER PRIMARY KEY,
+        tg_id INTEGER NOT NULL,
+        sent_at TEXT NOT NULL
+    )
+    """)
     conn.commit()

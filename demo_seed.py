@@ -8,6 +8,7 @@
 машин, история замен за 90 дней (с разной выручкой по дням и часам — чтобы
 были графики), оплаты наличными / картой / в долг, расходы, очередь.
 """
+import json
 import random
 from datetime import datetime, timedelta
 
@@ -493,4 +494,87 @@ def seed_winback_all() -> int:
             if conn.execute(f"SELECT 1 FROM nudge_log WHERE shop_id IN ({','.join('?' * len(ids))}) LIMIT 1", ids).fetchone():
                 continue
         total += seed_winback(ids, random.Random(h))
+    return total
+
+
+# ---------- Карта точек и отзывы (points.py): пробные данные ----------
+_PT_COMMENTS_GOOD = [
+    "Поменяли масло и фильтр быстро, показали старый фильтр.",
+    "Мастер сам напомнил про масло в коробке. Спасибо!",
+    "Tez va sifatli, narxi ham halol.",
+    "Чисто, вежливо, без навязывания лишнего.",
+    "Ustalar xushmuomala, hammasini tushuntirib berishdi.",
+    None, None, None,
+]
+_PT_COMMENTS_BAD = ["Ждал 40 минут, хотя сказали 15.", "Navbat uzoq bo'ldi."]
+
+
+def seed_points(shop_ids: list, rnd=None) -> int:
+    """Координаты (Андижан) и отзывы для пробной сети, чтобы на карте и в
+    рейтинге было что посмотреть. Только демо-точки; координаты — только
+    если их ещё нет. tg_id у пробных отзывов отрицательный — это не люди."""
+    rnd = rnd or random.Random(11)
+    base = [(40.7821, 72.3442), (40.7930, 72.3610), (40.7712, 72.3301), (40.7655, 72.3560), (40.8010, 72.3350)]
+    plan = [(36, 0.92), (18, 0.6), (9, 0.35), (6, 0.5), (4, 0.5)]   # отзывов, доля пятёрок
+    n = 0
+    now = datetime.now()
+    with db.get_conn() as conn:
+        for i, sid in enumerate(shop_ids):
+            sh = conn.execute("SELECT * FROM shops WHERE id=? AND COALESCE(is_demo,0)=1", (sid,)).fetchone()
+            if not sh:
+                continue
+            if sh["lat"] is None or sh["lon"] is None:
+                la, lo = base[i % len(base)]
+                conn.execute("UPDATE shops SET lat=?, lon=?, address=COALESCE(NULLIF(address, ''), ?), "
+                             "hours=COALESCE(NULLIF(hours, ''), '09:00–21:00') WHERE id=?",
+                             (la, lo, ["Андижан, ул. Навои, 45", "Андижан, пр. Бабура, 12", "Андижан, ул. Машраба, 7",
+                                       "Андижан, ул. Фитрата, 30", "Андижан, ул. Ал-Фаргоний, 3"][i % 5], sid))
+            want, p5 = plan[min(i, len(plan) - 1)]
+            rows = conn.execute("""
+                SELECT oc.id, oc.car_id, cl.full_name, c.car_brand, c.car_model, cl.id AS cid
+                FROM oil_changes oc JOIN cars c ON c.id = oc.car_id JOIN clients cl ON cl.id = c.client_id
+                LEFT JOIN reviews rv ON rv.oil_change_id = oc.id
+                WHERE c.shop_id=? AND c.plate_number <> ? AND rv.id IS NULL
+                ORDER BY oc.id DESC LIMIT ?
+            """, (sid, db.WALKIN_PLATE, want)).fetchall()
+            for k, r in enumerate(rows):
+                x = rnd.random()
+                rating = 5 if x < p5 else (4 if x < p5 + (1 - p5) * 0.7 else 3)
+                if i == 0 and k == 4:
+                    rating = 3
+                good = rating >= 4
+                tags = rnd.sample(["fast", "polite", "fair", "clean", "explained"], rnd.randint(1, 3)) if good \
+                    else rnd.sample(["slow", "pricey"], 1)
+                comment = rnd.choice(_PT_COMMENTS_GOOD) if good else rnd.choice(_PT_COMMENTS_BAD)
+                reply = reply_at = None
+                if not good:
+                    reply = "Извините за ожидание. Добавили второго мастера на вечер — в следующий раз скидка 10%."
+                created = now - timedelta(days=rnd.randint(1, 80), hours=rnd.randint(0, 9))
+                if reply:
+                    reply_at = (created + timedelta(hours=3)).strftime("%Y-%m-%d %H:%M:%S")
+                parts = (r["full_name"] or "").split()
+                author = (parts[0] + (" " + parts[1][0] + "." if len(parts) > 1 else "")) if parts else ""
+                car = " ".join(x for x in (r["car_brand"], r["car_model"]) if x) or None
+                conn.execute("""INSERT OR IGNORE INTO reviews (shop_id, oil_change_id, car_id, tg_id, rating, tags,
+                                comment, author, car_label, reply, reply_at, created_at)
+                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                             (sid, r["id"], r["car_id"], -int(r["cid"]), rating, json.dumps(tags), comment, author, car,
+                              reply, reply_at, created.strftime("%Y-%m-%d %H:%M:%S")))
+                n += 1
+        conn.commit()
+    return n
+
+
+def seed_points_all() -> int:
+    """Один раз для пробных сетей (кроме публичного демо)."""
+    total = 0
+    with db.get_conn() as conn:
+        heads = [r[0] for r in conn.execute(
+            "SELECT id FROM shops WHERE COALESCE(is_demo,0)=1 AND role='shop' AND username NOT LIKE 'demo\\_%' ESCAPE '\\'").fetchall()]
+    for h in heads:
+        with db.get_conn() as conn:
+            ids = [h] + [r[0] for r in conn.execute("SELECT id FROM shops WHERE parent_shop_id=? ORDER BY id", (h,)).fetchall()]
+            if conn.execute(f"SELECT 1 FROM reviews WHERE shop_id IN ({','.join('?' * len(ids))}) LIMIT 1", ids).fetchone():
+                continue
+        total += seed_points(ids, random.Random(h))
     return total

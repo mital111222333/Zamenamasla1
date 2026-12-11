@@ -794,6 +794,17 @@ if ('serviceWorker' in navigator) {
       <div id="betaDemoResult" style="margin-top:10px;"></div>
     </div>
   </details>
+  <details class="adm-sec" id="secReviews">
+    <summary>
+      <span class="ic" style="background:#FFF7E6; color:#B45309;"><i class="fa-solid fa-star"></i></span>
+      <span>Отзывы водителей<span class="sub">скрыть оскорбление — только здесь</span></span>
+      <i class="fa-solid fa-chevron-down chev"></i>
+    </summary>
+    <div class="sec-body">
+      <p class="hint-text" style="margin-top:0;">Последние отзывы с комментарием или ответом владельца. Точки удалить отзыв не могут. Скрытый отзыв не виден водителям и не входит в рейтинг; вернуть — той же кнопкой.</p>
+      <div id="reviewsList"><div class="hint-text">Загружаю…</div></div>
+    </div>
+  </details>
   <details class="adm-sec" id="secBackup" open>
     <summary>
       <span class="ic" style="background:#EFF6FF; color:var(--blue);"><i class="fa-solid fa-box-archive"></i></span>
@@ -2488,6 +2499,26 @@ async function betaCreateDemo(btn) {
   btn.disabled = false;
 }
 document.addEventListener('DOMContentLoaded', loadBeta);
+// ---------- Отзывы водителей: скрыть оскорбительный ----------
+async function loadAdminReviews() {
+  let d;
+  try { d = await (await fetch('/api/admin/reviews')).json(); } catch (e) { return; }
+  const box = document.getElementById('reviewsList');
+  if (!box || !d || !d.ok) return;
+  box.innerHTML = d.reviews.length ? d.reviews.map(r => `
+    <div style="border:1px solid var(--border); border-radius:12px; padding:10px 12px; margin-bottom:8px; ${r.hidden ? 'opacity:.55;' : ''}">
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;"><b>${'★'.repeat(r.rating)}</b>
+        <span>${escapeHtml(r.shop_name || '')}</span><span class="hint-text">${escapeHtml(r.author || '')} · ${escapeHtml(String(r.created_at || '').slice(0, 10))}</span>
+        <button class="badge ${r.hidden ? 'active' : 'inactive'}" style="margin-left:auto;" onclick="adminHideReview(${r.id}, ${r.hidden ? 0 : 1})">${r.hidden ? 'Вернуть' : 'Скрыть'}</button></div>
+      ${r.comment ? `<div style="margin-top:6px;">${escapeHtml(r.comment)}</div>` : ''}
+      ${r.reply ? `<div class="hint-text" style="margin-top:6px;">Ответ точки: ${escapeHtml(r.reply)}</div>` : ''}
+    </div>`).join('') : '<div class="hint-text">Отзывов с комментариями пока нет.</div>';
+}
+async function adminHideReview(id, hidden) {
+  await fetch(`/api/admin/reviews/${id}/hide`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hidden: !!hidden }) });
+  loadAdminReviews();
+}
+document.addEventListener('DOMContentLoaded', loadAdminReviews);
 async function triggerBackupNow() {
   const btn = event.target;
   const resultEl = document.getElementById('backupResult');
