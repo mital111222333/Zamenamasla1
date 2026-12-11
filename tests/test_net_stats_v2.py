@@ -144,4 +144,4 @@ def test_idle_rule(net):
 def test_flag_and_template(net):
     import features
     assert "net_stats_v2" in features.FEATURES
-    assert features.FEATURES["net_stats_v2"]["default"] == "beta"
+    assert features.FEATURES["net_stats_v2"]["default"] == "all"
