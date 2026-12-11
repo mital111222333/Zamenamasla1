@@ -1412,6 +1412,22 @@ if ('serviceWorker' in navigator) {
   .dp-plot .ln { animation:dpReveal 1.1s cubic-bezier(.22,1,.36,1) both; }
   .dp-plot .ar, .dp-dot { animation:dpFade .8s ease .3s both; }
   /* одна карточка «Неделя / Месяц / Год» */
+  .pc-tabs.ns-seg { grid-template-columns:repeat(4, minmax(0, 1fr)); margin-bottom:12px; }
+  .ns-chips { margin:4px 0 10px; }
+  .ns-row { display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid #F1F5F9; cursor:pointer; }
+  .ns-row:first-of-type { border-top:0; }
+  .ns-rk { width:26px; height:26px; border-radius:8px; color:#fff; font-size:12.5px; font-weight:800; display:grid; place-items:center; flex:none; }
+  .ns-nm { flex:1; min-width:0; }
+  .ns-nm b { display:block; font-size:14.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text); }
+  .ns-nm small { display:block; font-size:12px; color:#94A3B8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ns-bar { height:6px; background:#F1F5F9; border-radius:3px; margin-top:6px; overflow:hidden; }
+  .ns-bar i { display:block; height:100%; border-radius:3px; transform-origin:left; animation:nsGrow .7s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes nsGrow { from { transform:scaleX(0); } to { transform:scaleX(1); } }
+  .ns-am { text-align:right; font-size:15px; font-weight:800; color:var(--text); white-space:nowrap; }
+  .ns-am .st-badge { margin-top:3px; }
+  .ns-warn { display:flex; gap:8px; background:#FFF7ED; border:1px solid #FED7AA; color:#9A3412; border-radius:12px; padding:9px 11px; font-size:13px; margin-top:8px; line-height:1.35; }
+  .ns-tot { font-size:12.5px; color:#64748B; margin-bottom:6px; }
+  @media (prefers-reduced-motion: reduce) { .ns-bar i { animation:none; } }
   .pc-tabs { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:4px; padding:4px; border-radius:14px; background:#F1F5F9; margin-bottom:10px; }
   .pc-tabs button { height:40px; border:0; border-radius:11px; background:transparent; color:#475569; font-family:inherit; font-size:14.5px; font-weight:700; cursor:pointer; transition:background .2s, color .2s; }
   .pc-tabs button.on { background:#0F52BA; color:#fff; box-shadow:0 4px 12px rgba(15,82,186,.28); }
@@ -3439,6 +3455,7 @@ if ('serviceWorker' in navigator) {
       <div class="subtab active" id="substat-own" onclick="showStatsSubTab('own')">{{ T.stats_sub_own }}</div>
       <div class="subtab" id="substat-branches" onclick="showStatsSubTab('branches')" style="display:none;">{{ T.stats_sub_branches }}</div>
     </div>
+    {% if net_v2 %}<div class="brand-chips ns-chips" id="nsChips" style="display:none;"></div>{% endif %}
 
     <div id="statsOwnView">
       {% if dirs.tire or dirs.part %}
@@ -3523,19 +3540,26 @@ if ('serviceWorker' in navigator) {
 
     <div id="statsBranchesView" style="display:none;">
       <div id="statsAggregated">
-        <div class="card">
-          <label style="font-size:15px; color:var(--text); font-weight:600; display:block; margin-bottom:4px;">{{ T.net_compare_title }}</label>
+        {% if net_v2 %}
+        <div class="pc-tabs ns-seg" id="nsPeriod" role="tablist"></div>
+        <div id="netStatsGrid">{{ T.stats_loading }}</div>
+        <div class="card ns-rate" id="nsRating" style="margin-top:16px;">{{ T.stats_loading }}</div>
+        {% endif %}
+        <div class="card" id="netCompareCard"{% if net_v2 %} style="margin-top:16px;"{% endif %}>
+          <label style="font-size:15px; color:var(--text); font-weight:600; display:block; margin-bottom:4px;">{% if net_v2 %}{{ T.ns_table_title }}{% else %}{{ T.net_compare_title }}{% endif %}</label>
           <div class="hint-text" style="margin-bottom:12px;">{{ T.net_compare_hint }}</div>
-          <div class="brand-period" id="netComparePeriod"></div>
+          <div class="brand-period" id="netComparePeriod"{% if net_v2 %} style="display:none;"{% endif %}></div>
           <div id="netCompareBody">{{ T.stats_loading }}</div>
           <div class="net-cmp-chart-wrap" id="netCompareChartWrap"><canvas id="netCompareChart"></canvas></div>
         </div>
 
+        {% if not net_v2 %}
         <div class="net-detail-head" id="netDetailHead">
           <div class="net-detail-title">{{ T.net_detail_title }}</div>
           <div class="brand-chips" id="netScopeChips"></div>
         </div>
         <div id="netStatsGrid">{{ T.stats_loading }}</div>
+        {% endif %}
 
         <div class="card" style="margin-top:16px; background:linear-gradient(135deg, #F0FDF4, #ECFDF5); border-color:#86EFAC;">
           <label style="font-size:15px; color:var(--text); font-weight:600; display:block; margin-bottom:10px;">{{ T.dash_net_profit_title }}</label>
@@ -4255,6 +4279,7 @@ const BONUS_ON = {{ bonus_items|tojson }};  // бонус клиенту тов�
 const DIRS = {{ dirs|tojson }};
 const DIRS_ON = !!(DIRS.tire || DIRS.part);  // «Склад магазина»: основной склад + магазин
 const IS_BRANCH = {{ is_branch|tojson }};
+const NET_V2 = {{ (net_v2 or false)|tojson }};  // новая статистика сети: выбор точки + «Сегодня» у филиалов
 const IS_EMP_TEAM = {{ is_employee|tojson }};
 const MY_EMP_ID = {{ my_employee_id|tojson }};
 const IS_EMPLOYEE = {{ is_employee|tojson }};
@@ -9541,7 +9566,7 @@ function renderPeriodCard(id) {
   const tabs = `<div class="pc-tabs" role="tablist">${ST_PERIODS().map(([key]) =>
     `<button type="button" role="tab" aria-selected="${key === k}" class="${key === k ? 'on' : ''}" onclick="setStPeriod('${id}', '${key}')">${T['st_tab_' + key]}</button>`).join('')}</div>`;
   return renderStatCard({
-    id, head: tabs, label: per[1], d: c.stats[k], cmp: c.cmp && c.cmp[k], cmpNote: per[2],
+    id, head: c.noTabs ? `<div class="st-label">${per[1]}</div>` : tabs, label: per[1], d: c.stats[k], cmp: c.cmp && c.cmp[k], cmpNote: per[2],
     chart: renderPeriodBars(k, c.series ? c.series[k] : null),
     profit: c.profit ? c.profit[k] : null, profitUsd: c.profit && c.profit.usd ? c.profit.usd[k] : null,
     orange: c.orange,
@@ -9566,7 +9591,10 @@ function spTodayDate() {
   return `${d.getDate()} ${mon}, ${wd}`;
 }
 
-function renderTodayPulse(s, profit) {
+function renderTodayPulse(s, profit, o) {
+  o = o || {};
+  const px = o.pfx || '';
+  const dayBtn = o.noDetails ? '' : `<button type="button" class="st-day-btn" onclick="openDayDetails(${o.scope ? `'${o.scope}'` : ''})"><i class="fa-solid fa-list-ul"></i> ${T.dd_btn}</button>`;
   const d = s.today || {}, y = s.yesterday || {};
   const cl = d.clients || { total: 0, new: 0, returning: 0 };
   const pT = profit ? profit.today : null, pY = profit ? profit.yesterday : null;
@@ -9589,18 +9617,18 @@ function renderTodayPulse(s, profit) {
         <span class="s">${ySub(fmtShort((y.cash || 0) + (y.card || 0) + (y.repaid || 0)))}</span></div>`,
   ].join('');
   return `
-    <div class="dp" id="stPulse">
+    <div class="dp" id="${px ? px + 'Pulse' : 'stPulse'}">
       <div>
-        <div class="dp-label">${T.stats_today} · ${escapeHtml(spTodayDate())}</div>
+        <div class="dp-label">${o.label ? escapeHtml(o.label) + ' · ' : ''}${T.stats_today} · ${escapeHtml(spTodayDate())}</div>
         <div class="dp-head">
           <div class="dp-amount st-today-amount">${fmtNum(d.total)}<small>${T.currency}</small></div>
-          <button type="button" class="st-day-btn" onclick="openDayDetails()"><i class="fa-solid fa-list-ul"></i> ${T.dd_btn}</button>
+          ${dayBtn}
         </div>
       </div>
-      <div class="dp-cmp" id="dpCmp"></div>
-      <div id="dpChart"><div class="dp-skel"></div></div>
+      <div class="dp-cmp" id="${px}dpCmp"></div>
+      <div id="${px}dpChart"><div class="dp-skel"></div></div>
       <div class="dp-tiles">${tiles}</div>
-      <div id="dpMix"></div>
+      <div id="${px}dpMix"></div>
       ${(cash || card || debtOut) ? `
       <div>
         <div class="dp-sec"><span>${T.st_payment}</span></div>
@@ -9608,11 +9636,12 @@ function renderTodayPulse(s, profit) {
         <div class="st-legend" style="font-size:12.5px; margin-top:7px;"><span style="--dot:#22C55E;">${T.st_cash} ${fmtShort(cash)}</span><span style="--dot:#6366F1;">${T.st_card} ${fmtShort(card)}</span>${debtOut ? `<span style="--dot:#F59E0B;">${T.st_debt_part} ${fmtShort(debtOut)}</span>` : ''}</div>
       </div>` : ''}
       ${note ? `<div class="st-money-note" style="margin:0;">${note}</div>` : ''}
-      <div id="dpMasters"></div>
+      <div id="${px}dpMasters"></div>
     </div>`;
 }
 
-function spChartHtml(h) {
+function spChartHtml(h, gid) {
+  gid = gid || 'dpGrad';
   const n = (h.today || []).length;
   if (!n) return '';
   const W = 300, H = 110;
@@ -9633,10 +9662,10 @@ function spChartHtml(h) {
     <div class="dp-leg"><span><i></i>${T.stats_today}</span><span><i class="y"></i>${T.dp_yday_cap}</span></div>
     <div class="dp-plot" role="img" aria-label="${escapeHtml(T.dp_chart_aria)}">
       <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
-        <defs><linearGradient id="dpGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="g1"></stop><stop offset="1" class="g2"></stop></linearGradient></defs>
+        <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="g1"></stop><stop offset="1" class="g2"></stop></linearGradient></defs>
         <line class="gl0" x1="0" x2="${W}" y1="${(H * .33).toFixed(1)}" y2="${(H * .33).toFixed(1)}" vector-effect="non-scaling-stroke"></line>
         <line class="gl0" x1="0" x2="${W}" y1="${(H * .66).toFixed(1)}" y2="${(H * .66).toFixed(1)}" vector-effect="non-scaling-stroke"></line>
-        <path class="ar" d="${area}" fill="url(#dpGrad)"></path>
+        <path class="ar" d="${area}" fill="url(#${gid})"></path>
         <path class="yd" d="${path(h.yesterday)}" vector-effect="non-scaling-stroke"></path>
         <path class="ln" d="${line}" vector-effect="non-scaling-stroke"></path>
       </svg>
@@ -9672,19 +9701,20 @@ function spMastersHtml(ms) {
   </div>`;
 }
 
-function fillPulse(p, todayTotal) {
-  const cmp = document.getElementById('dpCmp');
+function fillPulse(p, todayTotal, pfx) {
+  pfx = pfx || '';
+  const cmp = document.getElementById(pfx + 'dpCmp');
   if (cmp) {
     const ys = p.yesterday_same_time || 0;
     cmp.innerHTML = ys
       ? `${stBadge(stPct(todayTotal || 0, ys))}<span>${T.dp_vs_yday.replace('{sum}', fmtShort(ys))}</span>`
       : (todayTotal ? `<span>${T.dp_yday_zero}</span>` : `<span>${T.st_today_empty}</span>`);
   }
-  const ch = document.getElementById('dpChart');
-  if (ch) ch.innerHTML = spChartHtml(p.hours || {});
-  const mx = document.getElementById('dpMix');
+  const ch = document.getElementById(pfx + 'dpChart');
+  if (ch) ch.innerHTML = spChartHtml(p.hours || {}, pfx + 'dpGrad');
+  const mx = document.getElementById(pfx + 'dpMix');
   if (mx) mx.innerHTML = spMixHtml(p.mix || []);
-  const ms = document.getElementById('dpMasters');
+  const ms = document.getElementById(pfx + 'dpMasters');
   if (ms) ms.innerHTML = spMastersHtml(p.masters || []);
 }
 
@@ -9708,13 +9738,105 @@ async function loadPulse(todayTotal) {
   }
 }
 
-const NET = { scope: 'all', period: 'month', shops: [], revChart: null, cmpChart: null };
+const NET = { scope: 'all', period: NET_V2 ? 'today' : 'month', shops: [], revChart: null, cmpChart: null, top: 'own' };
 
 function setNetScope(scope) {
-  NET.scope = String(scope);
+  scope = String(scope);
+  if (NET_V2) {
+    // главный аккаунт = вкладка «Моя точка» (там всё про свою точку)
+    const sh = NET.shops.find(x => String(x.id) === scope);
+    if (sh && sh.is_head) { nsPick('own'); return; }
+    nsPick(scope);
+    return;
+  }
+  NET.scope = scope;
   loadNetwork();
   const head = document.getElementById('netDetailHead');
   if (head) head.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ---- v2: верхний ряд «Вся сеть / Главный / Филиалы» вместо двух подвкладок ----
+function nsRenderChips() {
+  const box = document.getElementById('nsChips');
+  if (!box) return;
+  const chip = (key, label, sub) => `<div class="brand-chip ${NET.top === key ? 'active' : ''}" onclick="nsPick('${key}')">${escapeHtml(label)}${sub ? `<span class="bc-sub">${escapeHtml(sub)}</span>` : ''}</div>`;
+  box.innerHTML = [chip('all', T.net_all, String(NET.shops.length))]
+    .concat(NET.shops.map(sh => sh.is_head ? chip('own', sh.name, T.branch_head_label) : chip(String(sh.id), sh.name, '')))
+    .join('');
+  box.style.display = '';
+}
+
+function nsPick(key) {
+  key = String(key);
+  NET.top = key;
+  nsRenderChips();
+  if (key === 'own') { showStatsSubTab('own'); return; }
+  NET.scope = key;
+  showStatsSubTab('branches');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function nsSetPeriod(p) {
+  if (NET.period === p) return;
+  NET.period = p;
+  try { localStorage.setItem('ns_period', p); } catch (e) {}
+  loadNetworkCompare();
+  loadNetwork();
+}
+
+function nsRenderPeriod() {
+  const box = document.getElementById('nsPeriod');
+  if (!box) return;
+  box.innerHTML = [['today', T.stats_today], ['week', T.st_tab_week], ['month', T.st_tab_month], ['year', T.st_tab_year]]
+    .map(([k, label]) => `<button type="button" role="tab" aria-selected="${k === NET.period}" class="${k === NET.period ? 'on' : ''}" onclick="nsSetPeriod('${k}')">${label}</button>`).join('');
+}
+
+async function loadNetPulse(scope, todayTotal) {
+  const seq = (NET.pseq = (NET.pseq || 0) + 1);
+  let p = null;
+  try { p = await (await fetch('/api/stats/pulse?scope=' + encodeURIComponent(scope), { credentials: 'same-origin', cache: 'no-store' })).json(); } catch (e) { p = null; }
+  if (seq !== NET.pseq) return;
+  if (!p || !p.ok) { const ch = document.getElementById('ndpChart'); if (ch) ch.innerHTML = ''; return; }
+  if (NET.period === 'today') {
+    fillPulse(p, todayTotal, 'n');
+  } else {
+    const c = STP.cards.netPeriodCard;
+    if (c) {
+      c.series = p.series;
+      const el = document.getElementById('netPeriodCard');
+      if (el) el.outerHTML = renderPeriodCard('netPeriodCard');
+    }
+  }
+}
+
+function nsRenderRating(data) {
+  const box = document.getElementById('nsRating');
+  if (!box) return;
+  const rows = data.rows || [];
+  if (NET.scope !== 'all' || !rows.length) { box.style.display = 'none'; return; }
+  box.style.display = '';
+  const per = { today: T.ns_rate_today, week: T.ns_rate_week, month: T.ns_rate_month, year: T.ns_rate_year }[NET.period] || '';
+  const top = Math.max(1, ...rows.map(r => r.total));
+  const cols = ['#0F52BA', '#6366F1', '#14B8A6', '#F59E0B', '#DB2777', '#475569'];
+  const sub = r => {
+    if (NET.period === 'today') {
+      const m = r.top_master ? ` · ${escapeHtml(r.top_master.name)} ${r.top_master.count}` : '';
+      return `${r.count} ${T.dp_cars}${m}`;
+    }
+    return `${r.count} ${T.dp_cars}${r.paid_count ? ` · ${T.st_avg.toLowerCase()} ${fmtShort(r.avg)}` : ''}`;
+  };
+  const warns = NET.period === 'today' ? rows.filter(r => r.idle).map(r => {
+    const t = r.idle.since ? T.ns_idle_since.replace('{t}', r.idle.since) : T.ns_idle_none;
+    return `<div class="ns-warn"><span>⚠️</span><span><b>${escapeHtml(r.name)}</b>: ${escapeHtml(t)} ${escapeHtml(T.ns_idle_usual.replace('{n}', String(r.idle.usual).replace('.', ',')))}</span></div>`;
+  }).join('') : '';
+  box.innerHTML = `<label style="font-size:15px; color:var(--text); font-weight:600; display:block; margin-bottom:6px;">${per}</label>
+    ${rows.map((r, i) => `<div class="ns-row" onclick="setNetScope('${r.id}')">
+      <span class="ns-rk" style="background:${i === 0 && r.total > 0 && rows.length > 1 ? '#F59E0B' : cols[i % cols.length]};">${i === 0 && r.total > 0 && rows.length > 1 ? '🏆' : i + 1}</span>
+      <div class="ns-nm"><b>${escapeHtml(r.name)}${r.is_head ? ` <small style="display:inline;">${T.branch_head_label}</small>` : ''}</b><small>${sub(r)}</small>
+        <div class="ns-bar"><i style="width:${(r.total / top * 100).toFixed(1)}%; background:${cols[i % cols.length]}; animation-delay:${i * 80}ms;"></i></div></div>
+      <div class="ns-am">${fmtShort(r.total)}<br>${r.pct === null || r.pct === undefined ? '' : stBadge(r.pct)}</div>
+    </div>`).join('')}
+    ${warns}`;
 }
 
 async function loadNetwork() {
@@ -9730,6 +9852,26 @@ async function loadNetwork() {
   NET.shops = data.shops || [];
   const isAll = NET.scope === 'all';
 
+  if (NET_V2) {
+    nsRenderPeriod();
+    nsRenderChips();
+    const cmpCard = document.getElementById('netCompareCard');
+    if (cmpCard) cmpCard.style.display = isAll ? '' : 'none';
+    const rate = document.getElementById('nsRating');
+    if (rate && !isAll) rate.style.display = 'none';
+    const sh = NET.shops.find(x => String(x.id) === NET.scope);
+    const label = isAll ? T.net_all : (sh ? sh.name : '');
+    const profitObj = Object.assign({}, data.profit, { usd: data.profit_usd || null });
+    if (NET.period === 'today') {
+      grid.innerHTML = renderTodayPulse(data.stats, profitObj, { pfx: 'n', scope: isAll ? '' : NET.scope, noDetails: isAll, label });
+    } else {
+      STP.cards.netPeriodCard = { stats: data.stats, cmp: data.comparison, orange: isAll, series: null,
+        profit: profitObj, period: NET.period, noTabs: true };
+      grid.innerHTML = renderPeriodCard('netPeriodCard');
+    }
+    if (window.glCount) glCount(grid);
+    loadNetPulse(NET.scope, (data.stats.today || {}).total || 0);
+  } else {
   document.getElementById('netScopeChips').innerHTML =
     [`<div class="brand-chip ${isAll ? 'active' : ''}" onclick="setNetScope('all')">${T.net_all}<span class="bc-sub">${NET.shops.length}</span></div>`]
       .concat(NET.shops.map(sh => `<div class="brand-chip ${NET.scope === String(sh.id) ? 'active' : ''}" onclick="setNetScope('${sh.id}')">${escapeHtml(sh.name)}${sh.is_head ? `<span class="bc-sub">${T.branch_head_label}</span>` : ''}</div>`))
@@ -9740,6 +9882,7 @@ async function loadNetwork() {
     profit: Object.assign({}, data.profit, { usd: data.profit_usd || null }),
     period: prevNet ? prevNet.period : stSavedPeriod() };
   grid.innerHTML = renderTodayStrip(data.stats.today, data.profit.today) + renderPeriodCard('netPeriodCard');
+  }
 
   document.getElementById('netNetProfit').innerHTML = renderNetProfitHtml(data.net_profit);
   NET.revChart = drawRevenueBars('netRevenueChart', 'netRevenueSummary', data.daily_revenue, NET.revChart);
@@ -9772,6 +9915,7 @@ async function loadNetworkCompare() {
   } catch (e) { return; }
   if (cmpSeq !== NET.cseq) return;
   if (!data.ok) return;
+  if (NET_V2) nsRenderRating(data);
   const rows = data.rows || [];
   if (!rows.length) { body.innerHTML = `<div class="hint-text">${T.dash_no_data}</div>`; return; }
 
@@ -10158,7 +10302,17 @@ async function loadStats() {
     try {
       const agg = await (await fetch('/api/aggregated_stats')).json();
       const branchBtn = document.getElementById('substat-branches');
-      if (agg.has_branches) {
+      if (agg.has_branches && NET_V2) {
+        NET.shops = agg.shops || [];
+        try { const sp = localStorage.getItem('ns_period'); if (['today', 'week', 'month', 'year'].includes(sp)) NET.period = sp; } catch (e) {}
+        const subs = branchBtn.parentElement;
+        if (subs) subs.style.display = 'none';
+        nsRenderChips();
+        if (document.getElementById('statsBranchesView').style.display !== 'none') {
+          loadNetworkCompare();
+          loadNetwork();
+        }
+      } else if (agg.has_branches) {
         branchBtn.style.display = '';
         // сама сводка грузится при открытии вкладки (см. showStatsSubTab)
         if (document.getElementById('statsBranchesView').style.display !== 'none') {
@@ -10172,7 +10326,11 @@ async function loadStats() {
   }
 }
 
-function openDayDetails() {
+function openDayDetails(scope) {
+  window.DD_SCOPE = scope ? String(scope) : '';
+  const modal = document.getElementById('dayDetailsModal');
+  // окно лежит внутри «Моя точка» — из сетевого вида его надо вынести, иначе скрыто
+  if (modal && modal.parentElement !== document.body) document.body.appendChild(modal);
   const inp = document.getElementById('ddDate');
   const d = new Date();
   const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -10189,7 +10347,7 @@ async function loadDayDetails(day) {
   const seq = (window.DD_SEQ = (window.DD_SEQ || 0) + 1);
   let data;
   try {
-    data = await (await fetch('/api/stats/day?date=' + encodeURIComponent(day || ''))).json();
+    data = await (await fetch('/api/stats/day?date=' + encodeURIComponent(day || '') + (window.DD_SCOPE ? '&scope=' + encodeURIComponent(window.DD_SCOPE) : ''))).json();
   } catch (e) { body.innerHTML = `<div class="dd-empty">${T.dd_load_error}</div>`; return; }
   if (seq !== window.DD_SEQ) return;  // пока грузилось, выбрали другой день
   if (!data.ok) { body.innerHTML = `<div class="dd-empty">${escapeHtml(data.error || '')}</div>`; return; }
@@ -10248,6 +10406,10 @@ async function loadDayDetails(day) {
 }
 
 function showStatsSubTab(t) {
+  if (NET_V2) {
+    const want = t === 'own' ? 'own' : (NET.top === 'own' ? 'all' : NET.top);
+    if (NET.top !== want) { NET.top = want; if (want !== 'own') NET.scope = want; nsRenderChips(); }
+  }
   document.getElementById('statsOwnView').style.display = t === 'own' ? 'block' : 'none';
   document.getElementById('statsBranchesView').style.display = t === 'branches' ? 'block' : 'none';
   document.getElementById('substat-own').classList.toggle('active', t === 'own');

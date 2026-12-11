@@ -1967,6 +1967,7 @@ def index():
         stock_values=_ff["stock_values"] and not g.is_employee and not g.is_branch,
         bonus_items=_ff["bonus_items"],
         winback_on=_ff["winback"] and not g.is_employee,
+        net_v2=_ff["net_stats_v2"] and not g.is_employee and not g.is_branch,
         demo_tg=(demo_routes.TELEGRAM_CONTACT if (shop and shop.get("is_demo")) else ""),
         demo_session=bool(getattr(g, "demo", False)),
         quick_sale=_ff["add_steps"] and bool(shop and shop.get("warehouse_enabled")),
@@ -3453,7 +3454,15 @@ def api_stats_day():
         datetime.strptime(day, "%Y-%m-%d")
     except ValueError:
         return jsonify({"ok": False, "error": "неверная дата"}), 400
-    result = db.get_day_details(g.shop_id, day)
+    sid = g.shop_id
+    scope = (request.args.get("scope") or "").strip()
+    if scope:
+        # главный смотрит день своего филиала (одна точка, не «вся сеть»)
+        shop_ids = None if (g.is_branch or g.is_employee or scope == "all") else _resolve_network_scope(scope)
+        if not shop_ids:
+            return jsonify({"ok": False, "error": "нет доступа к этой точке"}), 403
+        sid = shop_ids[0]
+    result = db.get_day_details(sid, day)
     result["ok"] = True
     return jsonify(result)
 
@@ -3473,6 +3482,7 @@ def api_aggregated_stats():
         "revenue": db.get_aggregated_revenue_stats(g.shop_id),
         "profit": db.get_aggregated_profit_stats(g.shop_id),
         "breakdown": db.get_branch_breakdown_stats(g.shop_id),
+        "shops": db.network_shops(g.shop_id) if branches else [],
     })
 
 
@@ -3667,6 +3677,22 @@ def api_stats_analytics():
 def api_stats_pulse():
     """Блок «Сегодня» (выручка по часам против вчера, из чего выручка,
     мастера дня) и столбики карточки «Неделя / Месяц / Год». Без закупки."""
+    scope = (request.args.get("scope") or "").strip()
+    if scope:
+        # главный: «Сегодня» по всей сети или по одному своему филиалу
+        shop_ids = None if (g.is_branch or g.is_employee) else _resolve_network_scope(scope)
+        if not shop_ids:
+            return jsonify({"ok": False, "error": "нет доступа к этой точке"}), 403
+        if len(shop_ids) == 1:
+            return jsonify({"ok": True, **db.stats_pulse(shop_ids[0])})
+        names = {sh["id"]: sh["name"] for sh in db.network_shops(g.shop_id)}
+        parts = []
+        for sid in shop_ids:
+            p = db.stats_pulse(sid)
+            for m in p["masters"]:
+                m["name"] = f"{m['name']} · {names.get(sid, '')}"
+            parts.append(p)
+        return jsonify({"ok": True, **db.merge_pulses(parts)})
     return jsonify({"ok": True, **db.stats_pulse(g.shop_id)})
 
 
