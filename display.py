@@ -435,6 +435,9 @@ SCANNER_PAGE = """
   #zone { position:absolute; border:3px solid #3FBE7E; border-radius:6px; box-shadow:0 0 0 9999px rgba(0,0,0,.35); pointer-events:none; }
   #zone.hit { border-color:#FFD23F; }
   #zone.edit { border-style:dashed; border-color:#00A8E8; }
+  #zone.lock { border-width:4px; border-color:#3FBE7E; background:rgba(63,190,126,.14); }
+  #live.lock { color:#3FBE7E; font-weight:600; }
+  #nextBtn { background:#3FBE7E; border-color:#3FBE7E; color:#001018; font-weight:600; }
   #hint { position:absolute; top:12px; left:12px; right:12px; padding:10px 14px; border-radius:10px; background:rgba(0,168,232,.92); color:#001018; font-size:14px; line-height:1.4; display:none; }
   #bar { position:absolute; left:0; right:0; bottom:0; padding:12px 16px calc(12px + env(safe-area-inset-bottom)); background:rgba(10,10,11,.85); display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
   #info { flex:1 1 220px; min-width:0; }
@@ -461,6 +464,7 @@ SCANNER_PAGE = """
     <div id="peekBox">{{ T.scn_peek }}<canvas id="peek" width="128" height="64"></canvas></div>
     <div id="info"><div id="status">{{ T.scn_loading }}</div><div id="live"></div></div>
     <select id="cam" hidden aria-label="{{ T.scn_camera }}"></select>
+    <button type="button" id="nextBtn" hidden>{{ T.scn_next_btn }}</button>
     <button type="button" id="zoneBtn">{{ T.scn_zone_btn }}</button>
     <button type="button" id="fsBtn" aria-label="fullscreen">⛶</button>
   </div>
@@ -472,6 +476,10 @@ const T = {{ t_json|safe }};
 const TOKEN = {{ anpr_token|tojson }};
 const ZONE_KEY = 'oilbook_scn_zone_' + TOKEN.slice(0, 8);
 const CAM_KEY = 'oilbook_scn_cam_' + TOKEN.slice(0, 8);
+// «Один раз прочитал — и всё»: после отправки номер фиксируется, сканер
+// не перечитывает ту же машину и не перескакивает на ошибочные прочтения.
+// Ждёт, пока номер уйдёт из кадра (машина уехала/встала на подъёмник).
+const LOCK_ON = {{ 'true' if lock_on else 'false' }};
 // распознавание — как у сканера в панели (psDecode): модель читает вырезанный
 // номер 128×64, ответ — 10 позиций × 37 символов
 /*__PLATE_DECODE_JS__*/
@@ -479,7 +487,11 @@ const MIN_CONF = 0.6;      // кадр учитываем при такой ув
 const INSTANT_CONF = 0.95; // при такой уверенности хватает одного кадра
 const HIT_WINDOW_MS = 2000; // прочтения должны идти подряд, без долгих пауз
 const RESEND_MS = 90000;   // тот же номер повторно на табло не шлём полторы минуты
-const FRAME_MS = 60;       // запасная пауза между кадрами (если браузер не сообщает о новых кадрах)
+const FRAME_MS = 60;
+const MIN_LOCK_MS = 4000;  // минимум столько держим принятый номер
+const LEAVE_MS = 3000;     // номера нет в кадре столько — машина уехала, ждём следующую
+const NEXT_FRAMES = 8;     // машина сразу за первой: столько прочтений другого номера…
+const NEXT_CONF = 0.9;     // …с такой уверенностью, пока старый номер не виден       // запасная пауза между кадрами (если браузер не сообщает о новых кадрах)
 
 const S = { session: null, stream: null, zone: null, editing: false, hits: {}, lastHitAt: 0,
             lastSent: {}, tickN: 0, wake: null, lockIdx: 0, lockMiss: 0 };
@@ -787,6 +799,7 @@ async function recognize() {
 }
 // маленькое окошко «что видит модель» — сразу видно, попал ли номер в рамку
 function peek(win) {
+  if (S.locked) return;  // оставляем картинку того номера, что принят
   const v = document.getElementById('v');
   const ctx = document.getElementById('peek').getContext('2d');
   try { ctx.drawImage(v, win.x, win.y, win.w, win.h, 0, 0, 128, 64); } catch (e) {}
@@ -805,6 +818,7 @@ async function send(plate, candidates) {
   } catch (e) {
     delete S.lastSent[plate];
     status(esc(T.scn_send_fail), true);
+    if (S.locked && S.locked.plate === plate) unlock();
   }
 }
 // живая подсказка при настройке: что модель читает в рамке прямо сейчас и
@@ -844,6 +858,55 @@ function fuseCandidates(main) {
   const seen = (S.fz && S.fz.seen) || {};
   return [main].concat(Object.keys(seen).filter(p => p !== main).sort((a, b) => seen[b] - seen[a])).slice(0, 4);
 }
+// ---- фиксация принятого номера ----
+function lockOn(plate, now) {
+  S.locked = { plate: plate, at: now, seenAt: now, sameAt: now };
+  S.fz = null; S.inst = null;
+  const zone = document.getElementById('zone');
+  zone.classList.remove('hit'); zone.classList.add('lock');
+  const el = document.getElementById('live');
+  el.className = 'lock'; el.textContent = T.scn_locked;
+  document.getElementById('nextBtn').hidden = false;
+}
+function unlock() {
+  S.locked = null; S.fz = null; S.inst = null;
+  document.getElementById('zone').classList.remove('lock');
+  document.getElementById('live').textContent = '';
+  document.getElementById('nextBtn').hidden = true;
+}
+// пока номер принят: на экране ничего не прыгает, сканер только следит,
+// здесь ли ещё машина. Номера нет LEAVE_MS — снова ждём машину. Если сразу
+// за ней встала другая (старый номер больше не читается, а новый уверенно
+// читается много кадров подряд) — принимаем новую.
+function lockedTick(r, now) {
+  const L = S.locked;
+  let fused = null;
+  for (const x of (r && r.reads) || []) {
+    if (x.conf >= NOTHING_CONF) L.seenAt = now;
+    if (x.fmt && x.plate === L.plate && x.conf >= MIN_CONF) L.sameAt = now;
+    if (x.probs && x.conf >= FUSE_MIN_READ) fused = fuseAdd(x, now);
+  }
+  if (now - L.at < MIN_LOCK_MS) return;
+  if (now - L.seenAt > LEAVE_MS) { unlock(); return; }
+  if (fused && fused.fmt && fused.plate !== L.plate && S.fz.n >= NEXT_FRAMES
+      && fused.conf >= NEXT_CONF && now - L.sameAt > LEAVE_MS) {
+    const p = fused.plate, cand = fuseCandidates(p);
+    lockOn(p, now);
+    send(p, cand);
+  }
+}
+// «мгновенный» номер — только если подтвердился дважды (два прочтения одного
+// кадра или два кадра подряд), чтобы одна случайная ошибка не ушла на табло
+function instantPlate(r, now) {
+  const strong = ((r && r.reads) || []).filter(x => x.fmt && x.conf >= INSTANT_CONF);
+  if (!strong.length) return null;
+  const p = strong[0].plate;
+  if (!LOCK_ON) return p;
+  if (strong.filter(x => x.plate === p).length >= 2) return p;
+  if (S.inst && S.inst.plate === p && now - S.inst.at < 1500) return p;
+  S.inst = { plate: p, at: now };
+  return null;
+}
 async function tick() {
   if (S.editing) document.getElementById('live').textContent = '';
   if (!S.editing && S.session) {
@@ -851,6 +914,7 @@ async function tick() {
     try { r = await recognize(); } catch (e) { r = null; }
     const zone = document.getElementById('zone');
     const now = Date.now();
+    if (S.locked) { lockedTick(r, now); nextTick(); return; }
     let fused = null;
     for (const x of (r && r.reads) || []) if (x.probs && x.conf >= FUSE_MIN_READ) fused = fuseAdd(x, now);
     showLive(fused && S.fz.n >= 2 ? fused : r);
@@ -860,10 +924,13 @@ async function tick() {
     } else {
       zone.classList.remove('hit');
     }
-    let plate = null;
-    if (r && r.fmt && r.conf >= INSTANT_CONF) plate = r.plate;  // один чёткий крупный кадр
-    else if (fused && fused.fmt && S.fz.n >= FUSE_FRAMES && fused.conf >= FUSE_CONF) plate = fused.plate;
-    if (plate) { send(plate, fuseCandidates(plate)); S.fz = null; }
+    let plate = instantPlate(r, now);  // чёткий крупный номер, подтверждён дважды
+    if (!plate && fused && fused.fmt && S.fz.n >= FUSE_FRAMES && fused.conf >= FUSE_CONF) plate = fused.plate;
+    if (plate) {
+      const cand = fuseCandidates(plate);
+      if (LOCK_ON) lockOn(plate, now); else S.fz = null;
+      send(plate, cand);
+    }
   }
   nextTick();
 }
@@ -879,6 +946,7 @@ function nextTick() {
   setupZoneEditing();
   window.addEventListener('resize', drawZone);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+  document.getElementById('nextBtn').onclick = unlock;
   document.getElementById('fsBtn').onclick = () => {
     const d = document.documentElement;
     if (d.requestFullscreen) d.requestFullscreen().catch(() => {});
@@ -970,4 +1038,5 @@ def scanner_page(anpr_token):
     T = i18n.get_texts(lang)
     t_scn = {k: v for k, v in T.items() if k.startswith("scn_")}
     return render_template_string(SCANNER_PAGE, T=T, lang=lang, anpr_token=anpr_token,
+                                  lock_on=features.enabled("scanner_lock", shop),
                                   t_json=json.dumps(t_scn, ensure_ascii=False))
