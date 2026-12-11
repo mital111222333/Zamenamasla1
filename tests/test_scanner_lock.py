@@ -85,20 +85,27 @@ function frame(reads) {
   const p = instantPlate(r, t);
   if (p) { lockOn(p, t); send(p, [p]); }
 }
-// 1) одно чёткое прочтение — ещё не отправляем, второе подряд — отправляем
+const step = (n, reads) => { for (let i = 0; i < n; i++) { t += 60; frame(typeof reads === 'function' ? reads(i) : reads); } };
+// 1) одно прочтение — ещё не отправляем; две рамки одного кадра согласны — сразу
 frame([rd('40D303FA', 0.99)]);
 if (sent.length !== 0 || S.locked) throw 'sent too early';
-t += 60; frame([rd('40D303FA', 0.99)]);
+t += 60; frame([rd('40D303FA', 0.93), rd('40D303FA', 0.91)]);
 if (!S.locked || S.locked.plate !== '40D303FA') throw 'not locked';
-// 2) машина стоит, проценты прыгают и бывают ошибки — ничего не уходит
-for (let i = 0; i < 100; i++) { t += 60; frame([rd(i % 7 ? '40D303FA' : '40D308FA', 0.5 + (i % 5) / 10)]); }
+// 2) машина стоит, проценты прыгают, бывают ошибки в 1 символ — ничего не уходит
+step(300, i => [rd(i % 7 ? '40D303FA' : '40D308FA', 0.4 + (i % 5) / 10)]);
 if (!S.locked || S.locked.plate !== '40D303FA') throw 'lock lost';
-// 3) машина уехала (3 с пусто) — снова ждём
-for (let i = 0; i < 60; i++) { t += 60; frame([]); }
-if (S.locked) throw 'not unlocked';
-// 4) кнопка «Следующая машина»
+// 3) машина уехала: мусор в кадре держать не должен; через 10 с ещё держим, через 15 с — отпускаем
+step(170, [{ plate: 'XX', conf: 0.25, fmt: false }]);
+if (!S.locked) throw 'unlocked before 15s';
+step(90, []);
+if (S.locked) throw 'not unlocked after 15s';
+// 4) другая машина сразу за первой — принимается, не дожидаясь 15 с
 t += 60; frame([rd('01A123BC', 0.99), rd('01A123BC', 0.97)]);
 if (!S.locked || S.locked.plate !== '01A123BC') throw 'second not locked';
+step(20, [rd('01A123BC', 0.8)]);
+step(60, [rd('30B777CC', 0.95)]);
+if (!S.locked || S.locked.plate !== '30B777CC') throw 'next car not taken';
+// 5) кнопка «Следующая машина»
 unlock();
 if (S.locked || els.nextBtn.hidden !== true) throw 'button unlock';
 setTimeout(() => { console.log(JSON.stringify(sent)); }, 10);
@@ -107,4 +114,4 @@ setTimeout(() => { console.log(JSON.stringify(sent)); }, 10);
     f.write_text(harness)
     out = subprocess.run(["node", str(f)], capture_output=True, text=True)
     assert out.returncode == 0, out.stderr
-    assert json.loads(out.stdout.strip()) == ["40D303FA", "01A123BC"]
+    assert json.loads(out.stdout.strip()) == ["40D303FA", "01A123BC", "30B777CC"]
