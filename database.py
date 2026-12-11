@@ -4560,7 +4560,7 @@ def get_network_overview(shop_ids) -> dict:
     """Всё то же, что главный видит по своей точке, но для выбранного набора
     точек (вся сеть или один филиал): карточки периодов со сравнением,
     чистая прибыль за 30 дней, выручка по дням, долги, заканчивающиеся товары."""
-    periods = ("today", "week", "month", "year")
+    periods = ("today", "yesterday", "week", "month", "year")
     rev = [get_revenue_stats(sid) for sid in shop_ids]
     cmp_parts = [get_revenue_comparison(sid) for sid in shop_ids]
     prof = [get_profit_stats(sid) for sid in shop_ids]
@@ -4624,6 +4624,7 @@ def get_network_compare(parent_shop_id: int, period: str) -> dict:
         "month": now.strftime("%Y-%m-01"),
         "year": now.strftime("%Y-01-01"),
     }
+    starts["today"] = today
     if period not in starts:
         period = "month"
     date_from = starts[period]
@@ -4631,7 +4632,17 @@ def get_network_compare(parent_shop_id: int, period: str) -> dict:
     for shop in network_shops(parent_shop_id):
         sid = shop["id"]
         r = get_revenue_range(sid, date_from, today)
-        cmp = get_revenue_comparison(sid)[period]
+        extra = {}
+        if period == "today":
+            # «сегодня» сравниваем со вчера к этому же часу — честно, как в блоке «Сегодня»
+            pulse = stats_pulse(sid, now=now)
+            ys = pulse["yesterday_same_time"]
+            cmp = {"pct": (round((r["total"] - ys) / ys * 1000) / 10) if ys else None}
+            ms = pulse["masters"]
+            extra = {"top_master": ({"name": ms[0]["name"], "count": ms[0]["count"]} if ms else None),
+                     "idle": point_idle(sid, now=now)}
+        else:
+            cmp = get_revenue_comparison(sid)[period]
         pb = get_profit_breakdown(sid, date_from, today)
         profit = pb["profit"]
         expenses = sum(e["amount"] for e in get_expenses(sid, date_from, today))
@@ -4642,6 +4653,7 @@ def get_network_compare(parent_shop_id: int, period: str) -> dict:
             "clients": r["clients"], "pct": cmp["pct"],
             "profit": profit, "goods_profit": pb["goods_profit"], "services": pb["services"],
             "unpriced": pb["unpriced"], "expenses": expenses, "net_profit": profit - expenses,
+            **extra,
         })
     rows.sort(key=lambda x: x["total"], reverse=True)
     return {"period": period, "date_from": date_from, "date_to": today, "rows": rows}
@@ -11509,6 +11521,79 @@ def stats_pulse(shop_id: int, now=None) -> dict:
         },
     }
 
+
+
+def merge_pulses(parts) -> dict:
+    """Блок «Сегодня» для всей сети: складывает stats_pulse нескольких точек.
+    У точек может быть разный диапазон часов графика — приводим к общему
+    (до первого часа точки — 0, после последнего — её итог)."""
+    parts = [p for p in parts if p]
+    if not parts:
+        return stats_pulse(0)
+    h_from = min(p["hours"]["from"] for p in parts)
+    h_to = max(p["hours"]["to"] for p in parts)
+
+    def at(p, key, h):
+        a, f = p["hours"][key], p["hours"]["from"]
+        if not a or h < f:
+            return 0
+        return a[min(h - f, len(a) - 1)]
+
+    hours = {"from": h_from, "to": h_to, "now": parts[0]["hours"]["now"],
+             "today": [sum(at(p, "today", h) for p in parts) for h in range(h_from, h_to + 1)],
+             "yesterday": [sum(at(p, "yesterday", h) for p in parts) for h in range(h_from, h_to + 1)]}
+    mix = {}
+    for p in parts:
+        for m in p["mix"]:
+            mix[m["k"]] = mix.get(m["k"], 0) + m["v"]
+    masters = [m for p in parts for m in p["masters"]]
+    series = {}
+    for k in ("week", "month", "year"):
+        vs = [p["series"][k]["v"] for p in parts]
+        series[k] = {"v": [sum(x) for x in zip(*vs)], "cur": parts[0]["series"][k]["cur"]}
+    return {
+        "hours": hours,
+        "yesterday_same_time": sum(p["yesterday_same_time"] for p in parts),
+        "mix": sorted(({"k": k, "v": v} for k, v in mix.items() if v > 0), key=lambda x: -x["v"]),
+        "masters": sorted(masters, key=lambda m: (-m["total"], -m["count"])),
+        "series": series,
+    }
+
+
+IDLE_MIN_GAP = 120      # минут без записей, чтобы считать, что точка «стоит»
+IDLE_DAY_FROM, IDLE_DAY_TO = 10, 19   # проверяем только в рабочие часы
+
+
+def point_idle(shop_id: int, now=None):
+    """«Точка стоит»: в рабочее время 2+ часа нет ни одной записи, хотя в эти
+    же часы за прошлые 7 дней обычно бывало хотя бы по одной машине в день.
+    Возвращает {"since": "14:05", "usual": 2.4} или None."""
+    now = now or datetime.now()
+    if not (IDLE_DAY_FROM <= now.hour < IDLE_DAY_TO):
+        return None
+    today = now.strftime("%Y-%m-%d")
+    win_from = (now - timedelta(minutes=IDLE_MIN_GAP)).strftime("%H:%M")
+    win_to = now.strftime("%H:%M")
+    if win_from > win_to:
+        return None
+    week_ago = (now - timedelta(days=7)).strftime("%Y-%m-%d")
+    with get_conn() as conn:
+        last = conn.execute("""
+            SELECT MAX(substr(oc.created_at, 12, 5)) AS t FROM oil_changes oc JOIN cars c ON c.id = oc.car_id
+            WHERE c.shop_id=? AND oc.change_date=? AND COALESCE(oc.service_type, '') <> ?
+        """, (shop_id, today, USED_OIL_KEY)).fetchone()["t"]
+        if last and last >= win_from:
+            return None
+        usual = conn.execute("""
+            SELECT COUNT(*) AS n FROM oil_changes oc JOIN cars c ON c.id = oc.car_id
+            WHERE c.shop_id=? AND oc.change_date >= ? AND oc.change_date < ?
+              AND COALESCE(oc.service_type, '') <> ?
+              AND substr(oc.created_at, 12, 5) >= ? AND substr(oc.created_at, 12, 5) < ?
+        """, (shop_id, week_ago, today, USED_OIL_KEY, win_from, win_to)).fetchone()["n"]
+    avg = usual / 7
+    if avg < 1:
+        return None
+    return {"since": last or None, "usual": round(avg, 1)}
 
 
 # ---------- Статистика: вкладки «Шиномонтаж» и «Запчасти» ----------
