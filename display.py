@@ -485,13 +485,15 @@ const LOCK_ON = {{ 'true' if lock_on else 'false' }};
 /*__PLATE_DECODE_JS__*/
 const MIN_CONF = 0.6;      // кадр учитываем при такой уверенности
 const INSTANT_CONF = 0.95; // при такой уверенности хватает одного кадра
+const PAIR_CONF = 0.9;     // два независимых прочтения одного номера с такой уверенностью — сразу на табло
 const HIT_WINDOW_MS = 2000; // прочтения должны идти подряд, без долгих пауз
 const RESEND_MS = 90000;   // тот же номер повторно на табло не шлём полторы минуты
-const FRAME_MS = 60;
-const MIN_LOCK_MS = 4000;  // минимум столько держим принятый номер
-const LEAVE_MS = 3000;     // номера нет в кадре столько — машина уехала, ждём следующую
-const NEXT_FRAMES = 8;     // машина сразу за первой: столько прочтений другого номера…
-const NEXT_CONF = 0.9;     // …с такой уверенностью, пока старый номер не виден       // запасная пауза между кадрами (если браузер не сообщает о новых кадрах)
+const FRAME_MS = 60;        // запасная пауза между кадрами (если браузер не сообщает о новых кадрах)
+const LEAVE_MS = 15000;    // принятого номера нет в кадре 15 с — машина уехала, ждём следующую
+const NEXT_GAP_MS = 2500;  // другая машина сразу за первой: старый номер не виден столько…
+const NEXT_FRAMES = 6;     // …а новый прочитан столько раз подряд…
+const NEXT_CONF = 0.85;    // …с такой уверенностью — принимаем новую, не дожидаясь 15 с
+const LOCK_IDLE_MS = 120;  // пока номер принят — кадры реже: телефон не греется, батарея целее
 
 const S = { session: null, stream: null, zone: null, editing: false, hits: {}, lastHitAt: 0,
             lastSent: {}, tickN: 0, wake: null, lockIdx: 0, lockMiss: 0 };
@@ -680,7 +682,7 @@ function startDetector() {
       else if (m.type === 'boxes') {
         S.detBusy = false;
         if (S.detMap && m.id === S.detMap.id) onBoxes(m.boxes, S.detMap);
-        setTimeout(detPump, 0);
+        setTimeout(detPump, S.locked ? 250 : 0);  // номер принят — искатель работает вполсилы
       }
     }, () => { S.det = false; });
   } catch (e) { S.det = false; }
@@ -859,8 +861,18 @@ function fuseCandidates(main) {
   return [main].concat(Object.keys(seen).filter(p => p !== main).sort((a, b) => seen[b] - seen[a])).slice(0, 4);
 }
 // ---- фиксация принятого номера ----
+// тот же номер, прочитанный с 1–2 спорными символами (0↔O, 8↔B), — та же машина
+function samePlate(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > 1) return false;
+  const n = Math.max(a.length, b.length);
+  let d = Math.abs(a.length - b.length);
+  for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) d++;
+  return d <= 2 && n >= 6;
+}
 function lockOn(plate, now) {
-  S.locked = { plate: plate, at: now, seenAt: now, sameAt: now };
+  S.locked = { plate: plate, at: now, sameAt: now };
   S.fz = null; S.inst = null;
   const zone = document.getElementById('zone');
   zone.classList.remove('hit'); zone.classList.add('lock');
@@ -875,34 +887,49 @@ function unlock() {
   document.getElementById('nextBtn').hidden = true;
 }
 // пока номер принят: на экране ничего не прыгает, сканер только следит,
-// здесь ли ещё машина. Номера нет LEAVE_MS — снова ждём машину. Если сразу
-// за ней встала другая (старый номер больше не читается, а новый уверенно
-// читается много кадров подряд) — принимаем новую.
+// здесь ли ещё ЭТА машина (её номер, даже с 1–2 спорными символами).
+// Её номера нет LEAVE_MS (15 с) — снова ждём машину. Если сразу за ней
+// встала другая (старый номер не читается NEXT_GAP_MS, а новый уверенно
+// читается несколько кадров подряд) — принимаем новую, не дожидаясь 15 с.
+// Прочтения старой машины для новой не считаются.
 function lockedTick(r, now) {
   const L = S.locked;
-  let fused = null;
   for (const x of (r && r.reads) || []) {
-    if (x.conf >= NOTHING_CONF) L.seenAt = now;
-    if (x.fmt && x.plate === L.plate && x.conf >= MIN_CONF) L.sameAt = now;
-    if (x.probs && x.conf >= FUSE_MIN_READ) fused = fuseAdd(x, now);
+    if (x.fmt && samePlate(x.plate, L.plate) && x.conf >= FUSE_MIN_READ) { L.sameAt = now; continue; }
+    if (!x.fmt || x.conf < NEXT_CONF) continue;
+    // другой номер: считаем, сколько раз подряд он читается уверенно
+    if (L.cand && samePlate(L.cand.plate, x.plate)) {
+      L.cand.n++;
+      if (x.conf > L.cand.conf) { L.cand.plate = x.plate; L.cand.conf = x.conf; }
+      L.cand.seen[x.plate] = (L.cand.seen[x.plate] || 0) + 1;
+    } else {
+      L.cand = { plate: x.plate, conf: x.conf, n: 1, seen: { [x.plate]: 1 } };
+    }
   }
-  if (now - L.at < MIN_LOCK_MS) return;
-  if (now - L.seenAt > LEAVE_MS) { unlock(); return; }
-  if (fused && fused.fmt && fused.plate !== L.plate && S.fz.n >= NEXT_FRAMES
-      && fused.conf >= NEXT_CONF && now - L.sameAt > LEAVE_MS) {
-    const p = fused.plate, cand = fuseCandidates(p);
+  if (now - L.sameAt > LEAVE_MS) { unlock(); return; }
+  const c = L.cand;
+  if (c && c.n >= NEXT_FRAMES && now - L.sameAt > NEXT_GAP_MS) {
+    // самое частое прочтение новой машины — главное, остальные — запасные для сервера
+    const order = Object.keys(c.seen).sort((a, b) => c.seen[b] - c.seen[a]);
+    const p = order[0];
     lockOn(p, now);
-    send(p, cand);
+    send(p, order.slice(0, 4));
   }
 }
 // «мгновенный» номер — только если подтвердился дважды (два прочтения одного
 // кадра или два кадра подряд), чтобы одна случайная ошибка не ушла на табло
 function instantPlate(r, now) {
-  const strong = ((r && r.reads) || []).filter(x => x.fmt && x.conf >= INSTANT_CONF);
-  if (!strong.length) return null;
-  const p = strong[0].plate;
-  if (!LOCK_ON) return p;
-  if (strong.filter(x => x.plate === p).length >= 2) return p;
+  const reads = ((r && r.reads) || []).filter(x => x.fmt);
+  if (!LOCK_ON) {
+    const s = reads.find(x => x.conf >= INSTANT_CONF);
+    return s ? s.plate : null;
+  }
+  const good = reads.filter(x => x.conf >= PAIR_CONF).sort((a, b) => b.conf - a.conf);
+  if (!good.length) return null;
+  const p = good[0].plate;
+  // обе рамки этого кадра прочитали одно и то же — отправляем сразу
+  if (good.filter(x => x.plate === p).length >= 2) return p;
+  // или тот же номер уверенно был в предыдущем кадре
   if (S.inst && S.inst.plate === p && now - S.inst.at < 1500) return p;
   S.inst = { plate: p, at: now };
   return null;
@@ -925,7 +952,9 @@ async function tick() {
       zone.classList.remove('hit');
     }
     let plate = instantPlate(r, now);  // чёткий крупный номер, подтверждён дважды
-    if (!plate && fused && fused.fmt && S.fz.n >= FUSE_FRAMES && fused.conf >= FUSE_CONF) plate = fused.plate;
+    // итог по кадрам; при фиксации — только если такой номер хоть раз прочитан целиком
+    if (!plate && fused && fused.fmt && S.fz.n >= FUSE_FRAMES && fused.conf >= FUSE_CONF
+        && (!LOCK_ON || S.fz.seen[fused.plate])) plate = fused.plate;
     if (plate) {
       const cand = fuseCandidates(plate);
       if (LOCK_ON) lockOn(plate, now); else S.fz = null;
@@ -937,6 +966,7 @@ async function tick() {
 // следующий кадр — как только камера даст новый (как у сканера в «Замене»)
 function nextTick() {
   const v = document.getElementById('v');
+  if (S.locked) { setTimeout(tick, LOCK_IDLE_MS); return; }
   if (v.requestVideoFrameCallback && !S.editing) v.requestVideoFrameCallback(() => setTimeout(tick, 0));
   else setTimeout(tick, FRAME_MS);
 }
