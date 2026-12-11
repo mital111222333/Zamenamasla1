@@ -324,6 +324,7 @@ def init_db():
         _migrate_winback(conn)
         _migrate_carhist(conn)
         _migrate_points(conn)
+        _migrate_wh_hub(conn)
         _oc_cols = {r[1] for r in conn.execute("PRAGMA table_info(oil_changes)").fetchall()}
         if "offline_saved" not in _oc_cols:
             # 1 — замену внесли без интернета, на сервер она пришла позже
@@ -1274,7 +1275,7 @@ def get_active_employee(username: str, shop_id: int):
     сотрудник сразу терял доступ, а не через месяц, когда истечёт вход."""
     with get_conn() as conn:
         row = conn.execute(
-            "SELECT id, shop_id, is_active, password_hash FROM shop_users WHERE username=? AND shop_id=?",
+            "SELECT id, shop_id, is_active, password_hash, full_name, username FROM shop_users WHERE username=? AND shop_id=?",
             (username, shop_id)
         ).fetchone()
         return dict(row) if row and row["is_active"] else None
@@ -1480,8 +1481,8 @@ def move_to_store(shop_id: int, lines: list, back: bool = False) -> dict:
         for pid, qty in merged.items():
             sign = -1 if back else 1
             conn.execute("UPDATE products SET shop_qty = shop_qty + ? WHERE id=?", (sign * qty, pid))
-            conn.execute("INSERT INTO store_moves (shop_id, product_id, quantity, batch, move_date) VALUES (?,?,?,?,?)",
-                         (shop_id, pid, sign * qty, batch, today))
+            conn.execute("INSERT INTO store_moves (shop_id, product_id, quantity, batch, move_date, actor) VALUES (?,?,?,?,?,?)",
+                         (shop_id, pid, sign * qty, batch, today, current_actor()))
         conn.commit()
     return {"ok": True, "batch": batch, "count": len(merged)}
 
@@ -1508,9 +1509,9 @@ def set_store_count(product_id: int, shop_id: int, new_qty: float, reason: str =
     with get_conn() as conn:
         conn.execute("UPDATE products SET stock_qty=?, shop_qty=? WHERE id=?", (new_total, new_qty, product_id))
         conn.execute("""
-            INSERT INTO stock_adjustments (shop_id, product_id, old_qty, new_qty, reason, adjust_date)
-            VALUES (?, ?, ?, ?, ?, ?)
-        """, (shop_id, product_id, old_total, new_total, note[:200], datetime.now().strftime("%Y-%m-%d")))
+            INSERT INTO stock_adjustments (shop_id, product_id, old_qty, new_qty, reason, adjust_date, actor)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, (shop_id, product_id, old_total, new_total, note[:200], datetime.now().strftime("%Y-%m-%d"), current_actor()))
         conn.commit()
     return True, None
 
@@ -1649,10 +1650,10 @@ def set_stock_count(product_id: int, shop_id: int, new_qty: float, reason: str =
     with get_conn() as conn:
         conn.execute("UPDATE products SET stock_qty=? WHERE id=?", (new_qty, product_id))
         conn.execute("""
-            INSERT INTO stock_adjustments (shop_id, product_id, old_qty, new_qty, reason, adjust_date)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO stock_adjustments (shop_id, product_id, old_qty, new_qty, reason, adjust_date, actor)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
         """, (shop_id, product_id, old_qty, new_qty, (reason or "").strip()[:200] or None,
-              datetime.now().strftime("%Y-%m-%d")))
+              datetime.now().strftime("%Y-%m-%d"), current_actor()))
         conn.commit()
     return True, None
 
@@ -1695,9 +1696,9 @@ def restock_product(product_id: int, shop_id: int, quantity: float, purchase_pri
         elif purchase_price is not None:
             conn.execute("UPDATE products SET purchase_price=? WHERE id=?", (purchase_price, product_id))
         conn.execute("""
-            INSERT INTO stock_restocks (product_id, shop_id, quantity, purchase_price, restock_date)
-            VALUES (?, ?, ?, ?, ?)
-        """, (product_id, shop_id, quantity, purchase_price, restock_date))
+            INSERT INTO stock_restocks (product_id, shop_id, quantity, purchase_price, restock_date, actor)
+            VALUES (?, ?, ?, ?, ?, ?)
+        """, (product_id, shop_id, quantity, purchase_price, restock_date, current_actor()))
         conn.commit()
     if existing.get("purchase_price") is None and purchase_price is not None:
         backfill_cost_price(shop_id, product_id, purchase_price)
@@ -5009,9 +5010,10 @@ def transfer_stock(parent_shop_id: int, from_shop_id: int, product_id: int, to_s
         conn.execute("UPDATE products SET stock_qty = stock_qty - ? WHERE id=?", (quantity, src["id"]))
         conn.execute("UPDATE products SET stock_qty = stock_qty + ? WHERE id=?", (quantity, dst_id))
         conn.execute("""
-            INSERT INTO stock_transfers (parent_shop_id, from_shop_id, to_shop_id, from_product_id, to_product_id, quantity, transfer_date)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, (parent_shop_id, from_shop_id, to_shop_id, src["id"], dst_id, quantity, today))
+            INSERT INTO stock_transfers (parent_shop_id, from_shop_id, to_shop_id, from_product_id, to_product_id, quantity, transfer_date, actor)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, (parent_shop_id, from_shop_id, to_shop_id, src["id"], dst_id, quantity, today, current_actor()))
+        _attach_receipt(conn, parent_shop_id, from_shop_id, to_shop_id, [cur_tr_id(conn)])
         conn.commit()
     if dst and dst.get("purchase_price") is None and src.get("purchase_price") is not None:
         backfill_cost_price(to_shop_id, dst_id, src["purchase_price"])
@@ -5343,6 +5345,7 @@ def _transfer_lines(conn, parent_shop_id: int, from_shop_id: int, to_shop_id: in
     dst_rows = conn.execute("SELECT * FROM products WHERE shop_id=? AND is_active=1", (to_shop_id,)).fetchall()
     dst_by_key = {_norm_key(r["category"], r["name"]): dict(r) for r in dst_rows}
     backfills = []
+    tr_ids = []
     for pid, q in qty_by_pid.items():
         src = src_products[pid]
         key = _norm_key(src["category"], src["name"])
@@ -5366,9 +5369,11 @@ def _transfer_lines(conn, parent_shop_id: int, from_shop_id: int, to_shop_id: in
         conn.execute("UPDATE products SET stock_qty = stock_qty - ? WHERE id=?", (q, pid))
         conn.execute("UPDATE products SET stock_qty = stock_qty + ? WHERE id=?", (q, dst["id"]))
         conn.execute("""
-            INSERT INTO stock_transfers (parent_shop_id, from_shop_id, to_shop_id, from_product_id, to_product_id, quantity, transfer_date, batch)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        """, (parent_shop_id, from_shop_id, to_shop_id, pid, dst["id"], q, today, batch))
+            INSERT INTO stock_transfers (parent_shop_id, from_shop_id, to_shop_id, from_product_id, to_product_id, quantity, transfer_date, batch, actor)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (parent_shop_id, from_shop_id, to_shop_id, pid, dst["id"], q, today, batch, current_actor()))
+        tr_ids.append(cur_tr_id(conn))
+    _attach_receipt(conn, parent_shop_id, from_shop_id, to_shop_id, tr_ids, batch)
     return backfills
 
 
@@ -5450,9 +5455,9 @@ def apply_import(shop_id: int, rows: list, allow_purchase: bool) -> dict:
                     existing[key] = {"id": cur.lastrowid, "purchase_price": buy, "category": r["category"], "name": r["name"]}
                     if r["quantity"]:
                         conn.execute("""
-                            INSERT INTO stock_restocks (product_id, shop_id, quantity, purchase_price, restock_date)
-                            VALUES (?, ?, ?, ?, ?)
-                        """, (cur.lastrowid, shop_id, r["quantity"], buy, today))
+                            INSERT INTO stock_restocks (product_id, shop_id, quantity, purchase_price, restock_date, actor)
+                            VALUES (?, ?, ?, ?, ?, ?)
+                        """, (cur.lastrowid, shop_id, r["quantity"], buy, today, current_actor()))
                     created += 1
                     continue
                 if r.get("sell_price") is not None and r["sell_price"] != p.get("sell_price"):
@@ -5465,9 +5470,9 @@ def apply_import(shop_id: int, rows: list, allow_purchase: bool) -> dict:
                 if r["quantity"]:
                     conn.execute("UPDATE products SET stock_qty = stock_qty + ? WHERE id=?", (r["quantity"], p["id"]))
                     conn.execute("""
-                        INSERT INTO stock_restocks (product_id, shop_id, quantity, purchase_price, restock_date)
-                        VALUES (?, ?, ?, ?, ?)
-                    """, (p["id"], shop_id, r["quantity"], buy, today))
+                        INSERT INTO stock_restocks (product_id, shop_id, quantity, purchase_price, restock_date, actor)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    """, (p["id"], shop_id, r["quantity"], buy, today, current_actor()))
                     restocked += 1
             conn.commit()
         except Exception:
@@ -5921,9 +5926,9 @@ def receive_order(shop_id: int, order_id: int, lines: list) -> dict:
                         backfills.append((p["id"], price))
                     conn.execute("UPDATE products SET purchase_price=? WHERE id=?", (price, p["id"]))
                 conn.execute("""
-                    INSERT INTO stock_restocks (product_id, shop_id, quantity, purchase_price, restock_date, order_id)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                """, (p["id"], shop_id, q, price, today, order_id))
+                    INSERT INTO stock_restocks (product_id, shop_id, quantity, purchase_price, restock_date, order_id, actor)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, (p["id"], shop_id, q, price, today, order_id, current_actor()))
                 alloc = json.loads(l["alloc_json"] or "{}")
                 if any(k != str(shop_id) and v > 0 for k, v in alloc.items()):
                     has_branch_share = True
@@ -12272,3 +12277,110 @@ def client_shop_ids_by_telegram(telegram_id: int) -> list:
     with get_conn() as conn:
         rows = conn.execute("SELECT DISTINCT shop_id FROM clients WHERE telegram_id=?", (telegram_id,)).fetchall()
     return [r["shop_id"] for r in rows]
+
+
+# ---------- Склад: кто сделал, приёмка товара, ревизия ----------
+# Кто сейчас работает в панели (сотрудник / аккаунт точки) — ставится на
+# время запроса в webapp.login_required. По нему в истории склада видно,
+# кто принял приход, кто переместил, кто поправил остаток. В потоках бота
+# и в фоновых задачах — пусто.
+_ACTOR = threading.local()
+
+
+def set_actor(name=None, employee_id=None):
+    _ACTOR.name = (str(name).strip()[:80] or None) if name else None
+    _ACTOR.emp = employee_id
+
+
+def current_actor():
+    return getattr(_ACTOR, "name", None)
+
+
+def current_actor_emp():
+    return getattr(_ACTOR, "emp", None)
+
+
+def cur_tr_id(conn) -> int:
+    return conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+
+
+def _attach_receipt(conn, parent_shop_id: int, from_shop_id: int, to_shop_id: int, transfer_ids: list,
+                    batch: str = None):
+    """Перемещение пришло на другую точку — заводим «приёмку»: товар уже на
+    остатке получателя (продавать можно сразу), но висит с «!», пока
+    ответственный на точке не проверит и не нажмёт «Принял»."""
+    ids = [i for i in transfer_ids if i]
+    if not ids or from_shop_id == to_shop_id:
+        return None
+    cur = conn.execute("""
+        INSERT INTO stock_receipts (parent_shop_id, from_shop_id, to_shop_id, batch, status, created_at, created_by)
+        VALUES (?, ?, ?, ?, 'pending', ?, ?)
+    """, (parent_shop_id, from_shop_id, to_shop_id, batch, datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+          current_actor()))
+    rid = cur.lastrowid
+    conn.execute(f"UPDATE stock_transfers SET receipt_id=? WHERE id IN ({','.join('?' * len(ids))})", (rid, *ids))
+    return rid
+
+
+def _migrate_wh_hub(conn):
+    """Кто сделал (actor) в истории склада, приёмка перемещений, ревизия."""
+    for table, cols in (("stock_restocks", (("actor", "TEXT"),)),
+                        ("store_moves", (("actor", "TEXT"),)),
+                        ("stock_adjustments", (("actor", "TEXT"), ("kind", "TEXT"), ("ref_id", "INTEGER"))),
+                        ("stock_transfers", (("actor", "TEXT"), ("receipt_id", "INTEGER"),
+                                             ("recv_qty", "REAL"), ("recv_note", "TEXT")))):
+        have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+        for col, ddl in cols:
+            if col not in have:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
+    conn.execute("""
+    CREATE TABLE IF NOT EXISTS stock_receipts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        parent_shop_id INTEGER NOT NULL,
+        from_shop_id INTEGER NOT NULL,
+        to_shop_id INTEGER NOT NULL,
+        batch TEXT,
+        status TEXT NOT NULL DEFAULT 'pending',
+        created_at TEXT NOT NULL,
+        created_by TEXT,
+        accepted_at TEXT,
+        accepted_by TEXT,
+        accepted_account TEXT,
+        accepted_emp_id INTEGER,
+        note TEXT
+    )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_stock_receipts_to ON stock_receipts(to_shop_id, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_stock_receipts_parent ON stock_receipts(parent_shop_id, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_stock_transfers_receipt ON stock_transfers(receipt_id)")
+    conn.execute("""
+    CREATE TABLE IF NOT EXISTS stock_revisions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        shop_id INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open',
+        started_at TEXT NOT NULL,
+        started_by TEXT,
+        submitted_at TEXT,
+        submitted_by TEXT,
+        done_at TEXT,
+        done_by TEXT,
+        shortage_value INTEGER,
+        surplus_value INTEGER,
+        shortage_n INTEGER,
+        surplus_n INTEGER,
+        counted_n INTEGER
+    )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_stock_revisions_shop ON stock_revisions(shop_id, status)")
+    conn.execute("""
+    CREATE TABLE IF NOT EXISTS stock_revision_lines (
+        revision_id INTEGER NOT NULL,
+        product_id INTEGER NOT NULL,
+        system_qty REAL NOT NULL,
+        counted_qty REAL NOT NULL,
+        counted_at TEXT NOT NULL,
+        counted_by TEXT,
+        PRIMARY KEY (revision_id, product_id)
+    )
+    """)
+    conn.commit()

@@ -2791,6 +2791,7 @@ if ('serviceWorker' in navigator) {
       <div class="hm-hello"><div class="hm-date" id="hmDate"></div><h2 class="hm-title" id="hmGreet">{{ T.home_hello }}</h2></div>
       <button type="button" class="hw-cfg" onclick="hwEdit(true)" aria-label="{{ T.hw_edit }}"><i class="fa-solid fa-sliders"></i><span>{{ T.hw_edit }}</span></button>
     </div>
+    <!--__WH_HUB_NOTICE__-->
     <div class="hw-ebar" id="hwBar">
       <button type="button" class="hw-addb" onclick="hwOpenAdd()"><i class="fa-solid fa-plus"></i> {{ T.hw_add }}</button>
       <span class="hw-hint">{{ T.hw_hint_edit }}</span>
@@ -3633,6 +3634,7 @@ if ('serviceWorker' in navigator) {
   {% if warehouse_enabled and (not is_employee or store_enabled) %}
   <div id="view-warehouse" style="display:none;">
     {% if a3d %}<h2 class="a3-title">{{ T.tab_warehouse }}</h2>{% endif %}
+    <!--__WH_HUB_TOP__-->
 
     {% if stock_values %}<div class="card wv-card" id="whValues" style="display:none;"></div>{% endif %}
     {% if not is_employee %}
@@ -3725,7 +3727,7 @@ if ('serviceWorker' in navigator) {
 
     </div>
     {% endif %}
-
+    <!--__WH_HUB_VIEWS__-->
   </div>
 
   {% if store_enabled and not is_employee %}
@@ -4029,6 +4031,7 @@ if ('serviceWorker' in navigator) {
           </div>
           <div class="hint-text" id="ep_stock_hint" style="margin:-4px 0 10px;">{{ T.whe_stock_hint }}</div>
           <button class="submit" onclick="submitEditProduct()">{{ T.whe_save }}</button>
+          {% if not is_branch and not is_employee %}<button type="button" class="submit" style="background:#FEE2E2; color:#B91C1C;" onclick="whhWoFromEdit()"><i class="fa-solid fa-trash-can"></i> {{ T.whh_wo_title }}</button>{% endif %}
           <button class="close-btn" onclick="closeWhModal('editProductModal')">{{ T.modal_close }}</button>
         </div>
       </div>

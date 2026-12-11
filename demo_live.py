@@ -322,6 +322,8 @@ def purge(shop_ids: list):
         conn.execute(f"DELETE FROM installment_payments WHERE plan_id IN (SELECT id FROM installment_plans WHERE shop_id IN ({q}))", ids)
         conn.execute(f"DELETE FROM supplier_order_lines WHERE order_id IN (SELECT id FROM supplier_orders WHERE shop_id IN ({q}))", ids)
         conn.execute(f"DELETE FROM stock_transfers WHERE from_shop_id IN ({q}) OR to_shop_id IN ({q}) OR parent_shop_id IN ({q})", ids * 3)
+        conn.execute(f"DELETE FROM stock_receipts WHERE from_shop_id IN ({q}) OR to_shop_id IN ({q}) OR parent_shop_id IN ({q})", ids * 3)
+        conn.execute(f"DELETE FROM stock_revision_lines WHERE revision_id IN (SELECT id FROM stock_revisions WHERE shop_id IN ({q}))", ids)
         for i in ids:
             conn.execute("DELETE FROM home_layouts WHERE owner_key LIKE ?", (f"{i}:%",))
         tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
