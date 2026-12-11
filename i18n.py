@@ -4131,7 +4131,7 @@ UZ.update({
 RU.update({
     "scn_title": "Сканер номеров — OilBook",
     "scn_loading": "Загружаю камеру и распознавание…",
-    "scn_waiting": "Жду машину… Номер должен попасть в зелёную рамку.",
+    "scn_waiting": "Жду машину… Номер ищется сам, зелёная зона — где он обычно бывает. Телефон ставьте так, чтобы номер занимал хотя бы 1/5 ширины экрана (обычно 2–4 м).",
     "scn_sent": "На табло:",
     "scn_send_fail": "Не удалось отправить номер — проверьте интернет.",
     "scn_no_camera": "Камера недоступна. Откройте страницу в Chrome или Safari.",
@@ -4225,7 +4225,7 @@ RU.update({
 UZ.update({
     "scn_title": "Raqam skaneri — OilBook",
     "scn_loading": "Kamera va aniqlash yuklanmoqda…",
-    "scn_waiting": "Mashina kutilmoqda… Raqam yashil ramkaga tushishi kerak.",
+    "scn_waiting": "Mashina kutilmoqda… Raqam o'zi topiladi, yashil zona — u odatda turadigan joy. Telefonni raqam ekran kengligining kamida 1/5 qismini egallaydigan qilib qo'ying (odatda 2–4 m).",
     "scn_sent": "Tabloda:",
     "scn_send_fail": "Raqamni yuborib bo'lmadi — internetni tekshiring.",
     "scn_no_camera": "Kamera mavjud emas. Sahifani Chrome yoki Safari'da oching.",

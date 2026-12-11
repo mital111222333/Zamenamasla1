@@ -16259,6 +16259,112 @@ function platePretty(p) {
 """
 
 
+# Общий движок «искателя» номера: им пользуются ОБА сканера — кнопка камеры
+# в форме «Замена» (PLATE_SCAN_HTML) и телефон/ноутбук у въезда для табло
+# (display.SCANNER_PAGE). Вставляется вместе с PLATE_DECODE_JS, поэтому любое
+# улучшение сразу работает в обоих местах.
+PLATE_ENGINE_JS = r"""
+// ===== Общий движок «искателя» номера (сканер в «Замене» и табло у входа) =====
+// Поток (Web Worker) с маленькой YOLO-моделью: получает квадрат size×size и
+// отвечает рамками [x1, y1, x2, y2, уверенность] в координатах квадрата.
+const PLATE_DET_WORKER_SRC = `
+let sess = null, S = 256;
+self.onmessage = async (e) => {
+  const m = e.data;
+  if (m.type === 'init') {
+    try {
+      S = m.size;
+      importScripts(m.base + 'ort.wasm.min.js');
+      ort.env.wasm.wasmPaths = m.base;
+      ort.env.wasm.numThreads = 1;
+      sess = await ort.InferenceSession.create(m.base + m.model, { executionProviders: ['wasm'] });
+      try { await sess.run({ [sess.inputNames[0]]: new ort.Tensor('float32', new Float32Array(3 * S * S), [1, 3, S, S]) }); } catch (x) {}
+      self.postMessage({ type: 'ready' });
+    } catch (err) {
+      self.postMessage({ type: 'fail', err: String(err) });
+    }
+    return;
+  }
+  if (m.type === 'frame' && sess) {
+    const t0 = Date.now();
+    const px = new Uint8ClampedArray(m.buf), n = S * S, f = new Float32Array(3 * n);
+    for (let i = 0, j = 0; j < n; i += 4, j++) { f[j] = px[i] / 255; f[n + j] = px[i + 1] / 255; f[2 * n + j] = px[i + 2] / 255; }
+    let boxes = [];
+    try {
+      const out = await sess.run({ [sess.inputNames[0]]: new ort.Tensor('float32', f, [1, 3, S, S]) });
+      const d = out[sess.outputNames[0]].data;
+      for (let k = 0; k + 6 < d.length; k += 7) boxes.push([d[k + 1], d[k + 2], d[k + 3], d[k + 4], d[k + 6]]);
+    } catch (x) { boxes = []; }
+    self.postMessage({ type: 'boxes', id: m.id, boxes, ms: Date.now() - t0 });
+  }
+};`;
+// запустить «искатель»: model — файл из /ocr/v1/, size — его вход (256 или 384)
+function plateDetWorker(model, size, onMessage, onError) {
+  const w = new Worker(URL.createObjectURL(new Blob([PLATE_DET_WORKER_SRC], { type: 'text/javascript' })));
+  w.onmessage = e => onMessage(e.data);
+  w.onerror = () => { if (onError) onError(); };
+  w.postMessage({ type: 'init', base: location.origin + '/ocr/v1/', model: model, size: size });
+  return w;
+}
+// кадр видео (или его участок region = {x, y, w, h} в пикселях видео) → квадрат
+// size×size с серыми полями. Участок увеличивается («лупа»), но не больше
+// maxUp раз — так далёкий маленький номер становится для модели крупным.
+function plateDetFrame(video, canvas, size, region, maxUp) {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (!vw || !vh) return null;
+  const rg = region || { x: 0, y: 0, w: vw, h: vh };
+  const x0 = Math.max(0, Math.round(rg.x)), y0 = Math.max(0, Math.round(rg.y));
+  const w = Math.min(vw - x0, Math.round(rg.w)), h = Math.min(vh - y0, Math.round(rg.h));
+  if (w < 16 || h < 16) return null;
+  const r = Math.min(size / w, size / h, maxUp || 1);
+  const nw = Math.max(1, Math.round(w * r)), nh = Math.max(1, Math.round(h * r));
+  const dx = Math.round((size - nw) / 2), dy = Math.round((size - nh) / 2);
+  if (canvas.width !== size) { canvas.width = size; canvas.height = size; }
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.fillStyle = 'rgb(114,114,114)';
+  ctx.fillRect(0, 0, size, size);
+  ctx.drawImage(video, x0, y0, w, h, dx, dy, nw, nh);
+  return { buf: ctx.getImageData(0, 0, size, size).data.buffer, map: { r, dx, dy, x0, y0, vw, vh } };
+}
+// ответ «искателя» → рамки в пикселях видео. opt: min — порог уверенности,
+// minW — номер уже́ этого не берём, aspect — [мин, макс] ширина/высота
+// (номер UZ 520×112 ≈ 4,6; квадратный ≈ 1,7) — отсекает бутылки, надписи и т.п.
+function plateDetBoxes(boxes, map, opt) {
+  const o = opt || {}, min = o.min || 0.4, minW = o.minW || 12, minH = o.minH || 5;
+  const out = [];
+  for (const bx of boxes) {
+    if (bx[4] < min) continue;
+    const x1 = Math.max(0, (bx[0] - map.dx) / map.r + map.x0), y1 = Math.max(0, (bx[1] - map.dy) / map.r + map.y0);
+    const x2 = Math.min(map.vw, (bx[2] - map.dx) / map.r + map.x0), y2 = Math.min(map.vh, (bx[3] - map.dy) / map.r + map.y0);
+    const bw = x2 - x1, bh = y2 - y1;
+    if (bw < minW || bh < minH) continue;
+    if (o.aspect && !(bw / bh >= o.aspect[0] && bw / bh <= o.aspect[1])) continue;
+    out.push({ x1, y1, x2, y2, score: bx[4] });
+  }
+  return out;
+}
+// квадратный участок со стороной side вокруг точки (cx, cy), не вылезая за кадр
+function plateSquareAround(cx, cy, side, vw, vh) {
+  side = Math.min(side, vw, vh);
+  const x = Math.min(Math.max(0, cx - side / 2), vw - side), y = Math.min(Math.max(0, cy - side / 2), vh - side);
+  return { x: x, y: y, w: side, h: side };
+}
+// участок видео → тензор 1×64×128×3 (uint8, RGB) для модели чтения
+function plateCropTensor(video, canvas, sx, sy, sw, sh) {
+  if (!video.videoWidth || sw < 4 || sh < 2) return null;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';  // мелкий далёкий номер увеличивается без «лесенки»
+  ctx.drawImage(video, sx, sy, sw, sh, 0, 0, 128, 64);
+  const px = ctx.getImageData(0, 0, 128, 64).data;
+  const rgb = new Uint8Array(128 * 64 * 3);
+  for (let i = 0, j = 0; i < px.length; i += 4, j += 3) { rgb[j] = px[i]; rgb[j + 1] = px[i + 1]; rgb[j + 2] = px[i + 2]; }
+  return new ort.Tensor('uint8', rgb, [1, 64, 128, 3]);
+}
+"""
+PLATE_DECODE_JS = PLATE_DECODE_JS + PLATE_ENGINE_JS
+
+
 PLATE_SCAN_HTML = r"""<style>
   .plate-wrap #plate { padding-right:58px; }
   .ps-cam-btn {
@@ -16401,47 +16507,12 @@ function psLoadModel() {
 // обычное чтение: оно идёт каждый кадр, как раньше, а «искатель» в это время
 // сам по себе ищет номер и подсказывает, где он. Если поток не запустился
 // (старый телефон) — сканер просто работает по рамке в центре.
-const PS_DET_WORKER = `
-let sess = null, S = 256;
-self.onmessage = async (e) => {
-  const m = e.data;
-  if (m.type === 'init') {
-    try {
-      S = m.size;
-      importScripts(m.base + 'ort.wasm.min.js');
-      ort.env.wasm.wasmPaths = m.base;
-      ort.env.wasm.numThreads = 1;
-      sess = await ort.InferenceSession.create(m.base + 'plate_det_s256.onnx', { executionProviders: ['wasm'] });
-      try { await sess.run({ [sess.inputNames[0]]: new ort.Tensor('float32', new Float32Array(3 * S * S), [1, 3, S, S]) }); } catch (x) {}
-      self.postMessage({ type: 'ready' });
-    } catch (err) {
-      self.postMessage({ type: 'fail', err: String(err) });
-    }
-    return;
-  }
-  if (m.type === 'frame' && sess) {
-    const t0 = Date.now();
-    const px = new Uint8ClampedArray(m.buf), n = S * S, f = new Float32Array(3 * n);
-    for (let i = 0, j = 0; j < n; i += 4, j++) { f[j] = px[i] / 255; f[n + j] = px[i + 1] / 255; f[2 * n + j] = px[i + 2] / 255; }
-    let boxes = [];
-    try {
-      const out = await sess.run({ [sess.inputNames[0]]: new ort.Tensor('float32', f, [1, 3, S, S]) });
-      const d = out[sess.outputNames[0]].data;
-      for (let k = 0; k + 6 < d.length; k += 7) boxes.push([d[k + 1], d[k + 2], d[k + 3], d[k + 4], d[k + 6]]);
-    } catch (x) { boxes = []; }
-    self.postMessage({ type: 'boxes', id: m.id, boxes, ms: Date.now() - t0 });
-  }
-};`;
+// сам поток «искателя» — в общем движке (PLATE_ENGINE_JS, plateDetWorker)
 
 function psInitDetector() {
   if (PS.detWorker || PS.detFailed) return;
   try {
-    const url = URL.createObjectURL(new Blob([PS_DET_WORKER], { type: 'text/javascript' }));
-    const w = new Worker(url);
-    PS.detWorker = w;
-    w.onmessage = e => psOnDetMessage(e.data);
-    w.onerror = () => psDetFail();
-    w.postMessage({ type: 'init', base: location.origin + '/ocr/v1/', size: PS_DET });
+    PS.detWorker = plateDetWorker('plate_det_s256.onnx', PS_DET, psOnDetMessage, psDetFail);
   } catch (e) {
     psDetFail();
   }
@@ -16473,18 +16544,11 @@ function psDetPump() {
   const v = document.getElementById('psVideo');
   const vw = v.videoWidth, vh = v.videoHeight;
   if (!vw || !vh) { setTimeout(psDetPump, 100); return; }
-  const S = PS_DET, r = Math.min(S / vw, S / vh);
-  const nw = Math.round(vw * r), nh = Math.round(vh * r);
-  const dx = Math.round((S - nw) / 2), dy = Math.round((S - nh) / 2);
-  const c = document.getElementById('psDetCanvas');
-  if (c.width !== S) { c.width = S; c.height = S; }
-  const ctx = c.getContext('2d', { willReadFrequently: true });
-  ctx.fillStyle = 'rgb(114,114,114)';
-  ctx.fillRect(0, 0, S, S);
-  ctx.drawImage(v, 0, 0, vw, vh, dx, dy, nw, nh);
-  const buf = ctx.getImageData(0, 0, S, S).data.buffer;
+  const fr = plateDetFrame(v, document.getElementById('psDetCanvas'), PS_DET, null, 99);
+  if (!fr) { setTimeout(psDetPump, 100); return; }
+  const buf = fr.buf;
   PS.detSeq = (PS.detSeq || 0) + 1;
-  PS.detMap = { id: PS.detSeq, r, dx, dy, vw, vh };
+  PS.detMap = Object.assign({ id: PS.detSeq }, fr.map);
   PS.detBusy = true;
   PS.detWorker.postMessage({ type: 'frame', id: PS.detSeq, buf }, [buf]);
 }
@@ -16493,11 +16557,8 @@ function psDetPump() {
 // к центру и крупнее) и ставим на него рамку
 function psOnBoxes(boxes, map) {
   let best = null, bestRank = 0;
-  for (const bx of boxes) {
-    const sc = bx[4];
-    if (sc < PS_DET_MIN) continue;
-    const x1 = (bx[0] - map.dx) / map.r, y1 = (bx[1] - map.dy) / map.r;
-    const x2 = (bx[2] - map.dx) / map.r, y2 = (bx[3] - map.dy) / map.r;
+  for (const bx of plateDetBoxes(boxes, map, { min: PS_DET_MIN })) {
+    const sc = bx.score, x1 = bx.x1, y1 = bx.y1, x2 = bx.x2, y2 = bx.y2;
     const cx = (x1 + x2) / 2 / map.vw - 0.5, cy = (y1 + y2) / 2 / map.vh - 0.5;
     const area = Math.max(0, x2 - x1) * Math.max(0, y2 - y1) / (map.vw * map.vh);
     const rank = sc + Math.min(area * 4, 0.15) - Math.min(Math.hypot(cx, cy) * 0.3, 0.2);
@@ -16736,14 +16797,7 @@ function psBoxTensor(b, pad) {
   const w = b.x2 - b.x1, h = b.y2 - b.y1;
   const sx = Math.max(0, b.x1 - w * pad[0]), sy = Math.max(0, b.y1 - h * pad[1]);
   const ex = Math.min(v.videoWidth, b.x2 + w * pad[0]), ey = Math.min(v.videoHeight, b.y2 + h * pad[1]);
-  if (ex - sx < 4 || ey - sy < 2) return null;
-  const c = document.getElementById('psCanvas');
-  const ctx = c.getContext('2d', { willReadFrequently: true });
-  ctx.drawImage(v, sx, sy, ex - sx, ey - sy, 0, 0, 128, 64);
-  const px = ctx.getImageData(0, 0, 128, 64).data;
-  const rgb = new Uint8Array(128 * 64 * 3);
-  for (let i = 0, j = 0; i < px.length; i += 4, j += 3) { rgb[j] = px[i]; rgb[j + 1] = px[i + 1]; rgb[j + 2] = px[i + 2]; }
-  return new ort.Tensor('uint8', rgb, [1, 64, 128, 3]);
+  return plateCropTensor(v, document.getElementById('psCanvas'), sx, sy, ex - sx, ey - sy);
 }
 
 // рамка на экране поверх найденного номера (видео растянуто «cover»)
