@@ -24,13 +24,17 @@ def _page(beta: bool, name: str) -> str:
     return r.get_data(as_text=True)
 
 
-def test_flag_registered_beta_first():
-    assert features.FEATURES["scanner_lock"]["default"] == "beta"
+def test_flag_on_for_all():
+    assert features.FEATURES["scanner_lock"]["default"] == "all"
 
 
-def test_lock_only_on_beta_shop():
+def test_lock_mode_respected():
+    db.init_db()
+    db.set_feature_mode("scanner_lock", "beta")
     on = _page(True, "scnlock_beta")
     off = _page(False, "scnlock_plain")
+    db.set_feature_mode("scanner_lock", "all")
+    assert "const LOCK_ON = true;" in _page(False, "scnlock_all")
     assert "const LOCK_ON = true;" in on
     assert "const LOCK_ON = false;" in off
     for page in (on, off):
