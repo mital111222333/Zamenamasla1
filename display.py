@@ -476,11 +476,10 @@ const CAM_KEY = 'oilbook_scn_cam_' + TOKEN.slice(0, 8);
 // номер 128×64, ответ — 10 позиций × 37 символов
 /*__PLATE_DECODE_JS__*/
 const MIN_CONF = 0.6;      // кадр учитываем при такой уверенности
-const NEED_HITS = 2;       // два одинаковых прочтения подряд — и номер на табло
 const INSTANT_CONF = 0.95; // при такой уверенности хватает одного кадра
 const HIT_WINDOW_MS = 2000; // прочтения должны идти подряд, без долгих пауз
 const RESEND_MS = 90000;   // тот же номер повторно на табло не шлём полторы минуты
-const FRAME_MS = 100;      // пауза между кадрами: ~6–10 кадров в секунду, телефон не перегревается
+const FRAME_MS = 60;       // запасная пауза между кадрами (если браузер не сообщает о новых кадрах)
 
 const S = { session: null, stream: null, zone: null, editing: false, hits: {}, lastHitAt: 0,
             lastSent: {}, tickN: 0, wake: null, lockIdx: 0, lockMiss: 0 };
@@ -640,99 +639,100 @@ function searchWindows() {
   return list;  // [0] — основная рамка по центру зоны
 }
 function cropTensor(win) {
-  const v = document.getElementById('v');
-  if (!win || !v.videoWidth) return null;
-  const ctx = document.getElementById('c').getContext('2d', { willReadFrequently: true });
-  ctx.drawImage(v, win.x, win.y, win.w, win.h, 0, 0, 128, 64);
-  const px = ctx.getImageData(0, 0, 128, 64).data;
-  const rgb = new Uint8Array(128 * 64 * 3);
-  for (let i = 0, j = 0; i < px.length; i += 4, j += 3) { rgb[j] = px[i]; rgb[j + 1] = px[i + 1]; rgb[j + 2] = px[i + 2]; }
-  return new ort.Tensor('uint8', rgb, [1, 64, 128, 3]);
+  if (!win) return null;
+  return plateCropTensor(document.getElementById('v'), document.getElementById('c'), win.x, win.y, win.w, win.h);
 }
 function decode(probs) { return plateDecode(probs); }
 async function readWindow(win) {
   const t = cropTensor(win);
   if (!t) return null;
   const out = await S.session.run({ [S.session.inputNames[0]]: t });
-  return decode(out[S.session.outputNames[0]].data);
+  const probs = out[S.session.outputNames[0]].data;
+  const r = decode(probs);
+  if (r) r.probs = probs;
+  return r;
 }
-// «Искатель» номера — та же маленькая YOLO-модель, что у сканера в панели:
-// сама находит номер во всём кадре (в отдельном потоке), рамку рисовать не
-// нужно. Если поток не запустился (очень старое устройство) — работает зона.
-const DET = 256, DET_MIN = 0.4;
-const DET_WORKER = `
-let sess = null, S = 256;
-self.onmessage = async (e) => {
-  const m = e.data;
-  if (m.type === 'init') {
-    try {
-      S = m.size;
-      importScripts(m.base + 'ort.wasm.min.js');
-      ort.env.wasm.wasmPaths = m.base;
-      ort.env.wasm.numThreads = 1;
-      sess = await ort.InferenceSession.create(m.base + 'plate_det_s256.onnx', { executionProviders: ['wasm'] });
-      self.postMessage({ type: 'ready' });
-    } catch (err) { self.postMessage({ type: 'fail' }); }
-    return;
-  }
-  if (m.type === 'frame' && sess) {
-    const px = new Uint8ClampedArray(m.buf), n = S * S, f = new Float32Array(3 * n);
-    for (let i = 0, j = 0; j < n; i += 4, j++) { f[j] = px[i] / 255; f[n + j] = px[i + 1] / 255; f[2 * n + j] = px[i + 2] / 255; }
-    let boxes = [];
-    try {
-      const out = await sess.run({ [sess.inputNames[0]]: new ort.Tensor('float32', f, [1, 3, S, S]) });
-      const d = out[sess.outputNames[0]].data;
-      for (let k = 0; k + 6 < d.length; k += 7) boxes.push([d[k + 1], d[k + 2], d[k + 3], d[k + 4], d[k + 6]]);
-    } catch (x) { boxes = []; }
-    self.postMessage({ type: 'boxes', id: m.id, boxes });
-  }
-};`;
+// «Искатель» номера — общий движок со сканером в «Замене» (PLATE_ENGINE_JS).
+// Отличие табло: телефон/ноутбук стоит далеко и номер в кадре маленький,
+// поэтому здесь работает «лупа»: та же модель смотрит не
+// на весь кадр сразу (там номер сжимается в пятно), а на увеличенный участок —
+// вокруг найденной машины, на зелёную зону и, раз в три прохода, на весь кадр.
+const DET = 256, DET_MODEL = 'plate_det_s256.onnx', DET_MAX_UP = 2.5;
+const DET_OPT = { min: 0.35, minW: 22, minH: 6, aspect: [1.6, 7.5] };
+const BOX_FRESH_MS = 900;  // столько после находки читаем место номера
 function startDetector() {
   try {
-    const w = new Worker(URL.createObjectURL(new Blob([DET_WORKER], { type: 'text/javascript' })));
-    S.detWorker = w;
-    w.onmessage = e => {
-      const m = e.data;
-      if (m.type === 'ready') {
-        S.det = true;
-        // рамка больше не нужна — номер находится сам
-        document.getElementById('zone').style.display = 'none';
-        document.getElementById('zoneBtn').hidden = true;
-        detPump();
-      } else if (m.type === 'fail') { S.det = false; }
-      else if (m.type === 'boxes') { S.detBusy = false; if (S.detMap && m.id === S.detMap.id) onBoxes(m.boxes, S.detMap); setTimeout(detPump, 0); }
-    };
-    w.onerror = () => { S.det = false; };
-    w.postMessage({ type: 'init', base: location.origin + '/ocr/v1/', size: DET });
+    S.detWorker = plateDetWorker(DET_MODEL, DET, m => {
+      if (m.type === 'ready') { S.det = true; detPump(); }
+      else if (m.type === 'fail') { S.det = false; }
+      else if (m.type === 'boxes') {
+        S.detBusy = false;
+        if (S.detMap && m.id === S.detMap.id) onBoxes(m.boxes, S.detMap);
+        setTimeout(detPump, 0);
+      }
+    }, () => { S.det = false; });
   } catch (e) { S.det = false; }
+}
+function boxFresh() { return S.det && S.box && Date.now() - (S.boxAt || 0) < BOX_FRESH_MS; }
+// где искать на этом проходе (участок в пикселях видео; null — весь кадр).
+// Зона и место вокруг неё делятся на квадраты-«плитки» ~260 px (для кадра
+// 1920): в такой плитке даже далёкий номер шириной 40–60 px для модели
+// крупный. Плитки проверяются по очереди, раз в 4 прохода — весь кадр
+// (номер крупный или машина встала не там). Нашли номер — следим за ним.
+function zoneTiles(vw, vh) {
+  const T = Math.max(160, Math.round(260 * Math.max(vw, vh) / 1920));
+  const z = S.zone;
+  const x0 = Math.max(0, (z.x - z.w * 0.15) * vw), x1 = Math.min(vw, (z.x + z.w * 1.15) * vw);
+  const y0 = Math.max(0, (z.y - z.h * 0.5) * vh), y1 = Math.min(vh, (z.y + z.h * 1.5) * vh);
+  const step = T * 0.7, out = [];
+  const nx = Math.max(1, Math.ceil((x1 - x0 - T) / step) + 1), ny = Math.max(1, Math.ceil((y1 - y0 - T) / step) + 1);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const cx = nx === 1 ? (x0 + x1) / 2 : x0 + T / 2 + (x1 - x0 - T) * i / (nx - 1);
+    const cy = ny === 1 ? (y0 + y1) / 2 : y0 + T / 2 + (y1 - y0 - T) * j / (ny - 1);
+    out.push(plateSquareAround(cx, cy, T, vw, vh));
+  }
+  return out;
+}
+function detRegion(vw, vh) {
+  S.detN = (S.detN || 0) + 1;
+  if (boxFresh() && S.detN % 4 !== 0) {  // машина найдена — следим за ней крупным планом
+    const b = S.box;
+    return plateSquareAround((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2, Math.max((b.x2 - b.x1) * 3.4, 160), vw, vh);
+  }
+  const idle = !S.boxAt || Date.now() - S.boxAt > 3000;  // давно ничего не видно — чаще смотрим весь кадр
+  if (S.detN % (idle ? 2 : 4) === 0) {  // по очереди: весь кадр и крупные плитки всего кадра
+    S.globN = (S.globN || 0) + 1;
+    if (S.globN % 2) return null;
+    const G = Math.max(320, Math.round(520 * Math.max(vw, vh) / 1920)), list = [];
+    for (let y = 0; y < vh; y += G * 0.7) for (let x = 0; x < vw; x += G * 0.7) list.push(plateSquareAround(x + G / 2, y + G / 2, G, vw, vh));
+    return list[(S.globN >> 1) % list.length];
+  }
+  const tiles = zoneTiles(vw, vh);
+  S.tileN = ((S.tileN || 0) + 1) % tiles.length;
+  return tiles[S.tileN];
 }
 function detPump() {
   if (!S.det || S.detBusy || !S.detWorker) return;
   const v = document.getElementById('v');
   const vw = v.videoWidth, vh = v.videoHeight;
-  if (!vw || !vh) { setTimeout(detPump, 100); return; }
-  const r = Math.min(DET / vw, DET / vh), nw = Math.round(vw * r), nh = Math.round(vh * r);
-  const dx = Math.round((DET - nw) / 2), dy = Math.round((DET - nh) / 2);
-  const c = document.getElementById('dc');
-  const ctx = c.getContext('2d', { willReadFrequently: true });
-  ctx.fillStyle = 'rgb(114,114,114)'; ctx.fillRect(0, 0, DET, DET);
-  ctx.drawImage(v, 0, 0, vw, vh, dx, dy, nw, nh);
-  const buf = ctx.getImageData(0, 0, DET, DET).data.buffer;
+  if (!vw || !vh || S.editing) { setTimeout(detPump, 150); return; }
+  const fr = plateDetFrame(v, document.getElementById('dc'), DET, detRegion(vw, vh), DET_MAX_UP);
+  if (!fr) { setTimeout(detPump, 100); return; }
   S.detSeq = (S.detSeq || 0) + 1;
-  S.detMap = { id: S.detSeq, r, dx, dy, vw, vh };
+  S.detMap = Object.assign({ id: S.detSeq }, fr.map);
   S.detBusy = true;
-  S.detWorker.postMessage({ type: 'frame', id: S.detSeq, buf }, [buf]);
+  S.detWorker.postMessage({ type: 'frame', id: S.detSeq, buf: fr.buf }, [fr.buf]);
 }
-// самый уверенный и крупный номер в кадре
+// самый уверенный и крупный номер; номер возле зелёной зоны — в приоритете
 function onBoxes(boxes, map) {
+  const z = S.zone;
   let best = null, bestRank = 0;
-  for (const bx of boxes) {
-    if (bx[4] < DET_MIN) continue;
-    const x1 = (bx[0] - map.dx) / map.r, y1 = (bx[1] - map.dy) / map.r;
-    const x2 = (bx[2] - map.dx) / map.r, y2 = (bx[3] - map.dy) / map.r;
-    const area = Math.max(0, x2 - x1) * Math.max(0, y2 - y1) / (map.vw * map.vh);
-    const rank = bx[4] + Math.min(area * 4, 0.15);
-    if (rank > bestRank && x2 - x1 >= 12 && y2 - y1 >= 5) { bestRank = rank; best = { x1, y1, x2, y2 }; }
+  for (const b of plateDetBoxes(boxes, map, DET_OPT)) {
+    const area = (b.x2 - b.x1) * (b.y2 - b.y1) / (map.vw * map.vh);
+    const cx = (b.x1 + b.x2) / 2 / map.vw, cy = (b.y1 + b.y2) / 2 / map.vh;
+    const nearZone = cx >= z.x && cx <= z.x + z.w && cy >= z.y - z.h && cy <= z.y + 2 * z.h;
+    const rank = b.score + Math.min(area * 4, 0.15) + (nearZone ? 0.1 : 0);
+    if (rank > bestRank) { bestRank = rank; best = b; }
   }
   if (best) { S.box = best; S.boxAt = Date.now(); }
 }
@@ -743,37 +743,46 @@ function boxWindow(b, pad) {
   const x = Math.max(0, b.x1 - w * pad[0]), y = Math.max(0, b.y1 - h * pad[1]);
   return { x: x, y: y, w: Math.min(v.videoWidth, b.x2 + w * pad[0]) - x, h: Math.min(v.videoHeight, b.y2 + h * pad[1]) - y };
 }
-
-// за кадр — две рамки: «удачная» (где номер читался в прошлый раз) и
-// следующая по очереди; берём более уверенное прочтение. Если «искатель»
-// только что нашёл номер — читаем прямо его место (два варианта запаса).
+// прочтение лучше: сначала то, что подходит под формат номера, потом уверенность
+function better(a, b) {
+  if (!b) return true;
+  if (!!a.fmt !== !!b.fmt) return !!a.fmt;
+  return a.conf > b.conf;
+}
+// за кадр — два прочтения, как у сканера в «Замене». «Искатель» нашёл
+// номер — читаем его место с двумя разными запасами вокруг. Не нашёл —
+// читаем зелёную зону («удачную» рамку и следующую по очереди): так номер
+// прочитается, даже если искатель его пропустил.
+const BOX_PADS = [[0.03, 0.1], [0.08, 0.2], [0.05, 0.15]];
 async function recognize() {
-  if (S.det && S.box && Date.now() - (S.boxAt || 0) < 900) {
-    S.tickN++;
-    let best = null, bestWin = null;
-    for (const pad of [[0.08, 0.2], [0.03, 0.1]]) {
-      const win = boxWindow(S.box, pad);
-      const r = win.w > 4 && win.h > 2 ? await readWindow(win) : null;
-      if (r && (!best || r.conf > best.conf)) { best = r; bestWin = win; }
-    }
-    if (bestWin) peek(bestWin);
-    return best;
-  }
-  if (S.det) return null;  // «искатель» работает, но номера в кадре нет
   const wins = searchWindows();
   if (!wins.length) return null;
   S.tickN++;
-  const lock = S.lockIdx < wins.length ? S.lockIdx : 0;
-  let rot = S.tickN % wins.length;
-  if (rot === lock) rot = (rot + 1) % wins.length;
-  let best = null, bestIdx = lock;
-  for (const idx of [lock, rot]) {
-    const r = await readWindow(wins[idx]);
-    if (r && (!best || r.conf > best.conf)) { best = r; bestIdx = idx; }
+  const list = [];
+  if (boxFresh()) {
+    list.push({ win: boxWindow(S.box, BOX_PADS[S.tickN % 3]), idx: -1 });
+    list.push({ win: boxWindow(S.box, BOX_PADS[(S.tickN + 1) % 3]), idx: -1 });
+  } else {
+    const lock = S.lockIdx < wins.length ? S.lockIdx : 0;
+    let rot = S.tickN % wins.length;
+    if (rot === lock) rot = (rot + 1) % wins.length;
+    list.push({ win: wins[lock], idx: lock }, { win: wins[rot], idx: rot });
   }
-  if (best && best.conf >= MIN_CONF) { S.lockIdx = bestIdx; S.lockMiss = 0; }
-  else if (++S.lockMiss > LOCK_MISSES) { S.lockIdx = 0; S.lockMiss = 0; }
-  peek(wins[bestIdx]);
+  let best = null, bestWin = null, bestIdx = -1;
+  const reads = [];
+  for (const it of list) {
+    if (!(it.win.w > 4 && it.win.h > 2)) continue;
+    const r = await readWindow(it.win);
+    if (!r) continue;
+    reads.push(r);
+    if (better(r, best)) { best = r; bestWin = it.win; bestIdx = it.idx; }
+  }
+  if (bestIdx >= 0) {
+    if (best.fmt && best.conf >= MIN_CONF) { S.lockIdx = bestIdx; S.lockMiss = 0; }
+    else if (++S.lockMiss > LOCK_MISSES) { S.lockIdx = 0; S.lockMiss = 0; }
+  }
+  if (bestWin) peek(bestWin);
+  if (best) best.reads = reads;
   return best;
 }
 // маленькое окошко «что видит модель» — сразу видно, попал ли номер в рамку
@@ -782,13 +791,13 @@ function peek(win) {
   const ctx = document.getElementById('peek').getContext('2d');
   try { ctx.drawImage(v, win.x, win.y, win.w, win.h, 0, 0, 128, 64); } catch (e) {}
 }
-async function send(plate) {
+async function send(plate, candidates) {
   const now = Date.now();
   if (S.lastSent[plate] && now - S.lastSent[plate] < RESEND_MS) return;
   S.lastSent[plate] = now;
   try {
     const r = await fetch('/api/anpr/' + encodeURIComponent(TOKEN), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plate: plate })
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plate: plate, candidates: candidates || [plate] })
     });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const d = new Date();
@@ -807,6 +816,34 @@ function showLive(r) {
   el.className = r.conf >= MIN_CONF ? 'good' : 'weak';
   el.textContent = T.scn_seeing + ' ' + pretty(r.plate) + ' · ' + Math.round(r.conf * 100) + '%';
 }
+// Итог по нескольким кадрам, как у профессиональных систем (и у программы
+// для IP-камеры): вероятности букв по кадрам складываются с весом
+// уверенности, номер — по сумме. Одна смазанная буква в одном кадре итог не
+// портит. Кадры должны идти подряд (пауза > HIT_WINDOW_MS — новая машина).
+const FUSE_MIN_READ = 0.3;  // совсем мусорное прочтение в сумму не берём
+const FUSE_FRAMES = 4;      // минимум прочтений в сумме (2 кадра × 2 рамки)
+const FUSE_CONF = 0.7;      // уверенность итога для отправки (сервер ещё сверит
+                            // итог и запасные прочтения с базой точки)
+function fuseAdd(r, now) {
+  if (!S.fz || now - S.fz.at > HIT_WINDOW_MS || S.fz.sum.length !== r.probs.length) {
+    S.fz = { sum: new Float64Array(r.probs.length), n: 0, at: now, seen: {} };
+  }
+  const w = r.conf * (r.fmt ? 1 : 0.5);
+  for (let i = 0; i < r.probs.length; i++) S.fz.sum[i] += w * r.probs[i];
+  S.fz.n++; S.fz.at = now;
+  if (r.fmt) S.fz.seen[r.plate] = (S.fz.seen[r.plate] || 0) + w;
+  let tot = 0;
+  for (let i = 0; i < S.fz.sum.length; i++) tot += S.fz.sum[i];
+  const avg = new Float32Array(S.fz.sum.length);
+  const k = tot > 0 ? 10 / tot : 0;  // 10 позиций — в каждой сумма вероятностей 1
+  for (let i = 0; i < avg.length; i++) avg[i] = S.fz.sum[i] * k;
+  return plateDecode(avg);
+}
+// запасные прочтения для сервера (он сверит их с базой точки)
+function fuseCandidates(main) {
+  const seen = (S.fz && S.fz.seen) || {};
+  return [main].concat(Object.keys(seen).filter(p => p !== main).sort((a, b) => seen[b] - seen[a])).slice(0, 4);
+}
 async function tick() {
   if (S.editing) document.getElementById('live').textContent = '';
   if (!S.editing && S.session) {
@@ -814,18 +851,27 @@ async function tick() {
     try { r = await recognize(); } catch (e) { r = null; }
     const zone = document.getElementById('zone');
     const now = Date.now();
-    showLive(r);
-    if (now - S.lastHitAt > HIT_WINDOW_MS) S.hits = {};
-    if (r && r.conf >= MIN_CONF) {
+    let fused = null;
+    for (const x of (r && r.reads) || []) if (x.probs && x.conf >= FUSE_MIN_READ) fused = fuseAdd(x, now);
+    showLive(fused && S.fz.n >= 2 ? fused : r);
+    if (r && r.fmt && r.conf >= MIN_CONF) {
       S.lastHitAt = now;
-      S.hits[r.plate] = (S.hits[r.plate] || 0) + 1;
       zone.classList.add('hit');
-      if (S.hits[r.plate] >= NEED_HITS || r.conf >= INSTANT_CONF) { S.hits = {}; send(r.plate); }
     } else {
       zone.classList.remove('hit');
     }
+    let plate = null;
+    if (r && r.fmt && r.conf >= INSTANT_CONF) plate = r.plate;  // один чёткий крупный кадр
+    else if (fused && fused.fmt && S.fz.n >= FUSE_FRAMES && fused.conf >= FUSE_CONF) plate = fused.plate;
+    if (plate) { send(plate, fuseCandidates(plate)); S.fz = null; }
   }
-  setTimeout(tick, FRAME_MS);
+  nextTick();
+}
+// следующий кадр — как только камера даст новый (как у сканера в «Замене»)
+function nextTick() {
+  const v = document.getElementById('v');
+  if (v.requestVideoFrameCallback && !S.editing) v.requestVideoFrameCallback(() => setTimeout(tick, 0));
+  else setTimeout(tick, FRAME_MS);
 }
 
 (async function init() {
