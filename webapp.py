@@ -687,7 +687,15 @@ def login_required(view):
             resp.status_code = 402
             resp.headers["X-OilBook-Readonly"] = "1"
             return resp
-        return view(*args, **kwargs)
+        # кто работает — для журнала склада (кто принял, переместил, поправил)
+        if g.is_employee:
+            db.set_actor(emp.get("full_name") or emp.get("username") or session.get("username"), emp["id"])
+        else:
+            db.set_actor(shop.get("shop_name") or shop.get("username"))
+        try:
+            return view(*args, **kwargs)
+        finally:
+            db.set_actor(None)
     return wrapped
 
 
@@ -1888,6 +1896,12 @@ from panel_template import PLATE_DECODE_JS  # noqa: E402  (сам текст —
 from panel_template import PLATE_SCAN_HTML  # noqa: E402  (сам текст — в panel_template.py)
 
 PAGE = PAGE + MODAL_AND_SCRIPT
+import wh_hub_ui  # noqa: E402  (склад: Обзор / Движение / Ревизия / приёмка — вставки в панель)
+for _wh_mark, _wh_html in (("<!--__WH_HUB_TOP__-->", wh_hub_ui.TOP_HTML), ("<!--__WH_HUB_VIEWS__-->", wh_hub_ui.VIEWS_HTML),
+                           ("<!--__WH_HUB_NOTICE__-->", wh_hub_ui.NOTICE_HTML)):
+    assert PAGE.count(_wh_mark) == 1, _wh_mark
+    PAGE = PAGE.replace(_wh_mark, _wh_html, 1)
+PAGE = PAGE.replace("</body>", wh_hub_ui.MODALS_HTML + wh_hub_ui.CSS + wh_hub_ui.JS + "</body>", 1)
 PAGE = PAGE.replace("</body>", HELP_JS + "</body>", 1)
 from panel_template import VIN_SCAN_HTML  # noqa: E402  (сам текст — в panel_template.py)
 
@@ -6867,6 +6881,7 @@ import demo_routes  # noqa: E402,F401  (живой демо-аккаунт дл�
 import home_routes  # noqa: E402,F401  («Главная»: сводка точки, вариант A «Светлый 3D»)
 import returned_routes  # noqa: E402,F401  («Возврат клиентов»: «OilBook вам вернул» и авто-возврат)
 import points_routes  # noqa: E402,F401  (карта точек OilBook и отзывы водителей)
+import wh_routes  # noqa: E402,F401  (склад: обзор сети, приёмка, ревизия, списание, журнал)
 
 
 if __name__ == "__main__":
