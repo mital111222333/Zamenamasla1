@@ -499,3 +499,11 @@ def admin_hide(review_id: int, hidden: bool) -> bool:
         cur = conn.execute("UPDATE reviews SET hidden=? WHERE id=?", (1 if hidden else 0, review_id))
         conn.commit()
         return cur.rowcount > 0
+
+
+def shop_brief(shop_id: int) -> dict:
+    """Для виджета «Ваша точка» в «Мой гараж»: рейтинг, Top и очередь сейчас."""
+    if not shop_id:
+        return None
+    st = _stats([shop_id])[int(shop_id)]
+    return {"rating": _avg(st), "n": st["n"], "top": is_top(st), "queue": _queue_now(int(shop_id))}

@@ -12180,3 +12180,10 @@ def _migrate_points(conn):
     )
     """)
     conn.commit()
+
+
+def client_shop_ids_by_telegram(telegram_id: int) -> list:
+    """Точки, где этот Telegram — клиент."""
+    with get_conn() as conn:
+        rows = conn.execute("SELECT DISTINCT shop_id FROM clients WHERE telegram_id=?", (telegram_id,)).fetchall()
+    return [r["shop_id"] for r in rows]

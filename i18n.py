@@ -5998,3 +5998,38 @@ UZ.update({
     "prv_tag_explained": "Nimani almashtirishni tushuntirishdi", "prv_tag_slow": "Uzoq kutdim", "prv_tag_pricey": "Qimmat",
     "prv_tag_rude": "Qo'pol", "prv_tag_dirty": "Iflos", "prv_tag_unclear": "Tushuntirishmadi",
 })
+# «Мой гараж» в стиле iOS (static/m_garage.js)
+RU.update({
+    "ma_gi_oil_left": "ресурс масла",
+    "ma_gi_next_change": "Замена масла",
+    "ma_gi_in_days": "через {n} дн.",
+    "ma_gi_book_t": "Запись",
+    "ma_gi_book_v": "Записаться на замену",
+    "ma_gi_passport_t": "Паспорт авто",
+    "ma_gi_visits": "Визитов: {n}",
+    "ma_gi_open": "Открыть паспорт",
+    "ma_gi_find_point": "Найти точку",
+    "ma_gi_queue": "Очередь: {n}",
+    "ma_gi_docs_soon": "Скоро истекает: {n}",
+    "ma_gi_docs_ok": "Всё в порядке",
+    "ma_gi_docs_add": "Добавить",
+    "ma_gi_docs_n": "Документов: {n}",
+    "ma_gi_actions": "Действия",
+})
+UZ.update({
+    "ma_gi_oil_left": "moy resursi",
+    "ma_gi_next_change": "Moy almashtirish",
+    "ma_gi_in_days": "{n} kundan keyin",
+    "ma_gi_book_t": "Yozilish",
+    "ma_gi_book_v": "Almashtirishga yozilish",
+    "ma_gi_passport_t": "Avto pasporti",
+    "ma_gi_visits": "Tashriflar: {n}",
+    "ma_gi_open": "Pasportni ochish",
+    "ma_gi_find_point": "Nuqta topish",
+    "ma_gi_queue": "Navbat: {n}",
+    "ma_gi_docs_soon": "Muddati tugayapti: {n}",
+    "ma_gi_docs_ok": "Hammasi joyida",
+    "ma_gi_docs_add": "Qo'shish",
+    "ma_gi_docs_n": "Hujjatlar: {n}",
+    "ma_gi_actions": "Amallar",
+})
