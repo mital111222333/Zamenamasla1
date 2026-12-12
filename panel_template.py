@@ -1276,6 +1276,16 @@ if ('serviceWorker' in navigator) {
   .brand-chip { flex:0 0 auto; border:1px solid var(--border); background:#fff; color:var(--text); border-radius:999px; padding:7px 12px; font-size:12.5px; font-weight:600; cursor:pointer; white-space:nowrap; }
   .brand-chip.active { background:var(--blue); border-color:var(--blue); color:#fff; }
   .brand-chip .bc-sub { font-weight:500; opacity:0.7; margin-left:4px; }
+  .fx-head { display:flex; align-items:center; gap:10px; font-size:16px; color:var(--text); }
+  .fx-ic { width:36px; height:36px; border-radius:11px; display:inline-flex; align-items:center; justify-content:center; background:linear-gradient(135deg,#2F7BFF,#1E5BD8); color:#fff; font-size:16px; flex:0 0 auto; }
+  .fx-auto { margin-top:18px; padding-top:16px; border-top:1px solid var(--border); }
+  .fx-auto-t { font-size:15px; font-weight:700; color:var(--text); margin-bottom:10px; }
+  .fx-status { margin:12px 0 0; font-size:13.5px; line-height:1.4; color:var(--text); }
+  .fx-status .fx-warn { color:#B45309; }
+  .fx-status .fx-ok { color:#15803D; font-weight:600; }
+  .fx-status .fx-err { color:#B91C1C; }
+  .fx-send { background:#0A2540; margin-top:10px; }
+  .fx-send[disabled], #fxDownload[disabled] { opacity:.6; }
   .brand-period { display:inline-flex; background:#F1F5F9; border-radius:10px; padding:3px; margin-bottom:12px; }
   .brand-period button { border:none; background:transparent; padding:6px 12px; font-size:12.5px; font-weight:600; color:#64748B; border-radius:8px; cursor:pointer; }
   .brand-period button.active { background:#fff; color:var(--text); box-shadow:0 1px 2px rgba(15,23,42,0.12); }
@@ -3442,12 +3452,34 @@ if ('serviceWorker' in navigator) {
     <div id="myshopList">{{ T.stats_loading }}</div>
   </div>
 
-  <div id="view-export" class="card" style="display:none;">
-    <p style="margin-top:0;">{{ T.export_p1 }}</p>
-    <p class="hint-text">{{ T.export_p2 }}</p>
-    <button class="submit" onclick="obDownload('/api/export')">{{ T.export_btn }}</button>
-    <button class="submit" style="background:#1a7a3d; margin-top:8px;" onclick="obDownload('/api/export_excel')">{{ T.export_excel_btn }}</button>
-    <p class="hint-text">{{ T.export_excel_hint }}</p>
+  <div id="view-export" style="display:none;">
+    <div class="card fx-card">
+      <div class="fx-head"><span class="fx-ic"><i class="fa-solid fa-box-archive"></i></span><b>{{ T.fx_title }}</b></div>
+      <p class="hint-text" style="margin:8px 0 12px;">{% if is_branch %}{{ T.fx_hint_branch }}{% else %}{{ T.fx_hint }}{% endif %}</p>
+      {% if not is_branch %}<p class="hint-text fx-net" id="fxNet" style="display:none; margin:-4px 0 12px;">{{ T.fx_hint_network }}</p>{% endif %}
+      <button class="submit" id="fxDownload" onclick="obDownload('/api/full_export')">{{ T.fx_download }}</button>
+      {% if not is_branch %}
+      <div class="fx-auto">
+        <div class="fx-auto-t">{{ T.fx_auto_title }}</div>
+        <div class="brand-chips" id="fxFreq">
+          <div class="brand-chip" data-f="daily" onclick="fxSetFreq('daily')">{{ T.fx_daily }}</div>
+          <div class="brand-chip" data-f="weekly" onclick="fxSetFreq('weekly')">{{ T.fx_weekly }}</div>
+          <div class="brand-chip" data-f="off" onclick="fxSetFreq('off')">{{ T.fx_off }}</div>
+        </div>
+        <p class="hint-text" style="margin:10px 0 0;">{{ T.fx_auto_hint }}</p>
+        <div class="fx-status" id="fxStatus"></div>
+        <button class="submit fx-send" id="fxSend" onclick="fxSendNow()">{{ T.fx_send_now }}</button>
+      </div>
+      {% endif %}
+    </div>
+    <div class="card" style="margin-top:16px;">
+      <div class="fx-auto-t" style="margin-bottom:6px;">{{ T.fx_other_title }}</div>
+      <p style="margin-top:0;">{{ T.export_p1 }}</p>
+      <p class="hint-text">{{ T.export_p2 }}</p>
+      <button class="submit" onclick="obDownload('/api/export')">{{ T.export_btn }}</button>
+      <button class="submit" style="background:#1a7a3d; margin-top:8px;" onclick="obDownload('/api/export_excel')">{{ T.export_excel_btn }}</button>
+      <p class="hint-text">{{ T.export_excel_hint }}</p>
+    </div>
   </div>
 
   <div id="view-stats" style="display:none;">
@@ -4525,6 +4557,7 @@ function showTab(t, keepScroll) {
   const exportView = document.getElementById('view-export');
   const exportTab = document.getElementById('tab-export');
   if (exportView) exportView.style.display = t === 'export' ? 'block' : 'none';
+  if (t === 'export' && typeof fxLoad === 'function') fxLoad();
   if (exportTab) exportTab.classList.toggle('active', t === 'export');
   const statsView = document.getElementById('view-stats');
   const statsTab = document.getElementById('tab-stats');
@@ -10682,6 +10715,60 @@ async function sendBroadcast() {
   } else {
     showMsg(T.msg_error + ' ' + data.error, false);
   }
+}
+
+// ---- «Экспорт» → полный архив: авто-отправка в Telegram ----
+let FX = null;
+function fxRender(note, kind) {
+  const box = document.getElementById('fxFreq');
+  if (!box || !FX) return;
+  box.querySelectorAll('.brand-chip').forEach(el => el.classList.toggle('active', el.dataset.f === FX.freq));
+  const st = document.getElementById('fxStatus');
+  const send = document.getElementById('fxSend');
+  let html = '';
+  if (!FX.tg) html = `<div class="fx-warn">${escapeHtml(T.fx_no_tg)}</div>`;
+  else html = `<div>${escapeHtml(FX.last ? T.fx_last.replace('{when}', FX.last.slice(0, 16)) : T.fx_never)}</div>`;
+  if (note) html += `<div class="fx-${kind || 'ok'}" style="margin-top:6px;">${escapeHtml(note)}</div>`;
+  if (st) st.innerHTML = html;
+  if (send) send.style.display = FX.tg ? '' : 'none';
+  const net = document.getElementById('fxNet');
+  if (net) net.style.display = FX.network ? '' : 'none';
+}
+async function fxLoad() {
+  if (!document.getElementById('fxFreq')) return;
+  try {
+    const r = await fetch('/api/full_export/settings');
+    const d = await r.json();
+    if (d && d.ok) { FX = d; fxRender(); }
+  } catch (e) {}
+}
+async function fxSetFreq(f) {
+  if (!FX || FX.freq === f) return;
+  const prev = FX.freq;
+  FX.freq = f; fxRender();
+  try {
+    const r = await fetch('/api/full_export/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ freq: f }) });
+    const d = await r.json();
+    if (d && d.ok) { FX = d; fxRender(T.fx_saved, 'ok'); return; }
+  } catch (e) {}
+  FX.freq = prev; fxRender(T.fx_err, 'err');
+}
+async function fxSendNow() {
+  const btn = document.getElementById('fxSend');
+  if (!btn || btn.disabled) return;
+  btn.disabled = true;
+  fxRender(T.fx_sending, 'ok');
+  let note = T.fx_err, kind = 'err';
+  try {
+    const r = await fetch('/api/full_export/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const d = await r.json();
+    if (d && d.ok) { note = T.fx_sent.replace('{size}', d.size || ''); kind = 'ok'; await fxLoad(); }
+    else if (d && d.error === 'wait') note = T.fx_err_wait;
+    else if (d && d.error === 'tg_fail') note = T.fx_err_tg;
+    else if (d && d.error === 'no_tg') note = T.fx_no_tg;
+  } catch (e) {}
+  btn.disabled = false;
+  fxRender(note, kind);
 }
 
 function showMsg(text, ok) {

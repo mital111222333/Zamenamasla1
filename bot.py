@@ -42,6 +42,7 @@ import widgets
 import backup_store
 import digest
 import winback
+import full_export
 import points
 import webapp
 import i18n
@@ -1171,6 +1172,61 @@ async def send_returned_reports(context: ContextTypes.DEFAULT_TYPE):
         await asyncio.sleep(0.05)
 
 
+# ============ ПОЛНЫЙ АРХИВ ДАННЫХ ВЛАДЕЛЬЦУ (full_export.py) ============
+
+async def send_full_archives(context: ContextTypes.DEFAULT_TYPE):
+    """Архив всех данных точки — владельцу в Telegram. data='daily': ночью
+    (3:00), без звука, кроме понедельника; data='weekly': понедельник 9:30,
+    со звуком и итогами недели — и тем, у кого «каждый день», и тем, у кого
+    «раз в неделю». Данные с прошлой отправки не менялись — не шлём.
+    Архив собирается в памяти по одной точке, на диск не пишется."""
+    kind = context.job.data
+    monday = datetime.now(DIGEST_TZ).weekday() == 0
+    if (kind == "daily" and monday) or (kind == "weekly" and not monday):
+        return
+    shops = await asyncio.to_thread(full_export.due_shops, kind)
+    base = (webapp.PUBLIC_URL or "").rstrip("/")
+    sent = skipped = failed = 0
+    for shop in shops:
+        lang = shop.get("language") if shop.get("language") in full_export.TEXT else "ru"
+        try:
+            arch = await asyncio.to_thread(full_export.build_archive, shop, lang)
+        except Exception as e:
+            failed += 1
+            logger.error(f"Архив для точки {shop['id']} не собран: {e}")
+            continue
+        if arch["hash"] == (shop.get("backup_hash") or ""):
+            skipped += 1
+            continue
+        markup = None
+        if base.startswith("https://"):
+            markup = InlineKeyboardMarkup([[InlineKeyboardButton(
+                full_export.texts(lang)["btn_settings"], url=f"{base}/?tab=export")]])
+        try:
+            await context.bot.send_document(
+                chat_id=int(shop["notify_telegram_id"]), document=arch["bytes"], filename=arch["filename"],
+                caption=full_export.caption(shop, arch, kind, lang), reply_markup=markup,
+                disable_notification=(kind == "daily"), read_timeout=120, write_timeout=120)
+            await asyncio.to_thread(full_export.mark_sent, shop["id"], arch["hash"])
+            sent += 1
+        except Forbidden:
+            skipped += 1  # владелец остановил бота
+        except Exception as e:
+            failed += 1
+            logger.warning(f"Архив для точки {shop['id']} не отправлен: {e}")
+        del arch
+        await asyncio.sleep(0.5)
+    logger.info(f"Архивы данных ({kind}): отправлено {sent}, без изменений/недоступно {skipped}, "
+                f"ошибок {failed}, всего точек {len(shops)}")
+    if failed and ADMIN_TELEGRAM_ID:
+        try:
+            await context.bot.send_message(
+                chat_id=ADMIN_TELEGRAM_ID,
+                text=f"⚠️ Архивы данных точкам ({kind}): ошибок {failed} из {len(shops)}. Подробности — в логах Render.")
+        except Exception:
+            pass
+
+
 async def digest_off_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Кнопка «Не присылать сводки» — отключить может только чат самой точки."""
     query = update.callback_query
@@ -1594,6 +1650,9 @@ def main():
     # «OilBook вам вернул»: авто-возврат пропавших — 11:00, отчёт за месяц — 1-го числа в 9:00
     job_queue.run_daily(send_winbacks, time=dtime(hour=11, minute=0, tzinfo=DIGEST_TZ))
     job_queue.run_daily(send_returned_reports, time=dtime(hour=9, minute=0, tzinfo=DIGEST_TZ))
+    # полный архив данных владельцу: каждую ночь в 3:00 без звука, по понедельникам в 9:30 — со звуком
+    job_queue.run_daily(send_full_archives, time=dtime(hour=3, minute=0, tzinfo=DIGEST_TZ), data="daily")
+    job_queue.run_daily(send_full_archives, time=dtime(hour=9, minute=30, tzinfo=DIGEST_TZ), data="weekly")
     # карта точек: через час после замены — «Оцените обслуживание» (9:00–21:00)
     job_queue.run_repeating(send_review_asks, interval=600, first=240)
 
