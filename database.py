@@ -396,6 +396,8 @@ def _migrate(conn):
         "is_beta": "INTEGER DEFAULT 0",
         # пробная точка с демо-данными (создаётся в админке, не настоящий клиент)
         "is_demo": "INTEGER DEFAULT 0",
+        # Telegram-никнейм владельца (без @) — кнопка «написать» в админке
+        "tg_username": "TEXT",
         # 1 = показать новой точке подсказки «С чего начать» (до «Tushunarli»)
         "start_tips": "INTEGER DEFAULT 0",
         # полный архив данных в Telegram владельцу (full_export.py):
@@ -1136,6 +1138,18 @@ def set_shop_notify_telegram_id(shop_id: int, notify_telegram_id):
         conn.commit()
 
 
+@_serialized
+def set_shop_tg_username(shop_id: int, tg_username):
+    """Telegram-никнейм владельца точки (для кнопки «написать» в админке)."""
+    v = (tg_username or "").strip().lstrip("@").strip()
+    if v.lower().startswith(("https://t.me/", "http://t.me/", "t.me/")):
+        v = v.split("t.me/", 1)[1].strip("/")
+    with get_conn() as conn:
+        conn.execute("UPDATE shops SET tg_username=? WHERE id=?", (v or None, shop_id))
+        conn.commit()
+    return v or None
+
+
 def find_shop_by_username(username: str):
     """Точка (владелец или филиал) по логину, без проверки пароля — для
     восстановления доступа. Сотрудники и платформенные админы сюда не входят."""
@@ -1147,7 +1161,7 @@ def find_shop_by_username(username: str):
 
 
 @_serialized
-def link_shop_owner_by_token(telegram_id: int, token: str):
+def link_shop_owner_by_token(telegram_id: int, token: str, tg_username: str = None):
     """Владелец точки (или филиала) сам привязывает свой Telegram, перейдя
     по персональной ссылке — вместо того чтобы платформенный админ вручную
     вписывал ID. Раз владелец сам переходит по ссылке и пишет боту, Telegram
@@ -1159,6 +1173,8 @@ def link_shop_owner_by_token(telegram_id: int, token: str):
         if not row:
             return None
         conn.execute("UPDATE shops SET notify_telegram_id=? WHERE id=?", (str(telegram_id), row["id"]))
+        if tg_username:
+            conn.execute("UPDATE shops SET tg_username=? WHERE id=?", (tg_username.lstrip("@"), row["id"]))
         conn.commit()
         return get_shop(row["id"])
 
@@ -1354,12 +1370,18 @@ def list_shops():
     сразу после создания или сброса, в ответе на само действие."""
     with get_conn() as conn:
         rows = conn.execute("""
-            SELECT s.*, (SELECT COUNT(*) FROM clients WHERE shop_id = s.id) as client_count
+            SELECT s.*, (SELECT COUNT(*) FROM clients WHERE shop_id = s.id) as client_count,
+                   (SELECT r.tg_username FROM registration_requests r
+                     WHERE r.shop_id = s.id AND r.tg_username IS NOT NULL AND r.tg_username != ''
+                     ORDER BY r.id DESC LIMIT 1) AS reg_tg_username
             FROM shops s WHERE s.role='shop' ORDER BY s.created_at DESC
         """).fetchall()
         result = []
         for r in rows:
             d = dict(r)
+            # никнейм: сохранённый у точки, иначе — из заявки на регистрацию
+            d["tg_username"] = (d.get("tg_username") or d.pop("reg_tg_username", None) or None)
+            d.pop("reg_tg_username", None)
             del d["password_hash"]  # хэш не нужен на клиенте, чтобы не путать с настоящим паролем
             del d["password_plain"]
             result.append(d)

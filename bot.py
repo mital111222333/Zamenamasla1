@@ -234,7 +234,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if token and token.startswith("owner_"):
         owner_token = token[len("owner_"):]
-        shop = db.link_shop_owner_by_token(user.id, owner_token)
+        shop = db.link_shop_owner_by_token(user.id, owner_token, user.username)
         if shop:
             lang = shop.get("language") or "ru"
             await update.message.reply_text(

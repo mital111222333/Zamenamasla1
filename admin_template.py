@@ -92,6 +92,28 @@ if ('serviceWorker' in navigator) {
   .grp-title { font-weight:800; color:var(--blue); font-size:13px; margin:16px 2px 8px; }
   .shop-card { background:#fff; border:1px solid var(--border); border-radius:16px; padding:14px; margin-bottom:10px; }
   .shop-card.off { background:#FAFAFA; border-style:dashed; }
+  /* гармошка: в свёрнутом виде — только название, телефон и Telegram */
+  .shop-card.acc { padding:0; overflow:hidden; }
+  .acc-head { display:flex; align-items:center; gap:10px; padding:11px 12px 11px 14px; cursor:pointer; user-select:none; -webkit-tap-highlight-color:transparent; }
+  .acc-head:hover { background:#F8FAFC; }
+  .acc-dot { width:8px; height:8px; border-radius:50%; flex:none; background:#16A34A; }
+  .acc-dot.off { background:#CBD5E1; } .acc-dot.bad { background:#DC2626; } .acc-dot.warn { background:#F59E0B; }
+  .acc-name { flex:1; min-width:0; font-weight:800; font-size:15px; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .acc-links { display:flex; align-items:center; gap:6px; flex:none; }
+  .acc-link { display:inline-flex; align-items:center; gap:5px; height:32px; padding:0 10px; border-radius:999px; font-size:12.5px; font-weight:700; text-decoration:none; white-space:nowrap; border:1px solid var(--border); background:#fff; }
+  .acc-link.ph { color:#15803D; border-color:#BBF7D0; background:#F0FDF4; }
+  .acc-link.tg { color:#0284C7; border-color:#BAE6FD; background:#F0F9FF; max-width:140px; overflow:hidden; text-overflow:ellipsis; }
+  .acc-link.none { color:#CBD5E1; border-style:dashed; }
+  .acc-chev { flex:none; color:#94A3B8; font-size:13px; transition:transform .2s; }
+  .shop-card.acc.open .acc-chev { transform:rotate(180deg); }
+  .acc-body { display:none; padding:4px 14px 14px; border-top:1px solid var(--border); }
+  .shop-card.acc.open .acc-body { display:block; }
+  @media (max-width:520px) {
+    .acc-head { flex-wrap:wrap; row-gap:8px; }
+    .acc-name { flex-basis:calc(100% - 40px); }
+    .acc-links { order:3; width:100%; padding-left:18px; }
+    .acc-link .t { display:inline; }
+  }
   .sc-head { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
   .sc-name { font-weight:800; font-size:16px; color:var(--text); }
   .sc-login { font-family:var(--font-mono); font-size:12.5px; color:#64748B; }
@@ -2025,6 +2047,39 @@ async function loadShops() {
   filterShops();
 }
 
+// открытые карточки гармошки — сохраняем при перерисовке списка
+const openShopCards = new Set();
+function toggleShopCard(id) {
+  const el = document.getElementById('shopcard-' + id);
+  if (!el) return;
+  const open = !el.classList.contains('open');
+  el.classList.toggle('open', open);
+  if (open) openShopCards.add(id); else openShopCards.delete(id);
+}
+
+// номер телефона → ссылка для звонка (узбекские номера без кода получают +998)
+function telHref(phone) {
+  let d = String(phone || '').replace(/[^0-9+]/g, '');
+  const plus = d.startsWith('+');
+  d = d.replace(/[+]/g, '');
+  if (!d) return '';
+  if (!plus) {
+    if (d.length === 9) d = '998' + d;
+    else if (d.length === 10 && d.startsWith('8')) d = '998' + d.slice(1);
+  }
+  return 'tel:+' + d;
+}
+
+async function saveTgUsername(id) {
+  const tg_username = document.getElementById(`tg_user_${id}`).value.trim();
+  const res = await fetch(`/api/admin/shops/${id}/tg_username`, {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({tg_username}),
+  });
+  const data = await res.json();
+  if (data.ok) { showMsg('✅ Telegram-ник сохранён', true); loadShops(); }
+  else showMsg('Ошибка: ' + data.error, false);
+}
+
 let shopFilter = 'all';
 function setShopFilter(f) {
   shopFilter = f;
@@ -2065,9 +2120,29 @@ function renderShopsTable(shops) {
   function renderShopCard(s) {
     const name = escapeHtml(JSON.stringify(s.username));
     const link = s.owner_link ? escapeHtml(JSON.stringify(s.owner_link)) : null;
+    const sub = s.sub || {};
+    const dot = !s.is_active ? 'off' : (sub.expired ? 'bad' : ((sub.pending_payment || (!sub.lifetime && sub.days_left !== null && sub.days_left !== undefined && sub.days_left >= 0 && sub.days_left <= 5)) ? 'warn' : ''));
+    const tel = telHref(s.phone);
+    const tgU = (s.tg_username || '').replace(/^@/, '');
+    const phoneLink = s.phone
+      ? `<a class="acc-link ph" href="${escapeHtml(tel)}" onclick="event.stopPropagation()"><i class="fa-solid fa-phone"></i><span class="t">${escapeHtml(s.phone)}</span></a>`
+      : '';
+    const tgLink = tgU
+      ? `<a class="acc-link tg" href="https://t.me/${encodeURIComponent(tgU)}" target="_blank" rel="noopener" onclick="event.stopPropagation()"><i class="fa-brands fa-telegram"></i><span class="t">@${escapeHtml(tgU)}</span></a>`
+      : (s.notify_telegram_id
+          ? `<a class="acc-link tg" href="tg://user?id=${encodeURIComponent(s.notify_telegram_id)}" title="ника нет — откроется по Telegram ID" onclick="event.stopPropagation()"><i class="fa-brands fa-telegram"></i><span class="t">TG</span></a>`
+          : '');
+    const isOpen = openShopCards.has(s.id);
     return `
-    <div class="shop-card ${s.is_active ? '' : 'off'}">
-      <div class="sc-head">
+    <div class="shop-card acc ${s.is_active ? '' : 'off'} ${isOpen ? 'open' : ''}" id="shopcard-${s.id}">
+      <div class="acc-head" onclick="toggleShopCard(${s.id})">
+        <span class="acc-dot ${dot}"></span>
+        <span class="acc-name">${escapeHtml(s.shop_name || s.username || '—')}</span>
+        <span class="acc-links">${phoneLink}${tgLink}</span>
+        <i class="fa-solid fa-chevron-down acc-chev"></i>
+      </div>
+      <div class="acc-body">
+      <div class="sc-head" style="margin-top:10px;">
         <div style="min-width:0;">
           <div class="sc-name" id="name_view_${s.id}">${escapeHtml(s.shop_name || '—')}</div>
           <div class="sc-login">@<span id="username_view_${s.id}">${escapeHtml(s.username)}</span></div>
@@ -2083,8 +2158,7 @@ function renderShopsTable(shops) {
       </div>
 
       <div class="sc-meta">
-        ${s.phone ? `<span><i class="fa-solid fa-phone"></i> ${escapeHtml(s.phone)}</span>` : ''}
-        ${s.notify_telegram_id ? '<span class="ok"><i class="fa-brands fa-telegram"></i> Telegram</span>' : '<span class="no"><i class="fa-brands fa-telegram"></i> нет Telegram</span>'}
+        ${s.notify_telegram_id ? '<span class="ok"><i class="fa-brands fa-telegram"></i> бот привязан</span>' : '<span class="no"><i class="fa-brands fa-telegram"></i> бот не привязан</span>'}
       </div>
       ${renderSubBlock(s)}
 
@@ -2112,10 +2186,15 @@ function renderShopsTable(shops) {
           <input id="notify_id_${s.id}" value="${escapeHtml(s.notify_telegram_id || '')}" placeholder="123456789" style="max-width:180px; font-size:13px; padding:7px 9px;">
           <button class="badge active" style="padding:6px 12px;" onclick="saveNotifyTelegram(${s.id})">сохранить</button>
         </div>
+        <div style="display:flex; gap:6px; margin-top:6px;">
+          <input id="tg_user_${s.id}" value="${escapeHtml(tgU ? '@' + tgU : '')}" placeholder="@nickname" style="max-width:180px; font-size:13px; padding:7px 9px;">
+          <button class="badge active" style="padding:6px 12px;" onclick="saveTgUsername(${s.id})">сохранить ник</button>
+        </div>
       </details>
 
       <div id="branch-row-${s.id}" style="display:none;"><div class="sc-panel" id="branch-panel-${s.id}">…</div></div>
       <div id="emp-row-${s.id}" style="display:none;"><div class="sc-panel" id="emp-panel-${s.id}">…</div></div>
+      </div>
     </div>`;
   }
 
