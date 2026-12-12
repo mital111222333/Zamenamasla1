@@ -4920,7 +4920,7 @@ TG_PANEL_JS = """<script>
     if (location.hash.indexOf('tgWebAppData') !== -1) sessionStorage.setItem('ob_tg', '1');
     inTg = !!(window.TelegramWebviewProxy || location.hash.indexOf('tgWebApp') !== -1 || sessionStorage.getItem('ob_tg') === '1');
   } catch (e) {}
-  var DL_RE = /^[/](api[/]export(_excel)?|api[/]products[/]import_template|api[/]suppliers[/][0-9]+[/]statement[.]xlsx|api[/]admin[/]income[/]export|download[/]plate-agent[.]zip)$/;
+  var DL_RE = /^[/](api[/]export(_excel)?|api[/]full_export|api[/]products[/]import_template|api[/]suppliers[/][0-9]+[/]statement[.]xlsx|api[/]admin[/]income[/]export|download[/]plate-agent[.]zip)$/;
   function tg() { var w = window.Telegram && window.Telegram.WebApp; return (w && w.initData) ? w : null; }
   window.obDownload = function (u) { if (!(tg() && route(u, false))) location.href = u; };
   if (!inTg) return;
@@ -6006,7 +6006,7 @@ def tg_panel_entry():
     return redirect(url_for("login_page", lang=lang if lang in ("ru", "uz") else None))
 
 
-_TG_DL_PATH_RE = re.compile(r"^/(api/export(_excel)?|api/products/import_template|"
+_TG_DL_PATH_RE = re.compile(r"^/(api/export(_excel)?|api/full_export|api/products/import_template|"
                             r"api/suppliers/\d+/statement\.xlsx|api/admin/income/export|"
                             r"download/plate-agent\.zip)(\?[^#]*)?$")
 _TG_DL_MAX_BYTES = 45 * 1024 * 1024  # бот может отправить файл до 50 МБ
@@ -6880,6 +6880,7 @@ import queue_routes  # noqa: E402,F401  («Машина готова» и жив
 import demo_routes  # noqa: E402,F401  (живой демо-аккаунт для посетителей сайта: /demo)
 import home_routes  # noqa: E402,F401  («Главная»: сводка точки, вариант A «Светлый 3D»)
 import returned_routes  # noqa: E402,F401  («Возврат клиентов»: «OilBook вам вернул» и авто-возврат)
+import full_export_routes  # noqa: E402,F401  («Экспорт» → полный архив всех данных и авто-отправка в Telegram)
 import points_routes  # noqa: E402,F401  (карта точек OilBook и отзывы водителей)
 import wh_routes  # noqa: E402,F401  (склад: обзор сети, приёмка, ревизия, списание, журнал)
 

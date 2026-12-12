@@ -398,6 +398,11 @@ def _migrate(conn):
         "is_demo": "INTEGER DEFAULT 0",
         # 1 = показать новой точке подсказки «С чего начать» (до «Tushunarli»)
         "start_tips": "INTEGER DEFAULT 0",
+        # полный архив данных в Telegram владельцу (full_export.py):
+        # daily / weekly / off; отпечаток и время последней отправки
+        "backup_freq": "TEXT DEFAULT 'daily'",
+        "backup_hash": "TEXT",
+        "backup_sent_at": "TEXT",
     }
     for col, ddl in new_shop_cols.items():
         if col not in shop_cols:
