@@ -363,6 +363,16 @@ def api_admin_set_notify_telegram(shop_id):
     return jsonify({"ok": True, "notify_telegram_id": notify_id or None})
 
 
+@app.route("/api/admin/shops/<int:shop_id>/tg_username", methods=["POST"])
+@admin_required
+def api_admin_set_tg_username(shop_id):
+    if not db.get_shop(shop_id):
+        return jsonify({"ok": False, "error": "shop not found"}), 404
+    data = request.get_json(force=True) or {}
+    v = db.set_shop_tg_username(shop_id, data.get("tg_username"))
+    return jsonify({"ok": True, "tg_username": v})
+
+
 @app.route("/api/admin/shops/<int:shop_id>/test_telegram", methods=["POST"])
 @admin_required
 def api_admin_test_telegram(shop_id):
