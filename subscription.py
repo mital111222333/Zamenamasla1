@@ -860,7 +860,7 @@ def api_admin_income_shop(shop_id):
     d = db.get_income_shop(shop_id)
     if not d:
         return jsonify({"ok": False, "error": "точка не найдена"}), 404
-    q = db.sub_quote(shop_id)
+    q = db.sub_quote(shop_id, first_offer=False)
     d["options"] = [{"months": o["months"], "amount": o["amount"], "discount": o["discount"]} for o in q["options"]]
     return jsonify({"ok": True, "data": d})
 
@@ -886,7 +886,7 @@ def api_admin_income_record():
     if amount is False:
         return jsonify({"ok": False, "error": "сумма — только цифры"}), 400
     if amount is None:
-        q = db.sub_quote(shop_id)
+        q = db.sub_quote(shop_id, first_offer=False)
         amount = next((o["amount"] for o in q["options"] if o["months"] == months), None) \
             or db._round_k(q["monthly"] * months)
     day = None
@@ -964,7 +964,7 @@ def api_admin_income_bulk():
             if (s.get("license_type") or "sub") == "lifetime" or not s.get("is_active"):
                 skipped += 1
                 continue
-            q = db.sub_quote(sid)
+            q = db.sub_quote(sid, first_offer=False)
             amount = next((o["amount"] for o in q["options"] if o["months"] == months), None)
             db.admin_extend_subscription(sid, months, amount)
             _ref_sync(sid)
@@ -1170,7 +1170,7 @@ def api_admin_shop_sub(shop_id):
             months = 0
         if months not in db.SUB_TERMS:
             return jsonify({"ok": False, "error": "неверный срок"}), 400
-        q = db.sub_quote(shop_id)
+        q = db.sub_quote(shop_id, first_offer=False)
         amount = next((o["amount"] for o in q["options"] if o["months"] == months), None)
         new_until = db.admin_extend_subscription(shop_id, months, amount)
         _ref_sync(shop_id)

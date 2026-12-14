@@ -7,31 +7,35 @@
 телевизоре и карточка мастеру в панели. Видео никуда не отправляется, на
 сервер уходит только текст номера.
 
-Владельцу ничего не нужно знать про Python: OilBook-kamera.bat сам скачивает
-маленький Python в эту папку, ставит компоненты и запускает программу. При
-первом запуске программа сама ищет камеры в сети и спрашивает только пароль
-камеры (адрес сайта и токен точки уже лежат в config.json из панели).
-
-    python plate_agent.py setup   — настройка заново (Sozlash.bat)
-    python plate_agent.py         — работа (OilBook-kamera.bat)
+    python plate_agent.py setup   — первая настройка (ссылка, камера, зона)
+    python plate_agent.py         — работа (запускайте start.bat)
 """
 import json
 import math
 import os
 import re
-import socket
 import sys
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-CONFIG_PATH = os.path.join(HERE, "config.json")
-MODEL_PATH = os.path.join(HERE, "plate_ocr_uz.onnx")
-DET_PATH = os.path.join(HERE, "plate_det_s256.onnx")   # «искатель» номера во всём кадре
-DET = 256
-DET_MIN = 0.4
+# Два способа запуска: как раньше (python plate_agent.py) и одним файлом
+# OilBookCamera.exe (PyInstaller). У exe модели лежат внутри файла, а настройки —
+# в %APPDATA%\OilBook-camera, чтобы не зависеть от папки «Загрузки».
+FROZEN = bool(getattr(sys, "frozen", False))
+HERE = os.path.dirname(os.path.abspath(sys.executable if FROZEN else __file__))
+BUNDLE = getattr(sys, "_MEIPASS", HERE)
+DATA_DIR = os.path.join(os.environ.get("APPDATA") or HERE, "OilBook-camera") if FROZEN else HERE
+CONFIG_PATH = os.path.join(DATA_DIR, "config.json")
+
+
+def _model_path(name):
+    bundled = os.path.join(BUNDLE, name)
+    return bundled if os.path.exists(bundled) else os.path.join(DATA_DIR, name)
+
+
+MODEL_PATH = _model_path("plate_ocr_uz.onnx")
+DET_PATH = _model_path("plate_det_384.onnx")    # «искатель» номера (вход 384, см. plate_engine)
 
 # --- распознавание: то же, что в сканере в браузере (webapp.py, plateDecode) ---
 ALPHA = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_"
@@ -138,133 +142,153 @@ def pretty(p):
     return p
 
 
-MIN_CONF = 0.6        # кадр учитываем при такой уверенности
-NEED_HITS = 2         # два одинаковых прочтения подряд — и номер на табло
-INSTANT_CONF = 0.95   # при такой уверенности хватает одного кадра
-HIT_WINDOW = 2.0      # секунды: прочтения должны идти подряд
-RESEND = 90           # секунды: тот же номер повторно на табло не шлём
-FRAME_PAUSE = 0.1     # секунды между кадрами
-# Окна поиска номера вокруг зоны — как рамка сканера в панели: ширина = ширина
-# номера, высота = ширина / 3.2 (запас сверху и снизу). Плюс рамки крупнее,
-# мельче и со сдвигом — машина не всегда встаёт точно в одно место.
-WIN_SCALES = (1.0, 1.3, 0.8)
-WIN_SHIFTS = (0.0, -0.25, 0.25)
-WIN_INSETS = ((0.0, 0.0), (0.06, 0.14))
-LOCK_MISSES = 15      # столько кадров подряд без номера — отпускаем «удачную» рамку
-
-
-HEARTBEAT = 60        # секунды: «я работаю» на сайт — владелец видит в панели, что камера жива
+# Когда номер уверенный, когда отправлять и сколько не повторять — в plate_engine.py.
 
 
 def parse_scanner_link(link):
-    """Любая ссылка табло из «Моя точка» (/scanner/, /display/, /kiosk/) →
-    (адрес сайта, токен табло)."""
-    m = re.match(r"^\s*(https?://[^/\s]+)/(?:scanner|display|kiosk)/([A-Za-z0-9_\-]+)/?\s*$", link or "")
+    """Ссылка из «Моя точка» → (адрес сайта, токен табло). Подходит и ссылка
+    для телевизора (/display/…): токен у них один и тот же."""
+    m = re.match(r"^\s*(https?://[^/\s]+)/(?:scanner|display)/([A-Za-z0-9_\-]+)/?\s*$", link or "")
     return (m.group(1), m.group(2)) if m else (None, None)
 
 
-def hikvision_rtsp(ip, user, password, channel="101"):
-    return f"rtsp://{quote(user, safe='')}:{quote(password, safe='')}@{ip}:554/Streaming/Channels/{channel}"
+def _channel_no(channel):
+    try:
+        n = int(str(channel).strip() or 1)
+    except ValueError:
+        n = 1
+    return min(max(n, 1), 64)
+
+
+def hikvision_rtsp(ip, user, password, channel=1):
+    """channel — номер камеры (1 — сама камера или 1-й канал регистратора)."""
+    ch = f"{_channel_no(channel)}01"
+    return f"rtsp://{quote(user, safe='')}:{quote(password, safe='')}@{ip.strip()}:554/Streaming/Channels/{ch}"
 
 
 def dahua_rtsp(ip, user, password, channel=1):
-    return f"rtsp://{quote(user, safe='')}:{quote(password, safe='')}@{ip}:554/cam/realmonitor?channel={channel}&subtype=0"
+    return (f"rtsp://{quote(user, safe='')}:{quote(password, safe='')}@{ip.strip()}:554"
+            f"/cam/realmonitor?channel={_channel_no(channel)}&subtype=0")
 
 
-HIK_MARKERS = ("hikvision", "hiwatch", "app-webs", "dnvrs-webs", "doc/page/login.asp", "/doc/index.html", "/isapi/")
-DAHUA_MARKERS = ("dahua", "rpc2_login", "web service", "imou", "/rpc2")
-
-
-def camera_brand(ip):
-    """Фирма камеры по её веб-странице (без пароля): "hik", "dahua" или None.
-    Нужна, чтобы с неверным паролем не перебирать много адресов: Hikvision
-    после нескольких неверных паролей блокирует вход на 30 минут."""
-    import requests
-    try:
-        r = requests.get(f"http://{ip}/", timeout=3, allow_redirects=True)
-        text = (" ".join(f"{k}: {v}" for k, v in r.headers.items()) + " " + r.url + " " + r.text[:20000]).lower()
-    except Exception:
-        return None
-    if any(m in text for m in HIK_MARKERS):
-        return "hik"
-    if any(m in text for m in DAHUA_MARKERS):
-        return "dahua"
-    return None
-
-
-BRAND_NAMES = {"hik": "Hikvision / HiWatch", "dahua": "Dahua / Imou"}
-
-
-def rtsp_candidates(ip, user, password, channel=1, brand=None):
-    """Какой фирмы камера — не спрашиваем. Фирма известна — один-два адреса
-    её видео; неизвестна — пробуем адреса самых частых фирм по очереди
-    (Hikvision/HiWatch, Dahua/Imou, старые Hikvision, общие варианты)."""
-    u, pw = quote(user, safe=""), quote(password, safe="")
-    base = f"rtsp://{u}:{pw}@{ip}:554"
-    if brand == "hik":
-        return [hikvision_rtsp(ip, user, password, f"{channel}01"), f"{base}/h264/ch{channel}/main/av_stream"]
-    if brand == "dahua":
-        return [dahua_rtsp(ip, user, password, channel)]
+def rtsp_candidates(ip, user, password, channel=1):
+    """«Avtomatik»: адреса видео у популярных камер, по очереди. Hikvision и
+    HiLook (бюджетная марка Hikvision) — один и тот же адрес."""
+    u, p, ip, ch = quote(user, safe=""), quote(password, safe=""), ip.strip(), _channel_no(channel)
+    auth = f"{u}:{p}@" if user else ""
     return [
-        hikvision_rtsp(ip, user, password, f"{channel}01"),
-        dahua_rtsp(ip, user, password, channel),
-        f"{base}/h264/ch{channel}/main/av_stream",
-        f"{base}/Streaming/Channels/{channel}",
-        f"{base}/live/ch{channel - 1}",
-        f"{base}/stream1",
-        f"{base}/11",
-        f"{base}/",
+        ("hikvision", hikvision_rtsp(ip, user, password, ch)),
+        ("dahua", dahua_rtsp(ip, user, password, ch)),
+        ("hikvision-old", f"rtsp://{auth}{ip}:554/h264/ch{ch}/main/av_stream"),
+        ("uniview", f"rtsp://{auth}{ip}:554/unicast/c{ch}/s0/live"),
+        ("xmeye", f"rtsp://{ip}:554/user={u}&password={p}&channel={ch}&stream=0.sdp"),
+        ("tp-link", f"rtsp://{auth}{ip}:554/stream1"),
+        ("ezviz", f"rtsp://{auth}{ip}:554/h264/ch1/main/av_stream"),
+        ("generic", f"rtsp://{auth}{ip}:554/live/ch00_0"),
     ]
 
 
-def local_networks():
-    """Сети, в которых этот компьютер (192.168.1.x и т.п.) — там и ищем камеры."""
-    ips = set()
-    try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(("8.8.8.8", 80))   # пакет не отправляется — только узнаём свой адрес
-        ips.add(s.getsockname()[0])
-        s.close()
-    except OSError:
-        pass
-    try:
-        for ip in socket.gethostbyname_ex(socket.gethostname())[2]:
-            ips.add(ip)
-    except OSError:
-        pass
-    nets = []
-    for ip in sorted(ips):
-        if ip.startswith(("127.", "169.254.")):
+def find_stream(ip, user, password, channel=1, timeout=7, stop=None):
+    """Пробует адреса по очереди → (тип, rtsp, кадр) или (None, None, None)."""
+    seen = set()
+    for kind, url in rtsp_candidates(ip, user, password, channel):
+        if url in seen or (stop and stop.is_set()):
             continue
-        net = ip.rsplit(".", 1)[0]
-        if net not in nets:
-            nets.append(net)
-    return nets
+        seen.add(url)
+        frame = grab_one_frame(url, timeout=timeout)
+        if frame is not None:
+            return kind, url, frame
+    return None, None, None
 
 
-def find_cameras():
-    """Адреса в локальной сети, где открыт порт видео 554 (RTSP), — это
-    камеры и видеорегистраторы. Занимает несколько секунд."""
-    def probe(ip):
+def local_subnet():
+    """Адрес сети компьютера, например «192.168.1.» (без последнего числа)."""
+    import socket
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("8.8.8.8", 80))     # пакеты не уходят — так Windows называет свой адрес
+        ip = s.getsockname()[0]
+    except OSError:
+        return None
+    finally:
+        s.close()
+    return ip.rsplit(".", 1)[0] + "."
+
+
+def _brand(ip):
+    """Марка по веб-странице камеры (для подсказки в списке)."""
+    import requests
+    try:
+        r = requests.get(f"http://{ip}/", timeout=1.5, allow_redirects=True)
+        text = (r.text[:4000] + " " + " ".join(f"{k}:{v}" for k, v in r.headers.items())).lower()
+    except Exception:   # noqa: BLE001
+        return ""
+    for key, name in (("hilook", "HiLook"), ("hikvision", "Hikvision"), ("doc/page/login", "Hikvision / HiLook"),
+                      ("dahua", "Dahua"), ("uniview", "Uniview"), ("xmeye", "XMeye"), ("netsurveillance", "XMeye"),
+                      ("tp-link", "TP-Link"), ("ezviz", "EZVIZ")):
+        if key in text:
+            return name
+    return ""
+
+
+def scan_cameras(subnet=None, port=554, timeout=0.4):
+    """Камеры в сети точки: у кого открыт порт видео (RTSP, 554).
+    → [(ip, марка)] за 2–5 секунд."""
+    import socket
+    from concurrent.futures import ThreadPoolExecutor
+    subnet = subnet or local_subnet()
+    if not subnet:
+        return []
+
+    def probe(i):
+        ip = f"{subnet}{i}"
         try:
-            with socket.create_connection((ip, 554), timeout=0.6):
+            with socket.create_connection((ip, port), timeout=timeout):
                 return ip
         except OSError:
             return None
-    targets = [f"{net}.{i}" for net in local_networks() for i in range(1, 255)]
-    if not targets:
-        return []
-    with ThreadPoolExecutor(max_workers=128) as pool:
-        found = [ip for ip in pool.map(probe, targets) if ip]
-    return sorted(found, key=lambda a: tuple(int(x) for x in a.split(".")))
+    with ThreadPoolExecutor(max_workers=64) as ex:
+        found = [ip for ip in ex.map(probe, range(1, 255)) if ip]
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        brands = list(ex.map(_brand, found))
+    return list(zip(found, brands))
+
+
+def plate_size_verdict(px):
+    """Подсказка при установке камеры: ширина номера в пикселях → (уровень, текст uz, текст ru)."""
+    if not px:
+        return ("none", "Raqam ko'rinmayapti — mashina kadrda bo'lsa, kamerani unga to'g'rilang",
+                "Номер не виден — если машина в кадре, направьте камеру на неё")
+    if px < 60:
+        return ("bad", f"Raqam juda kichik ({px} px) — kamerani yaqinroq qo'ying yoki zoom qiling",
+                f"Номер слишком мелкий ({px} px) — поставьте камеру ближе или увеличьте зум")
+    if px < 90:
+        return ("ok", f"Ishlaydi ({px} px). Yaxshiroq: 90 px dan katta",
+                f"Работает ({px} px). Лучше — больше 90 px")
+    return ("good", f"A'lo! Raqam {px} px — uzoqdan ham o'qiladi",
+            f"Отлично! Номер {px} px — читается и издалека")
 
 
 def hide_password(url):
     return re.sub(r"(rtsp://[^:/@]+:)[^@]*@", r"\1***@", url)
 
 
+# RTSP по TCP (стабильнее по Wi-Fi), без буфера — кадр с минимальной задержкой
+FFMPEG_OPTIONS = "rtsp_transport;tcp|fflags;nobuffer|flags;low_delay"
+
+LOG_HOOK = None       # окно программы подставляет сюда свою функцию
+STATE = {"connected": False}   # окно показывает по нему «камера на связи / нет»
+
+
 def log(text):
-    print(time.strftime("%H:%M:%S"), text, flush=True)
+    line = time.strftime("%H:%M:%S") + " " + text
+    if LOG_HOOK:
+        LOG_HOOK(line)
+        return
+    try:
+        print(line, flush=True)
+    except (OSError, ValueError, AttributeError):
+        pass   # exe без консоли
 
 
 # --- конфигурация ---
@@ -277,6 +301,7 @@ def load_config():
 
 
 def save_config(cfg):
+    os.makedirs(DATA_DIR, exist_ok=True)
     with open(CONFIG_PATH, "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=2)
 
@@ -289,6 +314,7 @@ def ensure_model(server):
     for path in (MODEL_PATH, DET_PATH):
         if os.path.exists(path) and os.path.getsize(path) > 100_000:
             continue
+        os.makedirs(os.path.dirname(path), exist_ok=True)
         name = os.path.basename(path)
         log(f"Скачиваю модель {name}… / {name} modeli yuklanmoqda…")
         r = requests.get(server + "/ocr/v1/" + name, timeout=180)
@@ -301,31 +327,13 @@ def ensure_model(server):
 
 
 def detect_plate(det, frame):
-    """«Искатель»: весь кадр вписан в квадрат 256×256 с серыми полями →
-    самый уверенный и крупный номер в пикселях кадра (x1, y1, x2, y2) или None."""
-    import cv2
-    import numpy as np
-    h, w = frame.shape[:2]
-    r = min(DET / w, DET / h)
-    nw, nh = int(round(w * r)), int(round(h * r))
-    dx, dy = (DET - nw) // 2, (DET - nh) // 2
-    canvas = np.full((DET, DET, 3), 114, dtype=np.uint8)
-    canvas[dy:dy + nh, dx:dx + nw] = cv2.resize(frame, (nw, nh), interpolation=cv2.INTER_LINEAR)
-    x = cv2.cvtColor(canvas, cv2.COLOR_BGR2RGB).astype(np.float32).transpose(2, 0, 1)[None] / 255.0
-    rows = det.run(None, {det.get_inputs()[0].name: x})[0].reshape(-1, 7)
-    best, best_rank = None, 0.0
-    for row in rows:
-        score = float(row[6])
-        if score < DET_MIN:
-            continue
-        x1, y1 = (row[1] - dx) / r, (row[2] - dy) / r
-        x2, y2 = (row[3] - dx) / r, (row[4] - dy) / r
-        if x2 - x1 < 12 or y2 - y1 < 5:
-            continue
-        rank = score + min((x2 - x1) * (y2 - y1) / (w * h) * 4, 0.15)
-        if rank > best_rank:
-            best, best_rank = (x1, y1, x2, y2), rank
-    return best
+    """Самый уверенный номер во всём кадре (x1, y1, x2, y2) или None — для
+    проверки при настройке. det — сессия ONNX «искателя»."""
+    from plate_engine import Detector
+    found = Detector(det)(frame)
+    if not found:
+        return None
+    return max(found, key=lambda d: d[4])[:4]
 
 
 def box_window(box, pad):
@@ -340,27 +348,36 @@ class FrameReader(threading.Thread):
     кадры начинают отставать на секунды. Поэтому читаем без остановки в
     отдельном потоке и отдаём распознаванию только последний кадр."""
 
-    def __init__(self, url):
+    def __init__(self, url, stop=None, quiet=False):
         super().__init__(daemon=True)
         self.url = url
         self.frame = None
         self.frame_no = 0
         self.lock = threading.Lock()
         self.connected = False
+        self.stop = stop or threading.Event()
+        self.quiet = quiet
 
     def run(self):
         import cv2
-        while True:
+        while not self.stop.is_set():
             cap = cv2.VideoCapture(self.url, cv2.CAP_FFMPEG)
             if not cap.isOpened():
                 self.connected = False
-                log("Kamera javob bermayapti — quvvat va kabelni tekshiring, 10 soniyadan keyin qayta… / Камера не отвечает, повтор через 10 с")
-                time.sleep(10)
+                if not self.quiet:
+                    STATE["connected"] = False
+                if self.quiet:
+                    return
+                log("Камера не отвечает — проверьте IP, логин и пароль. Повтор через 10 с… / "
+                    "Kamera javob bermayapti — IP, login va parolni tekshiring.")
+                self.stop.wait(10)
                 continue
             self.connected = True
-            log("Kamera ulandi / Камера подключена: " + hide_password(self.url))
+            if not self.quiet:
+                STATE["connected"] = True
+                log("Камера подключена / Kamera ulandi: " + hide_password(self.url))
             fails = 0
-            while fails < 50:
+            while fails < 50 and not self.stop.is_set():
                 ok, frame = cap.read()
                 if not ok or frame is None:
                     fails += 1
@@ -372,89 +389,34 @@ class FrameReader(threading.Thread):
                     self.frame_no += 1
             cap.release()
             self.connected = False
-            log("Kamera bilan aloqa uzildi — qayta ulanmoqda… / Связь с камерой потеряна — переподключаюсь…")
-            time.sleep(3)
+            if not self.quiet:
+                STATE["connected"] = False
+            if self.stop.is_set():
+                return
+            log("Связь с камерой потеряна — переподключаюсь… / Kamera bilan aloqa uzildi — qayta ulanmoqda…")
+            self.stop.wait(3)
 
     def latest(self):
         with self.lock:
             return self.frame, self.frame_no
 
 
-def grab_one_frame(url, timeout=10):
-    """Один кадр с камеры или None (неверный пароль/адрес, RTSP выключен)."""
-    import cv2
-    params = [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, timeout * 1000, cv2.CAP_PROP_READ_TIMEOUT_MSEC, timeout * 1000]
+def grab_one_frame(url, timeout=20):
+    stop = threading.Event()
+    reader = FrameReader(url, stop=stop, quiet=True)
+    reader.start()
+    end = time.time() + timeout
     try:
-        cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG, params)
-    except (TypeError, cv2.error):   # старый OpenCV без параметров
-        cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG)
-    try:
-        if not cap.isOpened():
-            return None
-        end = time.time() + timeout
         while time.time() < end:
-            ok, frame = cap.read()
-            if ok and frame is not None:
+            frame, _ = reader.latest()
+            if frame is not None:
                 return frame
+            if not reader.is_alive():
+                return None
+            time.sleep(0.2)
         return None
     finally:
-        cap.release()
-
-
-def show_preview(frame, box):
-    """Окно «что видит камера» — владелец сразу видит, туда ли она смотрит.
-    Номер, если он есть в кадре, обведён зелёной рамкой."""
-    try:
-        import cv2
-        img = frame.copy()
-        if box:
-            x1, y1, x2, y2 = (int(v) for v in box)
-            cv2.rectangle(img, (x1, y1), (x2, y2), (0, 220, 0), 3)
-        h, w = img.shape[:2]
-        k = min(1.0, 1000 / max(w, 1))
-        if k < 1:
-            img = cv2.resize(img, (int(w * k), int(h * k)))
-        title = "OilBook - kamera (oynani yoping / any key)"
-        cv2.imshow(title, img)
-        cv2.waitKey(12000)
-        cv2.destroyAllWindows()
-    except Exception:
-        pass
-
-
-def install_autostart():
-    """Программа запускается сама при включении компьютера: в папку
-    «Автозагрузка» Windows кладём маленький .bat, который открывает
-    OilBook-kamera.bat свёрнутым."""
-    if os.name != "nt":
-        return False
-    startup = os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Start Menu",
-                           "Programs", "Startup")
-    main_bat = os.path.join(HERE, "OilBook-kamera.bat")
-    if not os.path.isdir(startup) or not os.path.exists(main_bat):
-        return False
-    try:
-        with open(os.path.join(startup, "OilBook-kamera.bat"), "w", encoding="utf-8", newline="") as f:
-            f.write(f'@echo off\r\nstart "OilBook kamera" /min "{main_bat}"\r\n')
-        return True
-    except OSError:
-        return False
-
-
-def heartbeat(cfg, reader):
-    """Раз в минуту «я работаю» — в «Моя точка» видно, что камера на связи."""
-    import requests
-    for _ in range(30):   # сначала даём камере подключиться (до 30 с), иначе первый сигнал — «камера не отвечает»
-        if reader.connected:
-            break
-        time.sleep(1)
-    while True:
-        try:
-            requests.post(f"{cfg['server']}/api/anpr/{cfg['token']}/ping",
-                          json={"source": "ipcam", "camera": bool(reader.connected)}, timeout=10)
-        except Exception:
-            pass
-        time.sleep(HEARTBEAT)
+        stop.set()
 
 
 # --- первая настройка ---
@@ -467,120 +429,61 @@ def ask(prompt, default=None):
 def setup():
     cfg = load_config() or {}
     print()
-    print("=" * 64)
-    print("  OilBook — kamerani tabloga ulash / подключение камеры к табло")
-    print("=" * 64)
-    server, token = cfg.get("server"), cfg.get("token")
-    if not (server and token):
-        # архив скачан не из панели (или старый) — нужна ссылка табло
-        print("Panel → «Mening nuqtam» → «Kirishdagi tablo»: istalgan havolani nusxalang.")
-        print("Панель → «Моя точка» → «Табло у входа»: скопируйте любую ссылку.")
-        while True:
-            server, token = parse_scanner_link(ask("Havola / Ссылка"))
-            if server:
-                break
-            print("   Masalan / Например: https://oilbook.uz/scanner/AbC123…")
-        cfg.update({"server": server, "token": token})
-        save_config(cfg)
+    print("=== Настройка камеры для табло OilBook / OilBook tablosi uchun kamerani sozlash ===")
+    print("1) Панель OilBook → «Моя точка» → «Табло у входа»: скопируйте ссылку для телефона (/scanner/…).")
+    print("   OilBook paneli → «Mening nuqtam» → «Kirishdagi tablo»: telefon uchun havolani (/scanner/…) nusxalang.")
+    while True:
+        link = ask("Вставьте ссылку / Havolani joylang")
+        server, token = parse_scanner_link(link)
+        if server:
+            break
+        print("   Нужна ссылка вида / Havola shunday bo'lishi kerak: https://oilbook.uz/scanner/AbC123…")
 
-    url, frame = None, None
-    while frame is None:
+    print()
+    print("2) Какая камера? / Qaysi kamera?   1 — автоматически / avtomatik (Hikvision, HiLook, Dahua…)"
+          "   2 — другая / boshqa (RTSP)")
+    kind = ask("Номер варианта / Variant raqami", "1")
+    if kind != "2":
+        found = scan_cameras()
+        if found:
+            print("   Камеры в сети / Tarmoqdagi kameralar: " + ", ".join(f"{ip} {b}".strip() for ip, b in found))
+        ip = ask("IP камеры / Kamera IP manzili", found[0][0] if found else "192.168.1.64")
+        user = ask("Логин / Login", "admin")
+        password = ask("Пароль / Parol")
         print()
-        log("Tarmoqda kameralar qidirilmoqda… / Ищу камеры в сети…")
-        cams = find_cameras()
-        brands = {}
-        if cams:
-            with ThreadPoolExecutor(max_workers=16) as pool:
-                brands = dict(zip(cams, pool.map(camera_brand, cams)))
-            print("Topilgan kameralar / Найдены камеры:")
-            for n, ip in enumerate(cams, 1):
-                name = BRAND_NAMES.get(brands.get(ip), "")
-                print(f"   {n}) {ip}" + (f"  — {name}" if name else ""))
-            print("Kerakli kamera raqamini yoki IP manzilini yozing (Enter — 1).")
-            print("Введите номер камеры из списка или её IP (Enter — 1).")
-            pick = ask("Kamera / Камера", "1")
-            ip = cams[int(pick) - 1] if pick.isdigit() and 1 <= int(pick) <= len(cams) else pick
-        else:
-            print("Kamera topilmadi. Kamera va kompyuter bitta routerga ulanganini tekshiring.")
-            print("Камера не найдена. Проверьте, что камера и компьютер подключены к одному роутеру.")
-            print("IP manzilni bilsangiz, yozing (masalan 192.168.1.64) yoki Enter — qayta qidirish.")
-            ip = ask("IP")
-            if not ip:
-                continue
-        if ip.lower().startswith("rtsp://"):
-            candidates = [ip]
-        else:
-            user = ask("Login", "admin")
-            password = ask("Kamera paroli / Пароль камеры")
-            ch = ask("Kanal (registrator bo'lsa; kamera — Enter) / Канал (для регистратора)", "1")
-            ch = int(ch) if ch.isdigit() and int(ch) > 0 else 1
-            ip = ip.strip()
-            brand = brands.get(ip) if ip in brands else camera_brand(ip)
-            candidates = rtsp_candidates(ip, user, password, ch, brand)
-        log("Kameraga ulanmoqda… / Подключаюсь к камере…")
-        for cand in candidates:
-            frame = grab_one_frame(cand, timeout=8)
-            if frame is not None:
-                url = cand
-                break
-        if frame is None:
-            print()
-            print("Kameradan video olib bo'lmadi. Ko'pincha sabab — parol noto'g'ri.")
-            print("Parolni tekshiring: kompyuter brauzerida kamera IP manzilini oching va shu login/parol bilan kiring.")
-            print("Видео с камеры не получено. Чаще всего — неверный пароль: откройте IP камеры")
-            print("в браузере и войдите тем же логином/паролем. Пробуем ещё раз.")
+        log("Подключаюсь к камере… / Kameraga ulanmoqda…")
+        _, url, frame = find_stream(ip, user, password)
+    else:
+        url = ask("RTSP-адрес / RTSP manzil (rtsp://…)")
+        print()
+        log("Подключаюсь к камере (до 20 с)… / Kameraga ulanmoqda (20 soniyagacha)…")
+        frame = grab_one_frame(url)
+    if frame is None:
+        print("Не удалось получить кадр с камеры. Проверьте IP, логин, пароль и что компьютер в той же сети.")
+        print("Kameradan kadr olib bo'lmadi. IP, login, parolni va kompyuter shu tarmoqdaligini tekshiring.")
+        sys.exit(1)
 
-    cfg.update({"rtsp": url})
-    cfg.pop("zone", None)   # рамку не рисуем: номер находит «искатель» сам
+    # рамку больше не рисуем: номер в кадре находит «искатель» сам
+    cfg.update({"server": server, "token": token, "rtsp": url})
+    cfg.pop("zone", None)
     save_config(cfg)
-    log("Kamera ulandi / Камера подключена: " + hide_password(url))
-    ensure_model(cfg["server"])
+    ensure_model(server)
     import onnxruntime as ort
     det = ort.InferenceSession(DET_PATH, providers=["CPUExecutionProvider"])
     box = detect_plate(det, frame)
     print()
     if box:
         plate_px = int(box[2] - box[0])
-        print(f"Raqam kadrda topildi (~{plate_px} piksel). / Номер в кадре найден (~{plate_px} пикс.).")
-        if plate_px < 120:
-            print("Raqam kichik — kamerani yaqinroq qo'ying yoki zum qiling. / Номер мелкий — поставьте камеру ближе.")
+        _, uz, ru = plate_size_verdict(plate_px)
+        print(ru + " / " + uz)
     else:
-        print("Hozir kadrda raqam yo'q — mashina bo'lmasa, bu normal. Raqamni dastur o'zi topadi.")
-        print("Сейчас номера в кадре нет — это нормально, если машины нет. Номер найдётся сам.")
-    print("Kamera ko'rinishi oynada ochiladi (12 soniya). / Открываю окно с видом камеры.")
-    show_preview(frame, box)
-    if install_autostart():
-        print("Avtoyuklash yoqildi: kompyuter yonganda dastur o'zi ishga tushadi.")
-        print("Автозапуск включён: программа сама запустится при включении компьютера.")
+        print("Сейчас номера в кадре нет — это нормально, если машины нет. Рамку рисовать не нужно, номер найдётся сам.")
+        print("Hozir kadrda raqam yo'q — mashina bo'lmasa, bu normal. Ramka chizish shart emas, raqam o'zi topiladi.")
     print()
-    print("TAYYOR! / ГОТОВО! Bu oynani yopmang — dastur ishlayapti. / Не закрывайте это окно.")
+    print("Готово! Теперь запустите start.bat. / Tayyor! Endi start.bat ni ishga tushiring.")
 
 
 # --- работа ---
-def search_windows(frame_w, frame_h, zone):
-    """Список окон (x, y, w, h) в пикселях кадра; [0] — основная рамка по центру зоны."""
-    zw = zone[2] * frame_w
-    cx = (zone[0] + zone[2] / 2) * frame_w
-    cy = (zone[1] + zone[3] / 2) * frame_h
-    wins = []
-    for s in WIN_SCALES:
-        for dx in WIN_SHIFTS:
-            for ix, iy in WIN_INSETS:
-                w = zw * s
-                h = w / 3.2
-                x = cx - w / 2 + dx * zw
-                y = cy - h / 2
-                x += w * ix
-                w *= 1 - 2 * ix
-                y += h * iy
-                h *= 1 - 2 * iy
-                # окно, вылезающее за кадр, прижимаем к краю (размер не меняем)
-                x = min(max(0.0, x), max(0.0, frame_w - w))
-                y = min(max(0.0, y), max(0.0, frame_h - h))
-                wins.append((x, y, min(w, frame_w), min(h, frame_h)))
-    return wins
-
-
 def crop_tensor(frame, win):
     import cv2
     import numpy as np
@@ -595,93 +498,120 @@ def crop_tensor(frame, win):
     return np.ascontiguousarray(rgb, dtype=np.uint8)[None, ...]
 
 
-def send_plate(cfg, plate):
+def send_plate(cfg, ev):
+    """На сервер уходит номер и 2–3 запасных прочтения: сервер сверяет их с
+    базой точки. Ответ: {"found": True/False, "name": "Akmal"}."""
     import requests
-    r = requests.post(f"{cfg['server']}/api/anpr/{cfg['token']}", json={"plate": plate}, timeout=10)
-    r.raise_for_status()
+    body = {"plate": ev["plate"], "candidates": ev.get("candidates") or [ev["plate"]],
+            "conf": ev.get("conf"), "source": "camera"}
+    last = None
+    for attempt in range(3):
+        try:
+            r = requests.post(f"{cfg['server']}/api/anpr/{cfg['token']}", json=body, timeout=8)
+            r.raise_for_status()
+            try:
+                return r.json()
+            except ValueError:
+                return {}
+        except Exception as e:   # noqa: BLE001 — интернет пропал: ещё раз чуть позже
+            last = e
+            time.sleep(1 + attempt * 2)
+    raise last
 
 
-def run():
-    cfg = load_config()
-    if not cfg or not all(cfg.get(k) for k in ("server", "token", "rtsp")):
-        setup()   # первый запуск — сразу настройка, отдельный файл запускать не нужно
-        cfg = load_config()
+def _sessions():
     import onnxruntime as ort
-    ensure_model(cfg["server"])
-    sess = ort.InferenceSession(MODEL_PATH, providers=["CPUExecutionProvider"])
-    inp, out = sess.get_inputs()[0].name, sess.get_outputs()[0].name
-    det = None
-    try:
-        det = ort.InferenceSession(DET_PATH, providers=["CPUExecutionProvider"])
-    except Exception as e:
-        log(f"«Искатель» номера не загрузился ({e}) — работаю по зоне из настройки")
-        if not cfg.get("zone"):
-            print("Sozlash.bat ni ishga tushiring. / Запустите Sozlash.bat.")
-            sys.exit(1)
+    so = ort.SessionOptions()
+    so.intra_op_num_threads = max(1, min(4, (os.cpu_count() or 2) - 1))
+    so.inter_op_num_threads = 1
+    ocr = ort.InferenceSession(MODEL_PATH, so, providers=["CPUExecutionProvider"])
+    det = ort.InferenceSession(DET_PATH, so, providers=["CPUExecutionProvider"])
+    return det, ocr
 
-    reader = FrameReader(cfg["rtsp"])
+
+def keep_awake(on=True):
+    """Ноутбук не засыпает, пока программа работает (экран гаснуть может)."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
+        ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS | (ES_SYSTEM_REQUIRED if on else 0))
+    except Exception:   # noqa: BLE001
+        pass
+
+
+HEARTBEAT = 60   # секунды: «я работаю» на сайт — в «Моя точка» видно, что камера на связи
+
+
+def heartbeat(cfg, reader, stop):
+    """Раз в минуту «я работаю» (/api/anpr/<токен>/ping): владелец в «Моя
+    точка» видит «Камера работает» или «программа работает, камера не
+    отвечает» — не выезжая на точку."""
+    import requests
+    for _ in range(30):   # сначала даём камере подключиться, иначе первый сигнал — «не отвечает»
+        if reader.connected or stop.is_set():
+            break
+        time.sleep(1)
+    while not stop.is_set():
+        try:
+            requests.post(f"{cfg['server']}/api/anpr/{cfg['token']}/ping",
+                          json={"source": "ipcam", "camera": bool(reader.connected)}, timeout=10)
+        except Exception:   # noqa: BLE001 — нет интернета: просто попробуем через минуту
+            pass
+        stop.wait(HEARTBEAT)
+
+
+def run(cfg=None, stop=None, on_plate=None, on_frame=None):
+    """Основной цикл. stop — threading.Event (окно программы останавливает им
+    работу), on_plate(номер, ответ сервера) — после отправки номера на табло,
+    on_frame(кадр, движок) — для окна «Проверка камеры»."""
+    from plate_engine import PlateEngine
+    stop = stop or threading.Event()
+    cfg = cfg or load_config()
+    if not cfg or not all(cfg.get(k) for k in ("server", "token", "rtsp")):
+        print("Сначала настройка: запустите setup.bat / Avval sozlash: setup.bat ni ishga tushiring")
+        sys.exit(1)
+    ensure_model(cfg["server"])
+    det, ocr = _sessions()
+    engine = PlateEngine(det, ocr, decode)
+    keep_awake(True)
+
+    reader = FrameReader(cfg["rtsp"], stop=stop)
     reader.start()
-    threading.Thread(target=heartbeat, args=(cfg, reader), daemon=True).start()
-    log("Mashina kutilmoqda… / Жду машину… (to'xtatish uchun oynani yoping)")
-    hits, last_hit, last_sent, last_no, tick = {}, 0.0, {}, 0, 0
-    lock_idx, lock_miss = 0, 0
-    while True:
-        frame, no = reader.latest()
-        if frame is None or no == last_no:
-            time.sleep(FRAME_PAUSE)
-            continue
-        last_no = no
-        tick += 1
-        plate, conf, best_idx = None, 0.0, 0
-        if det is not None:
-            # «искатель» находит номер во всём кадре — читаем его место
-            # (два варианта запаса вокруг), как сканер в панели
-            box = detect_plate(det, frame)
-            if box is None:
-                time.sleep(FRAME_PAUSE)
+    threading.Thread(target=heartbeat, args=(cfg, reader, stop), daemon=True).start()
+    log("Жду машину… / Mashina kutilmoqda…")
+
+    def deliver(ev):
+        try:
+            res = send_plate(cfg, ev) or {}
+            who = res.get("name") or ("yangi mijoz / новый клиент" if res.get("found") is False else "")
+            plate = pretty(res.get("plate") or ev["plate"])
+            log(f"На табло / Tabloda: {plate}  ({round(ev['conf'] * 100)}%, "
+                f"{ev['reads']} kadr, {ev['ms']} ms){'  — ' + who if who else ''}")
+            if on_plate:
+                on_plate(plate)
+        except Exception as e:   # noqa: BLE001
+            log(f"Не удалось отправить номер ({e}) — проверьте интернет / Internetni tekshiring")
+
+    last_no = 0
+    try:
+        while not stop.is_set():
+            frame, no = reader.latest()
+            if frame is None or no == last_no:
+                time.sleep(0.02)
                 continue
-            wins = [box_window(box, (0.08, 0.2)), box_window(box, (0.03, 0.1))]
-            candidates = (0, 1)
-        else:
-            wins = search_windows(frame.shape[1], frame.shape[0], cfg["zone"])
-            # за кадр — «удачная» рамка и следующая по очереди; берём лучшее прочтение
-            lock = lock_idx if lock_idx < len(wins) else 0
-            rot = tick % len(wins)
-            if rot == lock:
-                rot = (rot + 1) % len(wins)
-            candidates, best_idx = (lock, rot), lock
-        for idx in candidates:
-            tensor = crop_tensor(frame, wins[idx])
-            if tensor is None:
-                continue
-            probs = sess.run([out], {inp: tensor})[0].reshape(-1).tolist()
-            p, c = decode(probs)
-            if plate is None or c > conf:
-                plate, conf, best_idx = p, c, idx
-        if plate is None:
-            time.sleep(FRAME_PAUSE)
-            continue
-        if conf >= MIN_CONF:
-            lock_idx, lock_miss = best_idx, 0
-        else:
-            lock_miss += 1
-            if lock_miss > LOCK_MISSES:
-                lock_idx, lock_miss = 0, 0
-        now = time.time()
-        if now - last_hit > HIT_WINDOW:
-            hits = {}
-        if conf >= MIN_CONF:
-            last_hit = now
-            hits[plate] = hits.get(plate, 0) + 1
-            if (hits[plate] >= NEED_HITS or conf >= INSTANT_CONF) and now - last_sent.get(plate, 0) > RESEND:
-                hits = {}
-                try:
-                    send_plate(cfg, plate)
-                    last_sent[plate] = now
-                    log(f"На табло / Tabloda: {pretty(plate)}  ({round(conf * 100)}%)")
-                except Exception as e:
-                    log(f"Raqamni yuborib bo'lmadi — internetni tekshiring / Нет интернета ({e})")
-        time.sleep(FRAME_PAUSE)
+            last_no = no
+            events = engine.step(frame)
+            if on_frame:
+                on_frame(frame, engine)
+            for ev in events:
+                # отправка не задерживает распознавание следующих кадров
+                threading.Thread(target=deliver, args=(ev,), daemon=True).start()
+            if not engine.tracks:
+                time.sleep(0.03)   # в кадре пусто — не грузим ноутбук
+    finally:
+        keep_awake(False)
 
 
 def main():
@@ -690,7 +620,7 @@ def main():
     except (AttributeError, ValueError):
         pass
     # RTSP по TCP: стабильнее по Wi-Fi и через роутеры, меньше «рассыпанных» кадров
-    os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp")
+    os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", FFMPEG_OPTIONS)
     try:
         if len(sys.argv) > 1 and sys.argv[1] == "setup":
             setup()

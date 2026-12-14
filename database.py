@@ -321,12 +321,26 @@ def init_db():
         _migrate_car_queue(conn)
         _migrate_stats_next(conn)
         _migrate_used_oil(conn)
+        _migrate_winback(conn)
+        _migrate_carhist(conn)
+        _migrate_points(conn)
+        _migrate_wh_hub(conn)
         _oc_cols = {r[1] for r in conn.execute("PRAGMA table_info(oil_changes)").fetchall()}
         if "offline_saved" not in _oc_cols:
             # 1 — замену внесли без интернета, на сервер она пришла позже
             conn.execute("ALTER TABLE oil_changes ADD COLUMN offline_saved INTEGER")
             conn.commit()
         _bootstrap_accounts(conn)
+    # у филиалов пустые цены закупки берём у главного (тот же товар) — один раз
+    # заполняет пропуски в уже существующих данных, дальше это пустая проверка
+    try:
+        with get_conn() as conn:
+            branch_ids = [r["id"] for r in conn.execute(
+                "SELECT id FROM shops WHERE role='branch' AND parent_shop_id IS NOT NULL").fetchall()]
+        for bid in branch_ids:
+            sync_network_purchase(bid)
+    except Exception:
+        pass  # синхронизация цен не должна мешать запуску
 
 
 def _migrate(conn):
@@ -378,10 +392,44 @@ def _migrate(conn):
         # направления точки, кроме масла: шиномонтаж и автозапчасти
         "tire_enabled": "INTEGER DEFAULT 0",
         "parts_enabled": "INTEGER DEFAULT 0",
+        # бета-тест: точка видит новые функции раньше всех (features.py)
+        "is_beta": "INTEGER DEFAULT 0",
+        # пробная точка с демо-данными (создаётся в админке, не настоящий клиент)
+        "is_demo": "INTEGER DEFAULT 0",
+        # Telegram-никнейм владельца (без @) — кнопка «написать» в админке
+        "tg_username": "TEXT",
+        # 1 = показать новой точке подсказки «С чего начать» (до «Tushunarli»)
+        "start_tips": "INTEGER DEFAULT 0",
+        # полный архив данных в Telegram владельцу (full_export.py):
+        # daily / weekly / off; отпечаток и время последней отправки
+        "backup_freq": "TEXT DEFAULT 'daily'",
+        "backup_hash": "TEXT",
+        "backup_sent_at": "TEXT",
     }
     for col, ddl in new_shop_cols.items():
         if col not in shop_cols:
             conn.execute(f"ALTER TABLE shops ADD COLUMN {col} {ddl}")
+    if "start_tips" not in shop_cols:
+        # уже работающим точкам подсказки не нужны; пробной (бета) — показать,
+        # чтобы владелец платформы проверил, как их увидит новая точка
+        conn.execute("UPDATE shops SET start_tips=1 WHERE COALESCE(is_beta, 0)=1")
+
+    # --- новые функции включаются переключателем: off / beta / all (features.py)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS feature_flags (
+            key TEXT PRIMARY KEY,
+            mode TEXT NOT NULL DEFAULT 'off',
+            updated_at TEXT
+        )
+    """)
+    # --- раскладка виджетов «Главной»: у каждой точки и каждого сотрудника своя
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS home_layouts (
+            owner_key TEXT PRIMARY KEY,
+            ids TEXT NOT NULL,
+            updated_at TEXT
+        )
+    """)
 
     # --- у каждой точки должен быть токен для самостоятельной привязки
     # владельца к боту (взамен ручного ввода Telegram ID платформенным
@@ -992,8 +1040,22 @@ def sanitize_items(items):
                 clean["product_id"] = int(pid)
             except (TypeError, ValueError):
                 raise ValueError("неверный товар в позиции")
+        if it.get("bonus") in (True, 1, "1"):
+            # бонус клиенту: товар со склада бесплатно. В чеке 0, со склада
+            # списывается, из прибыли уходит по цене ЗАКУПКИ (cost_price)
+            if not clean.get("product_id") or not (clean.get("qty") or 0) > 0:
+                raise ValueError("бонус — только товар со склада")
+            clean.update({"key": "bonus", "bonus": 1, "unit_price": 0, "total": 0})
+            clean.pop("list_price", None)
         out.append(clean)
     return out
+
+
+def _check_bonus_items(items) -> None:
+    """Бонус без товара на складе точки — ошибка (а не тихое «бесплатно»)."""
+    for it in items or []:
+        if it.get("bonus") and not it.get("product_id"):
+            raise ValueError("бонус — только товар со склада этой точки")
 
 
 def generate_token() -> str:
@@ -1017,8 +1079,17 @@ def create_shop(username: str, password: str, shop_name: str = None, phone: str 
               secrets.token_urlsafe(12),
               # у новой точки «Склад» и «Магазин» включены сразу; SMS и филиалы подключает админ
               1 if role == "shop" else 0, 1 if role == "shop" else 0))
+        # новая точка при первом входе видит подсказки «С чего начать»
+        conn.execute("UPDATE shops SET start_tips=1 WHERE id=?", (cur.lastrowid,))
         conn.commit()
         return get_shop(cur.lastrowid)
+
+
+@_serialized
+def set_start_tips(shop_id: int, on: bool):
+    with get_conn() as conn:
+        conn.execute("UPDATE shops SET start_tips=? WHERE id=?", (1 if on else 0, shop_id))
+        conn.commit()
 
 
 @_serialized
@@ -1067,6 +1138,18 @@ def set_shop_notify_telegram_id(shop_id: int, notify_telegram_id):
         conn.commit()
 
 
+@_serialized
+def set_shop_tg_username(shop_id: int, tg_username):
+    """Telegram-никнейм владельца точки (для кнопки «написать» в админке)."""
+    v = (tg_username or "").strip().lstrip("@").strip()
+    if v.lower().startswith(("https://t.me/", "http://t.me/", "t.me/")):
+        v = v.split("t.me/", 1)[1].strip("/")
+    with get_conn() as conn:
+        conn.execute("UPDATE shops SET tg_username=? WHERE id=?", (v or None, shop_id))
+        conn.commit()
+    return v or None
+
+
 def find_shop_by_username(username: str):
     """Точка (владелец или филиал) по логину, без проверки пароля — для
     восстановления доступа. Сотрудники и платформенные админы сюда не входят."""
@@ -1078,7 +1161,7 @@ def find_shop_by_username(username: str):
 
 
 @_serialized
-def link_shop_owner_by_token(telegram_id: int, token: str):
+def link_shop_owner_by_token(telegram_id: int, token: str, tg_username: str = None):
     """Владелец точки (или филиала) сам привязывает свой Telegram, перейдя
     по персональной ссылке — вместо того чтобы платформенный админ вручную
     вписывал ID. Раз владелец сам переходит по ссылке и пишет боту, Telegram
@@ -1090,6 +1173,8 @@ def link_shop_owner_by_token(telegram_id: int, token: str):
         if not row:
             return None
         conn.execute("UPDATE shops SET notify_telegram_id=? WHERE id=?", (str(telegram_id), row["id"]))
+        if tg_username:
+            conn.execute("UPDATE shops SET tg_username=? WHERE id=?", (tg_username.lstrip("@"), row["id"]))
         conn.commit()
         return get_shop(row["id"])
 
@@ -1211,7 +1296,7 @@ def get_active_employee(username: str, shop_id: int):
     сотрудник сразу терял доступ, а не через месяц, когда истечёт вход."""
     with get_conn() as conn:
         row = conn.execute(
-            "SELECT id, shop_id, is_active, password_hash FROM shop_users WHERE username=? AND shop_id=?",
+            "SELECT id, shop_id, is_active, password_hash, full_name, username FROM shop_users WHERE username=? AND shop_id=?",
             (username, shop_id)
         ).fetchone()
         return dict(row) if row and row["is_active"] else None
@@ -1285,12 +1370,18 @@ def list_shops():
     сразу после создания или сброса, в ответе на само действие."""
     with get_conn() as conn:
         rows = conn.execute("""
-            SELECT s.*, (SELECT COUNT(*) FROM clients WHERE shop_id = s.id) as client_count
+            SELECT s.*, (SELECT COUNT(*) FROM clients WHERE shop_id = s.id) as client_count,
+                   (SELECT r.tg_username FROM registration_requests r
+                     WHERE r.shop_id = s.id AND r.tg_username IS NOT NULL AND r.tg_username != ''
+                     ORDER BY r.id DESC LIMIT 1) AS reg_tg_username
             FROM shops s WHERE s.role='shop' ORDER BY s.created_at DESC
         """).fetchall()
         result = []
         for r in rows:
             d = dict(r)
+            # никнейм: сохранённый у точки, иначе — из заявки на регистрацию
+            d["tg_username"] = (d.get("tg_username") or d.pop("reg_tg_username", None) or None)
+            d.pop("reg_tg_username", None)
             del d["password_hash"]  # хэш не нужен на клиенте, чтобы не путать с настоящим паролем
             del d["password_plain"]
             result.append(d)
@@ -1417,8 +1508,8 @@ def move_to_store(shop_id: int, lines: list, back: bool = False) -> dict:
         for pid, qty in merged.items():
             sign = -1 if back else 1
             conn.execute("UPDATE products SET shop_qty = shop_qty + ? WHERE id=?", (sign * qty, pid))
-            conn.execute("INSERT INTO store_moves (shop_id, product_id, quantity, batch, move_date) VALUES (?,?,?,?,?)",
-                         (shop_id, pid, sign * qty, batch, today))
+            conn.execute("INSERT INTO store_moves (shop_id, product_id, quantity, batch, move_date, actor) VALUES (?,?,?,?,?,?)",
+                         (shop_id, pid, sign * qty, batch, today, current_actor()))
         conn.commit()
     return {"ok": True, "batch": batch, "count": len(merged)}
 
@@ -1445,9 +1536,9 @@ def set_store_count(product_id: int, shop_id: int, new_qty: float, reason: str =
     with get_conn() as conn:
         conn.execute("UPDATE products SET stock_qty=?, shop_qty=? WHERE id=?", (new_total, new_qty, product_id))
         conn.execute("""
-            INSERT INTO stock_adjustments (shop_id, product_id, old_qty, new_qty, reason, adjust_date)
-            VALUES (?, ?, ?, ?, ?, ?)
-        """, (shop_id, product_id, old_total, new_total, note[:200], datetime.now().strftime("%Y-%m-%d")))
+            INSERT INTO stock_adjustments (shop_id, product_id, old_qty, new_qty, reason, adjust_date, actor)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, (shop_id, product_id, old_total, new_total, note[:200], datetime.now().strftime("%Y-%m-%d"), current_actor()))
         conn.commit()
     return True, None
 
@@ -1467,7 +1558,10 @@ def create_product(shop_id: int, category: str, name: str, unit: str = "l",
         if purchase_currency == "USD":
             set_product_currency(conn, cur.lastrowid, shop_id, "USD", purchase_usd, purchase_price)
         conn.commit()
-        return get_product(cur.lastrowid, shop_id)
+        new_id = cur.lastrowid
+    # главный завёл товар с ценой — она у филиалов; филиал завёл — берёт цену главного
+    sync_network_purchase(shop_id, [new_id])
+    return get_product(new_id, shop_id)
 
 
 @_serialized
@@ -1562,6 +1656,8 @@ def update_product(product_id: int, shop_id: int, name=None, sell_price=None, pu
         conn.commit()
     if existing.get("purchase_price") is None and fields.get("purchase_price") is not None:
         backfill_cost_price(shop_id, product_id, fields["purchase_price"])
+    if "purchase_price" in fields or purchase_currency in ("USD", "UZS") or "name" in fields:
+        sync_network_purchase(shop_id, [product_id])
     return True, None
 
 
@@ -1581,10 +1677,10 @@ def set_stock_count(product_id: int, shop_id: int, new_qty: float, reason: str =
     with get_conn() as conn:
         conn.execute("UPDATE products SET stock_qty=? WHERE id=?", (new_qty, product_id))
         conn.execute("""
-            INSERT INTO stock_adjustments (shop_id, product_id, old_qty, new_qty, reason, adjust_date)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO stock_adjustments (shop_id, product_id, old_qty, new_qty, reason, adjust_date, actor)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
         """, (shop_id, product_id, old_qty, new_qty, (reason or "").strip()[:200] or None,
-              datetime.now().strftime("%Y-%m-%d")))
+              datetime.now().strftime("%Y-%m-%d"), current_actor()))
         conn.commit()
     return True, None
 
@@ -1627,12 +1723,14 @@ def restock_product(product_id: int, shop_id: int, quantity: float, purchase_pri
         elif purchase_price is not None:
             conn.execute("UPDATE products SET purchase_price=? WHERE id=?", (purchase_price, product_id))
         conn.execute("""
-            INSERT INTO stock_restocks (product_id, shop_id, quantity, purchase_price, restock_date)
-            VALUES (?, ?, ?, ?, ?)
-        """, (product_id, shop_id, quantity, purchase_price, restock_date))
+            INSERT INTO stock_restocks (product_id, shop_id, quantity, purchase_price, restock_date, actor)
+            VALUES (?, ?, ?, ?, ?, ?)
+        """, (product_id, shop_id, quantity, purchase_price, restock_date, current_actor()))
         conn.commit()
     if existing.get("purchase_price") is None and purchase_price is not None:
         backfill_cost_price(shop_id, product_id, purchase_price)
+    if purchase_price is not None:
+        sync_network_purchase(shop_id, [product_id])
     return True
 
 
@@ -2331,7 +2429,8 @@ def get_all_cars_overview(shop_id: int):
                 cl.full_name as owner_name, cl.phone as owner_phone,
                 cl.link_token, cl.telegram_id, cl.id as client_id,
                 oc.change_date, oc.mileage, oc.service_type, oc.oil_brand,
-                oc.next_change_date, oc.next_mileage, oc.cost
+                oc.next_change_date, oc.next_mileage, oc.cost,
+                oc.atf_next_date, oc.atf_next_mileage
             FROM cars c JOIN clients cl ON cl.id = c.client_id
             LEFT JOIN oil_changes oc ON oc.id = (
                 SELECT id FROM oil_changes WHERE car_id=c.id ORDER BY change_date DESC, id DESC LIMIT 1)
@@ -2413,13 +2512,16 @@ def add_oil_change(car_id: int, mileage, service_type: str, oil_brand: str, filt
                     item["cost_price"] = product.get("purchase_price")
                     _stamp_item_dir(item, product)
                     # обычная цена — со склада; продали дороже — это наценка
-                    if product.get("sell_price"):
+                    if product.get("sell_price") and not item.get("bonus"):
                         item["list_price"] = product["sell_price"]
+                    if item.get("bonus") and product.get("unit"):
+                        item["unit"] = str(product["unit"])[:20]
                     stock_moves.append((pid, item.get("qty") or 0))
                 else:
                     item["product_id"] = None  # товар не принадлежит этой точке — не связываем со складом
             elif pid:
                 item["product_id"] = None
+        _check_bonus_items(items)
         items_json = json.dumps(items, ensure_ascii=False)
         cost = round(sum(i.get("total", 0) for i in items))
         # скидка: клиент платит сумму позиций минус скидку
@@ -2521,7 +2623,7 @@ def get_walkin_car(shop_id: int) -> int:
 
 
 def add_walkin(shop_id: int, kind: str, items, cash_amount=None, card_amount=None,
-               employee_id=None, day: str = None):
+               employee_id=None, day: str = None, allow_debt: bool = False):
     """kind: sale — продажа без машины (товары склада, списываются), day_svc —
     мелкие услуги одной суммой за день (подкачка и т.п.). Возвращает id записи."""
     if kind not in WALKIN_KINDS:
@@ -2530,7 +2632,7 @@ def add_walkin(shop_id: int, kind: str, items, cash_amount=None, card_amount=Non
         car_id = get_walkin_car(shop_id)
         oc_id, _ = add_oil_change(car_id, None, kind, None, False, None, 0, "months", "",
                                   items=items, cash_amount=cash_amount, card_amount=card_amount,
-                                  employee_id=employee_id)
+                                  employee_id=employee_id, allow_debt=allow_debt)
         with get_conn() as conn:
             fields, vals = ["service_type=?", "status='done'"], [kind]
             if day and day != datetime.now().strftime("%Y-%m-%d"):
@@ -2576,8 +2678,10 @@ def get_oil_change_for_shop(oc_id: int, shop_id: int):
 @_serialized
 def update_oil_change(oc_id: int, shop_id: int, change_date=None, mileage=None, next_mileage=None,
                        cost=None, interval_value=None, interval_unit=None, notes=None, items=None,
-                       cash_amount=None, card_amount=None, discount=None, discount_pct=None):
-    """Редактирует уже сохранённую запись. Если передан НЕПУСТОЙ items — полностью
+                       cash_amount=None, card_amount=None, discount=None, discount_pct=None,
+                       atf_next_mileage=None):
+    """Редактирует уже сохранённую запись. atf_next_mileage — на каком пробеге
+    менять масло АКПП (только если в записи есть масло АКПП). Если передан НЕПУСТОЙ items — полностью
     пересчитывает стоимость, детализацию (жидкости/фильтры) и итоговое
     описание по нему (так же, как при создании новой записи); cost, которое
     также могло быть передано отдельно, в этом случае игнорируется — сумма
@@ -2598,6 +2702,11 @@ def update_oil_change(oc_id: int, shop_id: int, change_date=None, mileage=None, 
         fields["mileage"] = mileage
     if next_mileage is not None:
         fields["next_mileage"] = next_mileage
+    if atf_next_mileage is not None and atf_next_mileage != existing.get("atf_next_mileage"):
+        fields["atf_next_mileage"] = atf_next_mileage
+        # срок АКПП исправили — напоминания по нему начинаем заново
+        fields["atf_reminder_count"] = 0
+        fields["atf_last_reminder_date"] = None
     if notes is not None:
         fields["notes"] = notes
 
@@ -2638,11 +2747,16 @@ def update_oil_change(oc_id: int, shop_id: int, change_date=None, mileage=None, 
                     # обычная цена — та, что была при продаже (или текущая на складе)
                     old_list = next((o.get("list_price") for o in old_items
                                      if o.get("product_id") == pid and o.get("list_price") is not None), None)
-                    if old_list is not None or product.get("sell_price"):
+                    if item.get("bonus"):
+                        item.pop("list_price", None)
+                        if product.get("unit"):
+                            item["unit"] = str(product["unit"])[:20]
+                    elif old_list is not None or product.get("sell_price"):
                         item["list_price"] = old_list if old_list is not None else product["sell_price"]
                     new_moves.append(item)
                 else:
                     item["product_id"] = None
+        _check_bonus_items(items)
 
         fields["items_json"] = json.dumps(items, ensure_ascii=False)
         subtotal = round(sum(i.get("total", 0) for i in items))
@@ -2807,7 +2921,8 @@ def delete_oil_change(oc_id: int, shop_id: int):
 
 @_serialized
 def create_installment_plan(shop_id: int, car_id: int, total_amount: int, installment_amount: int,
-                             interval_days: int, oil_change_id: int = None):
+                             interval_days: int, oil_change_id: int = None,
+                             debtor_name: str = None, debtor_phone: str = None):
     """Оформляет остаток суммы в рассрочку — первый платёж ожидается через
     interval_days от сегодня. Возвращает созданный план."""
     next_due = (datetime.now() + timedelta(days=interval_days)).strftime("%Y-%m-%d")
@@ -2815,9 +2930,10 @@ def create_installment_plan(shop_id: int, car_id: int, total_amount: int, instal
         cur = conn.execute("""
             INSERT INTO installment_plans
                 (shop_id, car_id, oil_change_id, total_amount, paid_amount, installment_amount,
-                 interval_days, next_due_date, status)
-            VALUES (?, ?, ?, ?, 0, ?, ?, ?, 'active')
-        """, (shop_id, car_id, oil_change_id, total_amount, installment_amount, interval_days, next_due))
+                 interval_days, next_due_date, status, debtor_name, debtor_phone)
+            VALUES (?, ?, ?, ?, 0, ?, ?, ?, 'active', ?, ?)
+        """, (shop_id, car_id, oil_change_id, total_amount, installment_amount, interval_days, next_due,
+              (debtor_name or "").strip()[:80] or None, (debtor_phone or "").strip()[:30] or None))
         conn.commit()
         return get_installment_plan(cur.lastrowid, shop_id)
 
@@ -2836,7 +2952,7 @@ def get_active_debts(shop_id: int):
     with get_conn() as conn:
         rows = conn.execute("""
             SELECT ip.*, c.plate_number, c.car_brand, c.car_model,
-                   cl.full_name as owner_name, cl.phone as owner_phone, cl.telegram_id,
+                   COALESCE(NULLIF(ip.debtor_name, ''), cl.full_name) as owner_name, COALESCE(NULLIF(ip.debtor_phone, ''), cl.phone) as owner_phone, cl.telegram_id,
                    oc.change_date as sale_date,
                    (SELECT COUNT(*) FROM installment_payments p WHERE p.plan_id = ip.id) as payments_count
             FROM installment_plans ip
@@ -2851,6 +2967,7 @@ def get_active_debts(shop_id: int):
             d = dict(r)
             d["remaining"] = d["total_amount"] - d["paid_amount"]
             d["is_overdue"] = d["next_due_date"] < today
+            d["walkin"] = d.get("plate_number") == WALKIN_PLATE
             result.append(d)
         return result
 
@@ -2917,8 +3034,8 @@ def get_top_products_by_qty_range(shop_id: int, date_from: str, date_to: str, li
             continue
         for item in items:
             name = item.get("name")
-            if not name:
-                continue
+            if not name or (isinstance(item, dict) and item.get("bonus")):
+                continue  # бонус клиенту — не продажа
             qty = item.get("qty") or 0
             totals[name] = totals.get(name, 0) + qty
     ranked = sorted(totals.items(), key=lambda kv: kv[1], reverse=True)[:limit]
@@ -3057,8 +3174,8 @@ def get_brand_breakdown(shop_id, date_from: str, date_to: str, limit: int = 10) 
         except (TypeError, ValueError):
             continue
         for item in items or []:
-            if not isinstance(item, dict) or item.get("key") == USED_OIL_KEY:
-                continue
+            if not isinstance(item, dict) or item.get("key") == USED_OIL_KEY or item.get("bonus"):
+                continue  # бонус — не продажа
             cat = _item_category_key(item, name_to_key)
             if cat == "other":
                 label = (item.get("name") or "").strip()
@@ -3150,7 +3267,9 @@ def _migrate_debts(conn):
         conn.execute("ALTER TABLE installment_payments ADD COLUMN cancelled_at TEXT")
     plan_cols = {r[1] for r in conn.execute("PRAGMA table_info(installment_plans)").fetchall()}
     for col, ddl in (("closed_at", "TEXT"), ("written_off_amount", "INTEGER"),
-                     ("writeoff_reason", "TEXT"), ("writeoff_expense_id", "INTEGER")):
+                     ("writeoff_reason", "TEXT"), ("writeoff_expense_id", "INTEGER"),
+                     # «Продажа без машины» в долг: кто должен (у служебной машины своего клиента нет)
+                     ("debtor_name", "TEXT"), ("debtor_phone", "TEXT")):
         if col not in plan_cols:
             conn.execute(f"ALTER TABLE installment_plans ADD COLUMN {col} {ddl}")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_installment_payments_date ON installment_payments(paid_date)")
@@ -3283,7 +3402,7 @@ def get_closed_debts(shop_id: int, limit: int = 100):
     """Погашенные и списанные долги — для вкладки «Закрытые»."""
     with get_conn() as conn:
         rows = conn.execute("""
-            SELECT ip.*, c.plate_number, cl.full_name as owner_name, cl.phone as owner_phone,
+            SELECT ip.*, c.plate_number, COALESCE(NULLIF(ip.debtor_name, ''), cl.full_name) as owner_name, COALESCE(NULLIF(ip.debtor_phone, ''), cl.phone) as owner_phone,
                    oc.change_date as sale_date
             FROM installment_plans ip
             JOIN cars c ON c.id = ip.car_id
@@ -3293,7 +3412,7 @@ def get_closed_debts(shop_id: int, limit: int = 100):
             ORDER BY COALESCE(ip.closed_at, ip.created_at) DESC, ip.id DESC
             LIMIT ?
         """, (shop_id, limit)).fetchall()
-        return [dict(r) for r in rows]
+        return [dict(r, walkin=r["plate_number"] == WALKIN_PLATE) for r in rows]
 
 
 def get_debts_overview(shop_id: int) -> dict:
@@ -3323,7 +3442,8 @@ def get_due_installment_reminders():
     repeat_cutoff = (datetime.now() - timedelta(days=DEBT_REPEAT_DAYS)).strftime("%Y-%m-%d")
     with get_conn() as conn:
         rows = conn.execute("""
-            SELECT ip.*, c.plate_number, cl.full_name as owner_name, cl.phone as owner_phone, cl.telegram_id,
+            SELECT ip.*, c.plate_number, COALESCE(NULLIF(ip.debtor_name, ''), cl.full_name) as owner_name, COALESCE(NULLIF(ip.debtor_phone, ''), cl.phone) as owner_phone,
+                   CASE WHEN c.plate_number = '#SALE' THEN NULL ELSE cl.telegram_id END AS telegram_id,
                    s.notify_telegram_id, s.shop_name, s.language
             FROM installment_plans ip
             JOIN cars c ON c.id = ip.car_id
@@ -3546,6 +3666,7 @@ def get_net_profit_30d(shop_id: int) -> dict:
         "unpriced": br["unpriced"],
         "discounts": br["discounts"],
         "markups": br["markups"],
+        "bonuses": br["bonuses"],
         "expenses_total": expenses["total"],
         "net_profit": br["profit"] - expenses["total"],
         "net_profit_usd": usd["net_usd"],
@@ -3628,6 +3749,10 @@ def close_atf_reminder(oil_change_id: int):
 def mark_booked(oil_change_id: int):
     with get_conn() as conn:
         conn.execute("UPDATE oil_changes SET status='booked' WHERE id=?", (oil_change_id,))
+        # «Записался» в боте — для воронки «Возврат клиентов» (winback.py)
+        conn.execute("INSERT INTO nudge_log (shop_id, car_id, oil_change_id, kind, created_at) "
+                     "SELECT c.shop_id, oc.car_id, oc.id, 'booked', ? FROM oil_changes oc JOIN cars c ON c.id = oc.car_id "
+                     "WHERE oc.id=?", (_now_str(), oil_change_id))
         conn.commit()
 
 
@@ -4106,7 +4231,7 @@ def get_profit_breakdown(shop_id: int, date_from: str, date_to: str) -> dict:
             FROM oil_changes oc JOIN cars c ON c.id = oc.car_id
             WHERE c.shop_id=? AND oc.change_date >= ? AND oc.change_date <= ?
         """, (shop_id, date_from, date_to)).fetchall()
-    goods = services = unpriced = discounts = disc_profit = markups = 0
+    goods = services = unpriced = discounts = disc_profit = markups = bonuses = 0
     for row in rows:
         items = None
         if row["items_json"]:
@@ -4121,6 +4246,10 @@ def get_profit_breakdown(shop_id: int, date_from: str, date_to: str) -> dict:
         # внутри цены продажи и прибыли, здесь только показываем её отдельно
         markups += sum(max(0, (i.get("total") or 0) - i["list_price"] * (i.get("qty") or 1))
                        for i in items if isinstance(i, dict) and i.get("list_price") is not None)
+        # бонусы клиентам — по цене закупки (уже внутри прибыли по товарам:
+        # продажа 0 − закупка), здесь только показываем отдельной строкой
+        bonuses += sum((i.get("qty") or 0) * i["cost_price"] for i in items
+                       if isinstance(i, dict) and i.get("bonus") and i.get("cost_price") is not None)
         r_goods, r_services, r_unpriced, r_disc = _row_profit_parts(items, row["discount"])
         goods += r_goods
         services += r_services - r_disc
@@ -4132,7 +4261,8 @@ def get_profit_breakdown(shop_id: int, date_from: str, date_to: str) -> dict:
     # посчитанные продажи); discounts — сколько всего скидок дали за период
     return {"goods_profit": goods, "services": services, "unpriced": unpriced,
             "profit": goods + services,
-            "discounts": round(discounts), "discount_profit": disc_profit, "markups": round(markups)}
+            "discounts": round(discounts), "discount_profit": disc_profit, "markups": round(markups),
+            "bonuses": round(bonuses)}
 
 
 def _compute_profit_for_range(shop_id: int, date_from: str, date_to: str) -> int:
@@ -4458,7 +4588,7 @@ def get_network_overview(shop_ids) -> dict:
     """Всё то же, что главный видит по своей точке, но для выбранного набора
     точек (вся сеть или один филиал): карточки периодов со сравнением,
     чистая прибыль за 30 дней, выручка по дням, долги, заканчивающиеся товары."""
-    periods = ("today", "week", "month", "year")
+    periods = ("today", "yesterday", "week", "month", "year")
     rev = [get_revenue_stats(sid) for sid in shop_ids]
     cmp_parts = [get_revenue_comparison(sid) for sid in shop_ids]
     prof = [get_profit_stats(sid) for sid in shop_ids]
@@ -4472,8 +4602,8 @@ def get_network_overview(shop_ids) -> dict:
             sum(c[p]["base_current"] for c in cmp_parts), sum(c[p]["base_previous"] for c in cmp_parts))
     profit = {p: sum(x[p] for x in prof) for p in periods}
 
-    net = {"oil_profit": 0, "services": 0, "unpriced": 0, "discounts": 0, "markups": 0, "expenses_total": 0,
-           "net_profit": 0}
+    net = {"oil_profit": 0, "services": 0, "unpriced": 0, "discounts": 0, "markups": 0, "bonuses": 0,
+           "expenses_total": 0, "net_profit": 0}
     net_usd = []
     for sid in shop_ids:
         n = get_net_profit_30d(sid)
@@ -4522,6 +4652,7 @@ def get_network_compare(parent_shop_id: int, period: str) -> dict:
         "month": now.strftime("%Y-%m-01"),
         "year": now.strftime("%Y-01-01"),
     }
+    starts["today"] = today
     if period not in starts:
         period = "month"
     date_from = starts[period]
@@ -4529,7 +4660,17 @@ def get_network_compare(parent_shop_id: int, period: str) -> dict:
     for shop in network_shops(parent_shop_id):
         sid = shop["id"]
         r = get_revenue_range(sid, date_from, today)
-        cmp = get_revenue_comparison(sid)[period]
+        extra = {}
+        if period == "today":
+            # «сегодня» сравниваем со вчера к этому же часу — честно, как в блоке «Сегодня»
+            pulse = stats_pulse(sid, now=now)
+            ys = pulse["yesterday_same_time"]
+            cmp = {"pct": (round((r["total"] - ys) / ys * 1000) / 10) if ys else None}
+            ms = pulse["masters"]
+            extra = {"top_master": ({"name": ms[0]["name"], "count": ms[0]["count"]} if ms else None),
+                     "idle": point_idle(sid, now=now)}
+        else:
+            cmp = get_revenue_comparison(sid)[period]
         pb = get_profit_breakdown(sid, date_from, today)
         profit = pb["profit"]
         expenses = sum(e["amount"] for e in get_expenses(sid, date_from, today))
@@ -4540,6 +4681,7 @@ def get_network_compare(parent_shop_id: int, period: str) -> dict:
             "clients": r["clients"], "pct": cmp["pct"],
             "profit": profit, "goods_profit": pb["goods_profit"], "services": pb["services"],
             "unpriced": pb["unpriced"], "expenses": expenses, "net_profit": profit - expenses,
+            **extra,
         })
     rows.sort(key=lambda x: x["total"], reverse=True)
     return {"period": period, "date_from": date_from, "date_to": today, "rows": rows}
@@ -4595,7 +4737,9 @@ def get_warehouse_overview(shop_id: int, days: int = 30) -> dict:
     summary = {"product_count": len(products), "stock_value": 0, "retail_value": 0,
                "potential_margin": 0, "missing_price_count": 0,
                "low_count": 0, "out_count": 0, "dead_count": 0, "dead_value": 0, "reorder_count": 0,
-               "store_low_count": 0, "store_out_count": 0, "store_suggest_count": 0}
+               "store_low_count": 0, "store_out_count": 0, "store_suggest_count": 0,
+               "main_value": 0, "shop_value": 0, "main_margin": 0, "shop_margin": 0,
+               "main_items": 0, "shop_items": 0}
     for p in products:
         sold = round(sales.get(p["id"], {}).get("qty", 0), 2)
         per_day = sold / days if sold else 0
@@ -4646,6 +4790,19 @@ def get_warehouse_overview(shop_id: int, days: int = 30) -> dict:
         if buy is None:
             summary["missing_price_count"] += 1
         if stock > 0:
+            # основной склад и магазин по отдельности (магазин ⊂ общего остатка)
+            shop_part = min(max(shop_qty, 0), stock)
+            main_part = stock - shop_part
+            if buy is not None:
+                summary["main_value"] += main_part * buy
+                summary["shop_value"] += shop_part * buy
+                if sell:
+                    summary["main_margin"] += main_part * (sell - buy)
+                    summary["shop_margin"] += shop_part * (sell - buy)
+            if main_part > 0:
+                summary["main_items"] += 1
+            if shop_part > 0:
+                summary["shop_items"] += 1
             if buy is not None:
                 summary["stock_value"] += stock * buy
             if sell:
@@ -4662,9 +4819,157 @@ def get_warehouse_overview(shop_id: int, days: int = 30) -> dict:
                 summary["dead_value"] += stock * buy
         if reorder > 0:
             summary["reorder_count"] += 1
-    for k in ("stock_value", "retail_value", "potential_margin", "dead_value"):
+    for k in ("stock_value", "retail_value", "potential_margin", "dead_value",
+              "main_value", "shop_value", "main_margin", "shop_margin"):
         summary[k] = round(summary[k])
     return {"products": items, "summary": summary}
+
+
+# ---------- Стоимость товара по местам и остатки поставщика ----------
+# Всё по цене закупки (сколько денег вложено в товар). Отрицательный остаток
+# считается нулём. Магазин — часть общего остатка точки (stock_qty), поэтому
+# основной склад = всего − магазин. У товара филиала без своей цены закупки
+# берётся цена главной точки (тот же тип и название) — как в единой цене сети.
+
+def _store_on_shop(shop) -> bool:
+    return bool(shop and shop.get("warehouse_enabled") and shop.get("store_enabled"))
+
+
+def _split_head_qty(p, store_on: bool):
+    total = max(p.get("stock_qty") or 0, 0)
+    shop_part = min(max(p.get("shop_qty") or 0, 0), total) if store_on else 0
+    return total - shop_part, shop_part
+
+
+def _value_acc() -> dict:
+    return {"value": 0, "retail": 0, "margin": 0, "items": 0, "missing": 0}
+
+
+def _value_add(acc: dict, qty, buy, sell):
+    if not qty or qty <= 0:
+        return
+    acc["items"] += 1
+    if buy is None:
+        acc["missing"] += 1
+    else:
+        acc["value"] += qty * buy
+    if sell:
+        acc["retail"] += qty * sell
+        if buy is not None:
+            acc["margin"] += qty * (sell - buy)
+
+
+def _value_round(acc: dict) -> dict:
+    for k in ("value", "retail", "margin"):
+        acc[k] = round(acc[k])
+    return acc
+
+
+def _network_branches(head_id: int) -> list:
+    """Филиалы со складом (или с товаром на остатке, если склад выключили)."""
+    out = []
+    for b in get_branches(head_id):
+        products = list_products(b["id"])
+        if b.get("warehouse_enabled") or any((p.get("stock_qty") or 0) > 0 for p in products):
+            out.append((b, products))
+    return out
+
+
+def stock_value_breakdown(shop_id: int) -> dict:
+    """«Где сколько денег в товаре»: основной склад, магазин, каждый филиал и
+    итог по всей сети — по цене закупки. Для главной / самостоятельной точки."""
+    shop = get_shop(shop_id) or {}
+    store_on = _store_on_shop(shop)
+    head_products = list_products(shop_id)
+    head_price = {_norm_product_key(p): p.get("purchase_price") for p in head_products
+                  if p.get("purchase_price") is not None}
+    main, store = _value_acc(), _value_acc()
+    for p in head_products:
+        m, s = _split_head_qty(p, store_on)
+        _value_add(main, m, p.get("purchase_price"), p.get("sell_price"))
+        _value_add(store, s, p.get("purchase_price"), p.get("sell_price"))
+    name = shop.get("shop_name") or shop.get("username") or ""
+    locations = [{"kind": "main", "id": shop_id, "name": name, **_value_round(main)}]
+    if store_on:
+        locations.append({"kind": "store", "id": shop_id, "name": name, **_value_round(store)})
+    for b, products in _network_branches(shop_id):
+        acc = _value_acc()
+        for p in products:
+            buy = p.get("purchase_price")
+            if buy is None:
+                buy = head_price.get(_norm_product_key(p))
+            _value_add(acc, max(p.get("stock_qty") or 0, 0), buy, p.get("sell_price"))
+        locations.append({"kind": "branch", "id": b["id"], "name": b.get("shop_name") or b["username"],
+                          **_value_round(acc)})
+    total = {k: sum(loc[k] for loc in locations) for k in ("value", "retail", "margin", "missing")}
+    return {"locations": locations, "total": total, "store_on": store_on,
+            "has_branches": any(loc["kind"] == "branch" for loc in locations)}
+
+
+def supplier_stock(shop_id: int, supplier_id: int = None) -> dict:
+    """Остатки товаров поставщика — по всем местам сети.
+
+    supplier_id задан → подробно: каждый товар (основной склад / магазин /
+    филиалы), стоимость по цене закупки. supplier_id=None → только итоги по
+    каждому поставщику {sid: {...}} для списка поставщиков.
+    Товар филиала относится к поставщику, если у главной точки такой же товар
+    (тип + название) закреплён за этим поставщиком."""
+    shop = get_shop(shop_id) or {}
+    store_on = _store_on_shop(shop)
+    head_products = [p for p in list_products(shop_id)
+                     if p.get("supplier_id") and (supplier_id is None or p["supplier_id"] == supplier_id)]
+    by_key = {}
+    items = {}
+    for p in head_products:
+        m, s = _split_head_qty(p, store_on)
+        buy = p.get("purchase_price")
+        it = {"product_id": p["id"], "supplier_id": p["supplier_id"], "name": p["name"],
+              "category": p["category"], "unit": p["unit"], "purchase_price": buy,
+              "sell_price": p.get("sell_price"), "main": round(m, 3), "store": round(s, 3),
+              "branch_qty": 0, "branches": [], "value": (m + s) * buy if buy is not None else 0,
+              "missing": buy is None and (m + s) > 0, "branch_value": 0,
+              "main_value": m * buy if buy is not None else 0, "store_value": s * buy if buy is not None else 0}
+        items[p["id"]] = it
+        by_key.setdefault(_norm_product_key(p), it)
+    if items:
+        for b, products in _network_branches(shop_id):
+            bname = b.get("shop_name") or b["username"]
+            for p in products:
+                it = by_key.get(_norm_product_key(p))
+                q = max(p.get("stock_qty") or 0, 0)
+                if not it or q <= 0:
+                    continue
+                buy = p.get("purchase_price")
+                if buy is None:
+                    buy = it["purchase_price"]
+                it["branch_qty"] = round(it["branch_qty"] + q, 3)
+                it["branches"].append({"id": b["id"], "name": bname, "qty": round(q, 3)})
+                if buy is None:
+                    it["missing"] = True
+                else:
+                    it["value"] += q * buy
+                    it["branch_value"] += q * buy
+    for it in items.values():
+        it["total"] = round(it["main"] + it["store"] + it["branch_qty"], 3)
+        for k in ("value", "branch_value", "main_value", "store_value"):
+            it[k] = round(it[k])
+
+    def totals(lst):
+        return {"value": sum(i["value"] for i in lst),
+                "main_value": sum(i["main_value"] for i in lst),
+                "store_value": sum(i["store_value"] for i in lst),
+                "branch_value": sum(i["branch_value"] for i in lst),
+                "items": len(lst), "in_stock": sum(1 for i in lst if i["total"] > 0),
+                "missing": sum(1 for i in lst if i["missing"])}
+
+    if supplier_id is None:
+        grouped = {}
+        for it in items.values():
+            grouped.setdefault(it["supplier_id"], []).append(it)
+        return {sid: totals(lst) for sid, lst in grouped.items()}
+    lst = sorted(items.values(), key=lambda i: (i["total"] <= 0, i["category"], -i["value"], i["name"].upper()))
+    return {"items": lst, "totals": totals(lst), "store_on": store_on,
+            "has_branches": any(i["branches"] for i in lst) or bool(get_branches(shop_id))}
 
 
 def _norm_product_key(p) -> tuple:
@@ -4732,13 +5037,73 @@ def transfer_stock(parent_shop_id: int, from_shop_id: int, product_id: int, to_s
         conn.execute("UPDATE products SET stock_qty = stock_qty - ? WHERE id=?", (quantity, src["id"]))
         conn.execute("UPDATE products SET stock_qty = stock_qty + ? WHERE id=?", (quantity, dst_id))
         conn.execute("""
-            INSERT INTO stock_transfers (parent_shop_id, from_shop_id, to_shop_id, from_product_id, to_product_id, quantity, transfer_date)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, (parent_shop_id, from_shop_id, to_shop_id, src["id"], dst_id, quantity, today))
+            INSERT INTO stock_transfers (parent_shop_id, from_shop_id, to_shop_id, from_product_id, to_product_id, quantity, transfer_date, actor)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, (parent_shop_id, from_shop_id, to_shop_id, src["id"], dst_id, quantity, today, current_actor()))
+        _attach_receipt(conn, parent_shop_id, from_shop_id, to_shop_id, [cur_tr_id(conn)])
         conn.commit()
     if dst and dst.get("purchase_price") is None and src.get("purchase_price") is not None:
         backfill_cost_price(to_shop_id, dst_id, src["purchase_price"])
     return {"ok": True, "to_product_id": dst_id}
+
+
+@_serialized
+def sync_network_purchase(shop_id: int, product_ids=None) -> int:
+    """Одна цена закупки на всю сеть. Главный вписывает цену закупки один раз —
+    у филиалов тот же товар (тот же тип и название) получает её автоматически.
+    • точка — главный: его цена закупки (и валюта $/сумы) копируется во все
+      филиалы, где есть такой же товар;
+    • точка — филиал: товары без цены закупки берут цену у главного.
+    product_ids — только эти товары точки (None — все). Прошлые продажи
+    филиала, где цены не было, дозаполняются. Возвращает число изменённых."""
+    shop = get_shop(shop_id)
+    if not shop:
+        return 0
+    is_branch = shop.get("role") == "branch" and shop.get("parent_shop_id")
+    head_id = shop["parent_shop_id"] if is_branch else shop_id
+    ids = set(int(i) for i in product_ids) if product_ids is not None else None
+    changed, backfills = 0, []
+    with get_conn() as conn:
+        def products(sid):
+            rows = conn.execute("SELECT * FROM products WHERE shop_id=? AND is_active=1", (sid,)).fetchall()
+            return [dict(r) for r in rows]
+
+        def copy(src, dst, bid):
+            nonlocal changed
+            if src.get("purchase_price") is None:
+                return
+            same = (dst.get("purchase_price") == src["purchase_price"]
+                    and (dst.get("purchase_currency") or "UZS") == (src.get("purchase_currency") or "UZS")
+                    and dst.get("purchase_usd_cents") == src.get("purchase_usd_cents"))
+            if same:
+                return
+            conn.execute("UPDATE products SET purchase_price=? WHERE id=?", (src["purchase_price"], dst["id"]))
+            _copy_currency(conn, src, dst["id"])
+            if dst.get("purchase_price") is None:
+                backfills.append((bid, dst["id"], src["purchase_price"]))
+            changed += 1
+
+        if is_branch:
+            head_by_key = {_norm_product_key(p): p for p in products(head_id)}
+            for p in products(shop_id):
+                if (ids is None or p["id"] in ids) and p.get("purchase_price") is None:
+                    src = head_by_key.get(_norm_product_key(p))
+                    if src:
+                        copy(src, p, shop_id)
+        else:
+            own = [p for p in products(shop_id)
+                   if (ids is None or p["id"] in ids) and p.get("purchase_price") is not None]
+            if own:
+                for b in conn.execute("SELECT id FROM shops WHERE parent_shop_id=?", (shop_id,)).fetchall():
+                    br_by_key = {_norm_product_key(p): p for p in products(b["id"])}
+                    for src in own:
+                        dst = br_by_key.get(_norm_product_key(src))
+                        if dst:
+                            copy(src, dst, b["id"])
+        conn.commit()
+    for bid, pid, price in backfills:
+        backfill_cost_price(bid, pid, price)
+    return changed
 
 
 def get_stock_movements(shop_id: int, limit: int = 60) -> list:
@@ -4921,6 +5286,8 @@ def copy_catalog_to_branch(parent_shop_id: int, branch_id: int, categories=None)
             have.add(key)
             created += 1
         conn.commit()
+    # уже бывшие у филиала товары без цены закупки — берут цену главного
+    sync_network_purchase(branch_id)
     return {"ok": True, "created": created, "skipped": skipped}
 
 
@@ -5005,6 +5372,7 @@ def _transfer_lines(conn, parent_shop_id: int, from_shop_id: int, to_shop_id: in
     dst_rows = conn.execute("SELECT * FROM products WHERE shop_id=? AND is_active=1", (to_shop_id,)).fetchall()
     dst_by_key = {_norm_key(r["category"], r["name"]): dict(r) for r in dst_rows}
     backfills = []
+    tr_ids = []
     for pid, q in qty_by_pid.items():
         src = src_products[pid]
         key = _norm_key(src["category"], src["name"])
@@ -5028,9 +5396,11 @@ def _transfer_lines(conn, parent_shop_id: int, from_shop_id: int, to_shop_id: in
         conn.execute("UPDATE products SET stock_qty = stock_qty - ? WHERE id=?", (q, pid))
         conn.execute("UPDATE products SET stock_qty = stock_qty + ? WHERE id=?", (q, dst["id"]))
         conn.execute("""
-            INSERT INTO stock_transfers (parent_shop_id, from_shop_id, to_shop_id, from_product_id, to_product_id, quantity, transfer_date, batch)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        """, (parent_shop_id, from_shop_id, to_shop_id, pid, dst["id"], q, today, batch))
+            INSERT INTO stock_transfers (parent_shop_id, from_shop_id, to_shop_id, from_product_id, to_product_id, quantity, transfer_date, batch, actor)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (parent_shop_id, from_shop_id, to_shop_id, pid, dst["id"], q, today, batch, current_actor()))
+        tr_ids.append(cur_tr_id(conn))
+    _attach_receipt(conn, parent_shop_id, from_shop_id, to_shop_id, tr_ids, batch)
     return backfills
 
 
@@ -5112,9 +5482,9 @@ def apply_import(shop_id: int, rows: list, allow_purchase: bool) -> dict:
                     existing[key] = {"id": cur.lastrowid, "purchase_price": buy, "category": r["category"], "name": r["name"]}
                     if r["quantity"]:
                         conn.execute("""
-                            INSERT INTO stock_restocks (product_id, shop_id, quantity, purchase_price, restock_date)
-                            VALUES (?, ?, ?, ?, ?)
-                        """, (cur.lastrowid, shop_id, r["quantity"], buy, today))
+                            INSERT INTO stock_restocks (product_id, shop_id, quantity, purchase_price, restock_date, actor)
+                            VALUES (?, ?, ?, ?, ?, ?)
+                        """, (cur.lastrowid, shop_id, r["quantity"], buy, today, current_actor()))
                     created += 1
                     continue
                 if r.get("sell_price") is not None and r["sell_price"] != p.get("sell_price"):
@@ -5127,9 +5497,9 @@ def apply_import(shop_id: int, rows: list, allow_purchase: bool) -> dict:
                 if r["quantity"]:
                     conn.execute("UPDATE products SET stock_qty = stock_qty + ? WHERE id=?", (r["quantity"], p["id"]))
                     conn.execute("""
-                        INSERT INTO stock_restocks (product_id, shop_id, quantity, purchase_price, restock_date)
-                        VALUES (?, ?, ?, ?, ?)
-                    """, (p["id"], shop_id, r["quantity"], buy, today))
+                        INSERT INTO stock_restocks (product_id, shop_id, quantity, purchase_price, restock_date, actor)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    """, (p["id"], shop_id, r["quantity"], buy, today, current_actor()))
                     restocked += 1
             conn.commit()
         except Exception:
@@ -5137,6 +5507,7 @@ def apply_import(shop_id: int, rows: list, allow_purchase: bool) -> dict:
             raise
     for pid, price in backfills:
         backfill_cost_price(shop_id, pid, price)
+    sync_network_purchase(shop_id)
     return {"ok": True, "created": created, "restocked": restocked, "updated": updated}
 
 
@@ -5582,9 +5953,9 @@ def receive_order(shop_id: int, order_id: int, lines: list) -> dict:
                         backfills.append((p["id"], price))
                     conn.execute("UPDATE products SET purchase_price=? WHERE id=?", (price, p["id"]))
                 conn.execute("""
-                    INSERT INTO stock_restocks (product_id, shop_id, quantity, purchase_price, restock_date, order_id)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                """, (p["id"], shop_id, q, price, today, order_id))
+                    INSERT INTO stock_restocks (product_id, shop_id, quantity, purchase_price, restock_date, order_id, actor)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, (p["id"], shop_id, q, price, today, order_id, current_actor()))
                 alloc = json.loads(l["alloc_json"] or "{}")
                 if any(k != str(shop_id) and v > 0 for k, v in alloc.items()):
                     has_branch_share = True
@@ -5598,6 +5969,7 @@ def receive_order(shop_id: int, order_id: int, lines: list) -> dict:
             raise
     for pid, price in backfills:
         backfill_cost_price(shop_id, pid, price)
+    sync_network_purchase(shop_id, [l["product_id"] for l in order_lines])
     return {"ok": True, "status": status}
 
 
@@ -6311,9 +6683,11 @@ def lifetime_quote(head: dict, settings: dict, usd_rate) -> dict:
             "rate": float(usd_rate), "amount": _round_k(usd * float(usd_rate))}
 
 
-def sub_quote(head_id: int, usd_rate=None) -> dict:
+def sub_quote(head_id: int, usd_rate=None, first_offer: bool = True) -> dict:
     """Всё, что нужно экрану «Подписка»: статус, цена сети в месяц, варианты
-    сроков с суммами и, если есть, оплата новых филиалов."""
+    сроков с суммами и, если есть, оплата новых филиалов.
+    first_offer=False — без скидки на первый месяц: так считает админка, когда
+    продлевает вручную (точка перевела деньги напрямую, по полной цене)."""
     head = get_shop(head_id)
     settings = get_platform_settings()
     branches = [b for b in get_branches(head_id) if b.get("is_active")]
@@ -6335,7 +6709,7 @@ def sub_quote(head_id: int, usd_rate=None) -> dict:
                        "until": until.strftime("%Y-%m-%d")}
 
     base = until if active_period else today
-    first_disc = first_month_offer(head, settings)
+    first_disc = first_month_offer(head, settings) if first_offer else 0
     options = []
     for m in SUB_TERMS:
         # индивидуальная цена — уже особые условия, скидки за срок к ней не применяются
@@ -6635,9 +7009,11 @@ def admin_set_custom_price(head_id: int, price=None):
 
 @_serialized
 def admin_set_payment_amount(payment_id: int, amount) -> bool:
-    """Исправить сумму оплаты, внесённой вручную (наличные, разовая покупка)."""
+    """Исправить сумму подтверждённой оплаты (наличные, перевод на карту, чек) —
+    если в записи не та сумма, что точка реально заплатила. От неё же считается
+    реферальный бонус, пока он не выплачен."""
     with get_conn() as conn:
-        cur = conn.execute("UPDATE sub_payments SET amount=? WHERE id=? AND status='confirmed' AND method='cash'",
+        cur = conn.execute("UPDATE sub_payments SET amount=? WHERE id=? AND status='confirmed'",
                            (int(amount) if amount else None, payment_id))
         conn.commit()
         return cur.rowcount > 0
@@ -8586,10 +8962,14 @@ def admin_referrals() -> dict:
     with get_conn() as conn:
         rewards = [dict(r) for r in conn.execute("""
             SELECT r.*, a.shop_name AS ref_name, a.username AS ref_username, a.ref_card,
-                   a.notify_telegram_id AS ref_tg, b.shop_name AS new_name, b.username AS new_username
+                   a.notify_telegram_id AS ref_tg, b.shop_name AS new_name, b.username AS new_username,
+                   p.kind AS pay_kind, p.months AS pay_months, COALESCE(p.discount, 0) AS pay_discount,
+                   p.branch_count AS pay_branches, p.method AS pay_method,
+                   COALESCE(p.decided_at, p.created_at) AS pay_at
             FROM referral_rewards r
             LEFT JOIN shops a ON a.id = r.referrer_id
             LEFT JOIN shops b ON b.id = r.referred_id
+            LEFT JOIN sub_payments p ON p.id = r.payment_id
             WHERE r.status IN ('pending', 'paid')
             ORDER BY CASE r.status WHEN 'pending' THEN 0 ELSE 1 END, COALESCE(r.paid_at, r.created_at) DESC
             LIMIT 200
@@ -8627,10 +9007,14 @@ def get_referral_reward(reward_id: int):
 
 
 @_serialized
-def admin_mark_reward_paid(reward_id: int):
+def admin_mark_reward_paid(reward_id: int, amount=None):
+    """Отметить бонус выплаченным. amount — сколько админ реально перевёл
+    (если отличается от расчётного); пусто — расчётная сумма."""
+    amount = int(amount) if amount else None
     with get_conn() as conn:
-        cur = conn.execute("UPDATE referral_rewards SET status='paid', paid_at=datetime('now','localtime') "
-                           "WHERE id=? AND status='pending'", (reward_id,))
+        cur = conn.execute("UPDATE referral_rewards SET status='paid', paid_at=datetime('now','localtime'), "
+                           "reward_amount=COALESCE(?, reward_amount) "
+                           "WHERE id=? AND status='pending'", (amount, reward_id))
         conn.commit()
         if not cur.rowcount:
             return None
@@ -11255,6 +11639,79 @@ def stats_pulse(shop_id: int, now=None) -> dict:
 
 
 
+def merge_pulses(parts) -> dict:
+    """Блок «Сегодня» для всей сети: складывает stats_pulse нескольких точек.
+    У точек может быть разный диапазон часов графика — приводим к общему
+    (до первого часа точки — 0, после последнего — её итог)."""
+    parts = [p for p in parts if p]
+    if not parts:
+        return stats_pulse(0)
+    h_from = min(p["hours"]["from"] for p in parts)
+    h_to = max(p["hours"]["to"] for p in parts)
+
+    def at(p, key, h):
+        a, f = p["hours"][key], p["hours"]["from"]
+        if not a or h < f:
+            return 0
+        return a[min(h - f, len(a) - 1)]
+
+    hours = {"from": h_from, "to": h_to, "now": parts[0]["hours"]["now"],
+             "today": [sum(at(p, "today", h) for p in parts) for h in range(h_from, h_to + 1)],
+             "yesterday": [sum(at(p, "yesterday", h) for p in parts) for h in range(h_from, h_to + 1)]}
+    mix = {}
+    for p in parts:
+        for m in p["mix"]:
+            mix[m["k"]] = mix.get(m["k"], 0) + m["v"]
+    masters = [m for p in parts for m in p["masters"]]
+    series = {}
+    for k in ("week", "month", "year"):
+        vs = [p["series"][k]["v"] for p in parts]
+        series[k] = {"v": [sum(x) for x in zip(*vs)], "cur": parts[0]["series"][k]["cur"]}
+    return {
+        "hours": hours,
+        "yesterday_same_time": sum(p["yesterday_same_time"] for p in parts),
+        "mix": sorted(({"k": k, "v": v} for k, v in mix.items() if v > 0), key=lambda x: -x["v"]),
+        "masters": sorted(masters, key=lambda m: (-m["total"], -m["count"])),
+        "series": series,
+    }
+
+
+IDLE_MIN_GAP = 120      # минут без записей, чтобы считать, что точка «стоит»
+IDLE_DAY_FROM, IDLE_DAY_TO = 10, 19   # проверяем только в рабочие часы
+
+
+def point_idle(shop_id: int, now=None):
+    """«Точка стоит»: в рабочее время 2+ часа нет ни одной записи, хотя в эти
+    же часы за прошлые 7 дней обычно бывало хотя бы по одной машине в день.
+    Возвращает {"since": "14:05", "usual": 2.4} или None."""
+    now = now or datetime.now()
+    if not (IDLE_DAY_FROM <= now.hour < IDLE_DAY_TO):
+        return None
+    today = now.strftime("%Y-%m-%d")
+    win_from = (now - timedelta(minutes=IDLE_MIN_GAP)).strftime("%H:%M")
+    win_to = now.strftime("%H:%M")
+    if win_from > win_to:
+        return None
+    week_ago = (now - timedelta(days=7)).strftime("%Y-%m-%d")
+    with get_conn() as conn:
+        last = conn.execute("""
+            SELECT MAX(substr(oc.created_at, 12, 5)) AS t FROM oil_changes oc JOIN cars c ON c.id = oc.car_id
+            WHERE c.shop_id=? AND oc.change_date=? AND COALESCE(oc.service_type, '') <> ?
+        """, (shop_id, today, USED_OIL_KEY)).fetchone()["t"]
+        if last and last >= win_from:
+            return None
+        usual = conn.execute("""
+            SELECT COUNT(*) AS n FROM oil_changes oc JOIN cars c ON c.id = oc.car_id
+            WHERE c.shop_id=? AND oc.change_date >= ? AND oc.change_date < ?
+              AND COALESCE(oc.service_type, '') <> ?
+              AND substr(oc.created_at, 12, 5) >= ? AND substr(oc.created_at, 12, 5) < ?
+        """, (shop_id, week_ago, today, USED_OIL_KEY, win_from, win_to)).fetchone()["n"]
+    avg = usual / 7
+    if avg < 1:
+        return None
+    return {"since": last or None, "usual": round(avg, 1)}
+
+
 # ---------- Статистика: вкладки «Шиномонтаж» и «Запчасти» ----------
 def _dir_part_of(cost, items, dr):
     """Сколько из оплаченной суммы записи (уже со скидкой) приходится на
@@ -11772,3 +12229,269 @@ def apply_offline_time(oc_id: int, shop_id: int, when: datetime) -> None:
                      (day, when.strftime("%Y-%m-%d %H:%M:%S"), shift(rec.get("next_change_date")),
                       shift(rec.get("atf_next_date")), oc_id))
         conn.commit()
+
+
+# ---------- Бета-тест: переключатели новых функций ----------
+
+def get_feature_modes() -> dict:
+    with get_conn() as conn:
+        return {r["key"]: r["mode"] for r in conn.execute("SELECT key, mode FROM feature_flags").fetchall()}
+
+
+def set_feature_mode(key: str, mode: str):
+    with get_conn() as conn:
+        conn.execute("INSERT INTO feature_flags (key, mode, updated_at) VALUES (?, ?, ?) "
+                     "ON CONFLICT(key) DO UPDATE SET mode=excluded.mode, updated_at=excluded.updated_at",
+                     (key, mode, datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+        conn.commit()
+
+
+def get_home_layout(owner_key: str):
+    with get_conn() as conn:
+        r = conn.execute("SELECT ids FROM home_layouts WHERE owner_key=?", (owner_key,)).fetchone()
+    if not r:
+        return None
+    try:
+        ids = json.loads(r["ids"])
+        return [str(x) for x in ids] if isinstance(ids, list) else None
+    except (ValueError, TypeError):
+        return None
+
+
+def set_home_layout(owner_key: str, ids: list):
+    with get_conn() as conn:
+        conn.execute("INSERT INTO home_layouts (owner_key, ids, updated_at) VALUES (?, ?, ?) "
+                     "ON CONFLICT(owner_key) DO UPDATE SET ids=excluded.ids, updated_at=excluded.updated_at",
+                     (owner_key, json.dumps(ids), datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+        conn.commit()
+
+
+def set_shop_beta(shop_id: int, beta: bool):
+    with get_conn() as conn:
+        conn.execute("UPDATE shops SET is_beta=? WHERE id=?", (1 if beta else 0, shop_id))
+        conn.commit()
+
+
+def list_beta_candidates() -> list:
+    """Главные и самостоятельные точки (филиалы наследуют бету от главной)."""
+    with get_conn() as conn:
+        rows = conn.execute("""
+            SELECT id, username, shop_name, COALESCE(is_beta, 0) AS is_beta, COALESCE(is_demo, 0) AS is_demo
+            FROM shops WHERE COALESCE(role, 'shop') = 'shop' ORDER BY is_beta DESC, is_demo DESC, shop_name
+        """).fetchall()
+    return [dict(r) for r in rows]
+
+
+# ---------- «OilBook вам вернул» и авто-возврат пропавших клиентов ----------
+# Сам подсчёт — в winback.py. Здесь только схема:
+#   nudge_log — каждое сообщение клиенту, которое отправил OilBook (напоминание
+#     о замене, о долге, авто-возврат) и ответ «Записаться» в боте. По нему
+#     честно видно, приехал ли клиент ПОСЛЕ того, как OilBook ему написал;
+#   shops.winback_on / winback_discount — настройки авто-возврата точки;
+#   shops.returned_report_month — за какой месяц уже ушёл отчёт в Telegram.
+
+def _migrate_winback(conn):
+    conn.execute("""
+    CREATE TABLE IF NOT EXISTS nudge_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        shop_id INTEGER NOT NULL,
+        car_id INTEGER NOT NULL,
+        oil_change_id INTEGER,
+        kind TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_nudge_car ON nudge_log(car_id, created_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_nudge_shop ON nudge_log(shop_id, created_at)")
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(shops)").fetchall()}
+    if "winback_on" not in cols:
+        conn.execute("ALTER TABLE shops ADD COLUMN winback_on INTEGER DEFAULT 1")
+    if "winback_discount" not in cols:
+        conn.execute("ALTER TABLE shops ADD COLUMN winback_discount INTEGER DEFAULT 10")
+    if "returned_report_month" not in cols:
+        conn.execute("ALTER TABLE shops ADD COLUMN returned_report_month TEXT")
+    conn.commit()
+
+
+# ---------- Пункт 3: честный пробег и «Продаю машину» (логика — carhist.py) ----------
+#   oil_changes.km_flag — пробег меньше прежнего: 'lower' (мастер не объяснил),
+#     'rollback' (мастер отметил «похоже, скручен»), 'cluster' (меняли щиток —
+#     с этой записи пробег отсчитывается заново);
+#   sale_links — ссылки «Продаю машину», которые водитель сам создал в «Мой гараж».
+
+def _migrate_carhist(conn):
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(oil_changes)").fetchall()}
+    if "km_flag" not in cols:
+        conn.execute("ALTER TABLE oil_changes ADD COLUMN km_flag TEXT")
+    conn.execute("""
+    CREATE TABLE IF NOT EXISTS sale_links (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        token TEXT UNIQUE NOT NULL,
+        plate TEXT NOT NULL,
+        tg_id INTEGER NOT NULL,
+        show_costs INTEGER NOT NULL DEFAULT 0,
+        show_owner INTEGER NOT NULL DEFAULT 0,
+        expires_at TEXT,
+        views INTEGER NOT NULL DEFAULT 0,
+        revoked INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+    )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_sale_links_plate ON sale_links(plate, tg_id)")
+    conn.commit()
+
+
+# ---------- Карта точек OilBook и отзывы водителей (логика — points.py) ----------
+#   shops.show_on_map — точка показывается водителям на карте (1 по умолчанию;
+#     без локации на карте её всё равно нет);
+#   reviews — оценка 1–5 за ОДИН реальный визит (oil_change_id уникален):
+#     метки, комментарий, ответ владельца, hidden — скрыл платформенный админ;
+#   review_asks — кому бот уже прислал «Оцените обслуживание» (один раз на визит).
+
+def _migrate_points(conn):
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(shops)").fetchall()}
+    if "show_on_map" not in cols:
+        conn.execute("ALTER TABLE shops ADD COLUMN show_on_map INTEGER DEFAULT 1")
+    conn.execute("""
+    CREATE TABLE IF NOT EXISTS reviews (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        shop_id INTEGER NOT NULL,
+        oil_change_id INTEGER NOT NULL UNIQUE,
+        car_id INTEGER,
+        tg_id INTEGER NOT NULL,
+        rating INTEGER NOT NULL,
+        tags TEXT,
+        comment TEXT,
+        author TEXT,
+        car_label TEXT,
+        reply TEXT,
+        reply_at TEXT,
+        hidden INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT
+    )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_reviews_shop ON reviews(shop_id, created_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_reviews_tg ON reviews(tg_id)")
+    conn.execute("""
+    CREATE TABLE IF NOT EXISTS review_asks (
+        oil_change_id INTEGER PRIMARY KEY,
+        tg_id INTEGER NOT NULL,
+        sent_at TEXT NOT NULL
+    )
+    """)
+    conn.commit()
+
+
+def client_shop_ids_by_telegram(telegram_id: int) -> list:
+    """Точки, где этот Telegram — клиент."""
+    with get_conn() as conn:
+        rows = conn.execute("SELECT DISTINCT shop_id FROM clients WHERE telegram_id=?", (telegram_id,)).fetchall()
+    return [r["shop_id"] for r in rows]
+
+
+# ---------- Склад: кто сделал, приёмка товара, ревизия ----------
+# Кто сейчас работает в панели (сотрудник / аккаунт точки) — ставится на
+# время запроса в webapp.login_required. По нему в истории склада видно,
+# кто принял приход, кто переместил, кто поправил остаток. В потоках бота
+# и в фоновых задачах — пусто.
+_ACTOR = threading.local()
+
+
+def set_actor(name=None, employee_id=None):
+    _ACTOR.name = (str(name).strip()[:80] or None) if name else None
+    _ACTOR.emp = employee_id
+
+
+def current_actor():
+    return getattr(_ACTOR, "name", None)
+
+
+def current_actor_emp():
+    return getattr(_ACTOR, "emp", None)
+
+
+def cur_tr_id(conn) -> int:
+    return conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+
+
+def _attach_receipt(conn, parent_shop_id: int, from_shop_id: int, to_shop_id: int, transfer_ids: list,
+                    batch: str = None):
+    """Перемещение пришло на другую точку — заводим «приёмку»: товар уже на
+    остатке получателя (продавать можно сразу), но висит с «!», пока
+    ответственный на точке не проверит и не нажмёт «Принял»."""
+    ids = [i for i in transfer_ids if i]
+    if not ids or from_shop_id == to_shop_id:
+        return None
+    cur = conn.execute("""
+        INSERT INTO stock_receipts (parent_shop_id, from_shop_id, to_shop_id, batch, status, created_at, created_by)
+        VALUES (?, ?, ?, ?, 'pending', ?, ?)
+    """, (parent_shop_id, from_shop_id, to_shop_id, batch, datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+          current_actor()))
+    rid = cur.lastrowid
+    conn.execute(f"UPDATE stock_transfers SET receipt_id=? WHERE id IN ({','.join('?' * len(ids))})", (rid, *ids))
+    return rid
+
+
+def _migrate_wh_hub(conn):
+    """Кто сделал (actor) в истории склада, приёмка перемещений, ревизия."""
+    for table, cols in (("stock_restocks", (("actor", "TEXT"),)),
+                        ("store_moves", (("actor", "TEXT"),)),
+                        ("stock_adjustments", (("actor", "TEXT"), ("kind", "TEXT"), ("ref_id", "INTEGER"))),
+                        ("stock_transfers", (("actor", "TEXT"), ("receipt_id", "INTEGER"),
+                                             ("recv_qty", "REAL"), ("recv_note", "TEXT")))):
+        have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+        for col, ddl in cols:
+            if col not in have:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
+    conn.execute("""
+    CREATE TABLE IF NOT EXISTS stock_receipts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        parent_shop_id INTEGER NOT NULL,
+        from_shop_id INTEGER NOT NULL,
+        to_shop_id INTEGER NOT NULL,
+        batch TEXT,
+        status TEXT NOT NULL DEFAULT 'pending',
+        created_at TEXT NOT NULL,
+        created_by TEXT,
+        accepted_at TEXT,
+        accepted_by TEXT,
+        accepted_account TEXT,
+        accepted_emp_id INTEGER,
+        note TEXT
+    )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_stock_receipts_to ON stock_receipts(to_shop_id, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_stock_receipts_parent ON stock_receipts(parent_shop_id, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_stock_transfers_receipt ON stock_transfers(receipt_id)")
+    conn.execute("""
+    CREATE TABLE IF NOT EXISTS stock_revisions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        shop_id INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open',
+        started_at TEXT NOT NULL,
+        started_by TEXT,
+        submitted_at TEXT,
+        submitted_by TEXT,
+        done_at TEXT,
+        done_by TEXT,
+        shortage_value INTEGER,
+        surplus_value INTEGER,
+        shortage_n INTEGER,
+        surplus_n INTEGER,
+        counted_n INTEGER
+    )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_stock_revisions_shop ON stock_revisions(shop_id, status)")
+    conn.execute("""
+    CREATE TABLE IF NOT EXISTS stock_revision_lines (
+        revision_id INTEGER NOT NULL,
+        product_id INTEGER NOT NULL,
+        system_qty REAL NOT NULL,
+        counted_qty REAL NOT NULL,
+        counted_at TEXT NOT NULL,
+        counted_by TEXT,
+        PRIMARY KEY (revision_id, product_id)
+    )
+    """)
+    conn.commit()

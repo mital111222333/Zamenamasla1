@@ -1,0 +1,155 @@
+/* «Мой гараж» → вкладка «Точки» (m_points.js). Цвета — из переменных мини-приложения. */
+.pt-stars { display: inline-flex; gap: 1px; vertical-align: -2px; }
+.pt-top { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 11px;
+  background: #0B1B3A; color: #fff; font-size: 11px; font-weight: 700; flex: none; white-space: nowrap; vertical-align: middle; }
+body.dark .pt-top { background: #F5A524; color: #0B1B3A; }
+.pt-q { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 11px;
+  font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.pt-q i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.pt-q.ok { background: rgba(22,163,74,.12); color: var(--ok); }
+.pt-q.warn { background: rgba(217,119,6,.13); color: var(--warn); }
+.pt-chev { color: var(--hint); font-size: 20px; flex: none; }
+.pt-link { background: none; border: none; color: var(--accent); font: 600 13.5px inherit; font-family: inherit; cursor: pointer; padding: 0; }
+.pt-sec { display: flex; justify-content: space-between; align-items: baseline; margin: 18px 2px 10px; }
+.pt-sec h2 { margin: 0; }
+/* своя точка — карточка в стиле «Кошелька» */
+.pt-mine { position: relative; overflow: hidden; border-radius: 24px; padding: 18px; color: #fff; cursor: pointer;
+  background: linear-gradient(140deg, #2A6CF5, #0B2F8A); box-shadow: 0 16px 34px rgba(11,47,138,.32); }
+.pt-mine:after { content: ""; position: absolute; right: -50px; top: -60px; width: 190px; height: 190px; border-radius: 50%; background: rgba(255,255,255,.12); }
+.pt-mine > * { position: relative; z-index: 1; }
+.pt-mine-h { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; letter-spacing: .5px; opacity: .85; }
+.pt-mine-n { font-size: 22px; font-weight: 800; margin: 8px 0 6px; }
+.pt-mine-r { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 14px; }
+.pt-mine-r span { opacity: .85; }
+.pt-mine-q { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-top: 10px; background: rgba(255,255,255,.14); border-radius: 12px; padding: 8px 10px; }
+.pt-mine-q i { width: 8px; height: 8px; border-radius: 50%; background: #4ADE80; flex: none; }
+.pt-mine-q i.w { background: #FACC15; }
+.pt-mine-b { display: flex; gap: 9px; margin-top: 12px; }
+.pt-wbtn, .pt-wbtn2 { flex: 1; height: 44px; border: none; border-radius: 14px; font: 700 14.5px inherit; font-family: inherit; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; }
+.pt-wbtn { background: #fff; color: #1450D6; }
+.pt-wbtn2 { background: rgba(255,255,255,.18); color: #fff; }
+/* карты */
+.pt-mapbox { width: 100%; height: 100%; background: #E7EDF4; }
+body.dark .pt-mapbox { background: #1B2740; }
+.pt-mini { position: relative; height: 160px; border-radius: 20px; overflow: hidden; margin-top: 12px; box-shadow: 0 6px 20px rgba(30,70,150,.1); }
+.pt-mapopen { position: absolute; right: 10px; bottom: 10px; z-index: 500; height: 38px; padding: 0 13px; border-radius: 12px; border: none;
+  background: rgba(255,255,255,.96); color: #0B1B3A; font: 700 13px inherit; font-family: inherit; cursor: pointer; box-shadow: 0 4px 12px rgba(30,70,150,.18); }
+.pt-mini:before { content: ""; position: absolute; inset: 0; z-index: 450; } /* мини-карта — как картинка: тап открывает полную */
+.pt-mini { cursor: pointer; }
+.pt-fullwrap { margin: -4px -16px 0; height: calc(100vh - 350px); min-height: 300px; }
+.pt-full { height: 100%; }
+.pt-mapfail { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--hint); font-size: 13px; padding: 12px; text-align: center; }
+.pt-pin-wrap { background: none; border: none; }
+.pt-pin { display: inline-flex; align-items: center; gap: 3px; height: 26px; padding: 0 9px; border-radius: 13px; background: #fff; color: #0B1B3A;
+  font: 800 12px -apple-system, "Segoe UI", Roboto, sans-serif; box-shadow: 0 4px 12px rgba(11,27,58,.22); position: relative; white-space: nowrap; }
+.pt-pin:after { content: ""; position: absolute; left: 50%; bottom: -4px; width: 8px; height: 8px; margin-left: -4px; background: inherit; transform: rotate(45deg); }
+.pt-pin.top { background: #0B1B3A; color: #fff; box-shadow: 0 0 0 2px #F5A524, 0 6px 14px rgba(11,27,58,.3); }
+.pt-pin.mine { box-shadow: 0 0 0 2px #1F66F2, 0 6px 14px rgba(11,27,58,.2); color: #1F66F2; }
+.pt-pin.sel { background: #1F66F2; color: #fff; box-shadow: 0 0 0 3px #fff, 0 8px 18px rgba(31,102,242,.45); transform: scale(1.12); }
+.pt-me { width: 36px; height: 36px; border-radius: 50%; background: rgba(31,102,242,.18); display: flex; align-items: center; justify-content: center; }
+.pt-me i { width: 14px; height: 14px; border-radius: 50%; background: #1F66F2; border: 3px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
+.leaflet-container { font-family: inherit; }
+.leaflet-control-attribution { font-size: 9px; }
+/* «Лучшие» — ссылка, строки */
+.pt-bestlink { width: 100%; display: flex; align-items: center; gap: 12px; margin-top: 12px; text-align: left; cursor: pointer; color: var(--text); font-family: inherit; }
+.pt-bestlink .b { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 14.5px; }
+.pt-bl-i { width: 38px; height: 38px; border-radius: 12px; background: rgba(245,165,36,.16); display: flex; align-items: center; justify-content: center; font-size: 19px; flex: none; }
+.pt-row { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 9px; text-align: left; cursor: pointer; color: var(--text); font-family: inherit; }
+.pt-row .b { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.pt-rn { font-weight: 800; font-size: 15px; overflow: hidden; text-overflow: ellipsis; }
+.pt-rowtags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 3px; }
+.pt-rowtags:empty { display: none; }
+.pt-score { width: 48px; height: 48px; border-radius: 14px; background: var(--glass); border: 1px solid var(--line); flex: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+.pt-score b { font-size: 15px; }
+.pt-locask { margin-bottom: 12px; }
+/* полная карта — выбранная точка */
+.pt-selcard { margin-top: 10px; }
+.pt-selh { display: flex; align-items: flex-start; gap: 10px; justify-content: space-between; }
+.pt-selh .b { min-width: 0; }
+.pt-selh .t { font-weight: 800; font-size: 17px; }
+.pt-selr { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; font-size: 14px; }
+/* «Лучшие точки» */
+.pt-seg { display: flex; padding: 4px; border-radius: 14px; background: rgba(11,27,58,.06); margin-bottom: 12px; }
+body.dark .pt-seg { background: rgba(255,255,255,.08); }
+.pt-seg button { flex: 1; height: 36px; border: none; border-radius: 11px; background: none; color: var(--hint); font: 600 13.5px inherit; font-family: inherit; cursor: pointer; }
+.pt-seg button.on { background: #fff; color: #0B1B3A; font-weight: 700; box-shadow: 0 2px 8px rgba(30,70,150,.1); }
+.pt-hero { position: relative; overflow: hidden; border-radius: 24px; padding: 18px; color: #fff; cursor: pointer;
+  background: linear-gradient(150deg, #1E2A44, #0B1B3A); box-shadow: 0 16px 34px rgba(11,27,58,.3); }
+.pt-hero:after { content: ""; position: absolute; right: -40px; top: -50px; width: 170px; height: 170px; border-radius: 50%; background: rgba(255,255,255,.06); }
+.pt-hero > * { position: relative; z-index: 1; }
+.pt-hero-k { font-size: 12px; font-weight: 700; letter-spacing: .5px; color: #FCD27A; }
+.pt-hero-m { display: flex; align-items: flex-end; gap: 10px; margin: 8px 0 12px; }
+.pt-hero-m .b { flex: 1; min-width: 0; }
+.pt-hero-n { font-size: 21px; font-weight: 800; }
+.pt-hero-s { font-size: 13px; opacity: .8; margin-top: 3px; }
+.pt-hero-r { text-align: right; flex: none; }
+.pt-hero-r b { display: block; font-size: 34px; line-height: 1; }
+.pt-hero-r span { font-size: 11.5px; opacity: .75; }
+.pt-hero .pt-wbtn { width: 100%; color: #0B1B3A; }
+.pt-rank { padding: 2px 14px; margin-top: 12px; }
+.pt-rk { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 0; border: none; border-bottom: 1px solid var(--line);
+  background: none; text-align: left; color: var(--text); font-family: inherit; cursor: pointer; }
+.pt-rk:last-child { border-bottom: none; }
+.pt-rk .b { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.pt-rk .pt-rn { font-size: 14.5px; font-weight: 700; }
+.pt-rk-i { width: 22px; text-align: center; font-size: 17px; font-weight: 800; color: var(--hint); flex: none; }
+.pt-rk-r { display: flex; align-items: center; gap: 3px; font-size: 15px; font-weight: 800; flex: none; }
+.pt-bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.pt-bar i { display: block; height: 100%; background: #F5A524; border-radius: 3px; }
+.pt-mytag { font-style: normal; font-size: 10.5px; font-weight: 700; color: var(--accent); background: rgba(31,102,242,.1); border-radius: 8px; padding: 2px 6px; }
+.pt-honest { margin: 14px 4px 0; line-height: 1.45; }
+/* точка */
+.pt-pmap { position: relative; height: 210px; margin: -4px -16px 0; }
+.pt-dist { position: absolute; left: 16px; bottom: 14px; z-index: 500; height: 28px; padding: 0 11px; border-radius: 14px; background: #0B1B3A; color: #fff;
+  font-size: 12.5px; font-weight: 700; display: flex; align-items: center; }
+.pt-pcard { margin-top: -18px; position: relative; z-index: 600; }
+.pt-pn { font-size: 20px; font-weight: 800; }
+.pt-live { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 12px; border-radius: 14px; background: rgba(22,163,74,.09); font-size: 13.5px; }
+.pt-live.w { background: rgba(217,119,6,.1); }
+.pt-dot { position: relative; width: 10px; height: 10px; border-radius: 50%; background: var(--ok); flex: none; }
+.pt-live.w .pt-dot { background: var(--warn); }
+.pt-dot:after { content: ""; position: absolute; inset: -5px; border-radius: 50%; background: inherit; opacity: .3; animation: ptPulse 1.6s ease-out infinite; }
+@keyframes ptPulse { from { transform: scale(.6); opacity: .45; } to { transform: scale(1.5); opacity: 0; } }
+.pt-routes { display: flex; gap: 8px; margin-top: 12px; }
+.pt-routes .btn { flex: 1; font-size: 14px; }
+.pt-routes .btn:first-child { flex: 1.5; }
+.pt-routes .pt-call { flex: 0 0 48px; width: 48px; }
+.pt-sum { display: flex; gap: 16px; align-items: center; }
+.pt-sum-l { width: 92px; flex: none; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.pt-sum-l b { font-size: 40px; line-height: 1; }
+.pt-sum-r { flex: 1; display: flex; flex-direction: column; gap: 5px; }
+.pt-dl { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--hint); }
+.pt-dl span { width: 8px; }
+.pt-dl i { flex: 1; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.pt-dl b { display: block; height: 100%; background: #F5A524; }
+.pt-tags { display: flex; flex-wrap: wrap; gap: 7px; }
+.pt-tags span { height: 32px; padding: 0 12px; border-radius: 16px; background: var(--glass); border: 1px solid var(--line); font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.pt-tags b { color: var(--accent); }
+.pt-verified { font-size: 12.5px; color: var(--ok); font-weight: 600; margin: -4px 2px 10px; }
+.pt-rev { margin-bottom: 9px; }
+.pt-ava { width: 36px; height: 36px; border-radius: 50%; background: rgba(31,102,242,.1); color: var(--accent); font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none; }
+.pt-rtags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
+.pt-rtags span { font-size: 11.5px; font-weight: 600; color: var(--hint); background: var(--line); border-radius: 9px; padding: 3px 8px; }
+.pt-rtext { font-size: 14px; line-height: 1.45; margin-top: 8px; }
+.pt-ok { font-size: 11.5px; color: var(--ok); font-weight: 600; margin-top: 8px; }
+.pt-reply { margin-top: 9px; border-radius: 12px; background: rgba(31,102,242,.07); padding: 10px 12px; font-size: 13px; line-height: 1.45; }
+.pt-reply b { display: block; font-size: 12px; color: var(--accent); margin-bottom: 3px; }
+/* оценка визита */
+.pt-ask { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; cursor: pointer; color: var(--text); font-family: inherit; margin-bottom: 12px;
+  border: 1.5px solid rgba(245,165,36,.45) !important; }
+.pt-ask .b { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 14.5px; }
+.pt-ask-s { width: 40px; height: 40px; border-radius: 12px; background: rgba(245,165,36,.15); display: flex; align-items: center; justify-content: center; flex: none; }
+.pt-visit { margin-bottom: 8px; }
+.pt-okic { background: rgba(22,163,74,.12); color: var(--ok); font-weight: 800; }
+.pt-plate { font-size: 12px; font-weight: 800; letter-spacing: .5px; border: 1.5px solid var(--text); border-radius: 6px; padding: 3px 6px; flex: none; }
+.pt-rate-h { text-align: center; font-size: 26px; margin-top: 16px; }
+.pt-bigstars { display: flex; justify-content: center; gap: 6px; }
+.pt-bigstars button { width: 54px; height: 54px; border: none; background: none; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.pt-bigstars button:active { transform: scale(.9); }
+.pt-word { text-align: center; font-size: 16px; font-weight: 800; margin-top: 4px; min-height: 22px; }
+.pt-word.low { color: var(--warn); }
+.pt-ta { width: 100%; padding: 12px; border-radius: 13px; border: 1.5px solid var(--line); background: var(--glass); color: var(--text);
+  font-size: 15px; font-family: inherit; resize: none; }
+.pt-lownote { margin-top: 12px; padding: 11px 13px; border-radius: 14px; background: rgba(245,158,11,.16); font-size: 13px; line-height: 1.45; }

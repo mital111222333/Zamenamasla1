@@ -212,6 +212,8 @@ def test_walkin_needs_enabled_directions(env):
     db = env["db"]
     db.set_shop_dir_enabled(env["hid"], "tire", False)
     db.set_shop_dir_enabled(env["hid"], "part", False)
+    # быстрая продажа у пунктов масла идёт вместе с «записью по шагам» — здесь проверяем без неё
+    db.set_feature_mode("add_steps", "off")
     try:
         c = _login(env)
         assert c.post("/api/walkin", json={"kind": "day_svc", "day": _today(),
@@ -219,6 +221,7 @@ def test_walkin_needs_enabled_directions(env):
         assert c.post("/api/walkin", json={"kind": "sale", "items": [{"name": "X", "total": 1000}]}).status_code == 403
         assert 'id="view-sale"' not in c.get("/").get_data(as_text=True)
     finally:
+        db.set_feature_mode("add_steps", "all")
         db.set_shop_dir_enabled(env["hid"], "tire", True)
         db.set_shop_dir_enabled(env["hid"], "part", True)
 

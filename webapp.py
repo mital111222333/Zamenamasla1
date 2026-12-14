@@ -29,6 +29,10 @@ import i18n
 import help_content
 import glass_theme
 import apple_theme
+import theme_a3d
+import features
+import carhist  # пункт 3: честный пробег и «Продаю машину»
+import hashlib
 import security
 
 logger = logging.getLogger(__name__)
@@ -649,7 +653,10 @@ def login_required(view):
             return _auth_fail()
         shop = db.get_shop(session["shop_id"])
         if not shop or not shop["is_active"]:
+            was_demo = session.get("demo")
             session.clear()
+            if was_demo and not request.path.startswith("/api/"):
+                return redirect("/demo")  # демо-сеть пересобрана ночью — входим в новую
             return _auth_fail()
         if session.get("is_employee"):
             emp = db.get_active_employee(session.get("username") or "", session["shop_id"])
@@ -665,8 +672,15 @@ def login_required(view):
             session.clear()
             return _auth_fail()
         g.shop_id = session["shop_id"]
-        g.lang = shop.get("language") or "ru"
+        g.lang = (session.get("lang") if session.get("demo") else None) or shop.get("language") or "ru"
         g.T = i18n.get_texts(g.lang)
+        g.demo = bool(session.get("demo"))
+        if g.demo:
+            blocked = demo_routes.demo_blocked(request.method, request.path)
+            if blocked:
+                if request.path.startswith("/api/"):
+                    return jsonify({"ok": False, "error": g.T["demo_blocked"], "demo": True}), 403
+                return redirect("/")
         g.is_employee = bool(session.get("is_employee"))
         # кто из сотрудников работает — его наличные копятся в его «кассе»
         g.employee_id = emp["id"] if g.is_employee else None
@@ -687,7 +701,15 @@ def login_required(view):
             resp.status_code = 402
             resp.headers["X-OilBook-Readonly"] = "1"
             return resp
-        return view(*args, **kwargs)
+        # кто работает — для журнала склада (кто принял, переместил, поправил)
+        if g.is_employee:
+            db.set_actor(emp.get("full_name") or emp.get("username") or session.get("username"), emp["id"])
+        else:
+            db.set_actor(shop.get("shop_name") or shop.get("username"))
+        try:
+            return view(*args, **kwargs)
+        finally:
+            db.set_actor(None)
     return wrapped
 
 
@@ -985,6 +1007,12 @@ PASSPORT_PAGE = """
   .toast { position:fixed; left:50%; bottom:28px; transform:translateX(-50%); background:#fff; color:#0B1B3A; font-weight:700; font-size:14px;
     padding:10px 16px; border-radius:12px; opacity:0; transition:opacity .2s; pointer-events:none; }
   .toast.on { opacity:1; }
+  .kmb { display:flex; gap:12px; align-items:center; padding:14px; margin-bottom:8px; }
+  .kmb b { font-size:15.5px; } .kmb .muted { font-size:12.5px; margin-top:2px; line-height:1.4; }
+  .kmi { width:42px; height:42px; flex:none; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:900; font-size:20px; }
+  .kmb.ok { border-color:rgba(74,222,128,.45); } .kmb.ok .kmi { background:#16A34A; color:#fff; } .kmb.ok b { color:#4ADE80; }
+  .kmb.warn { border-color:rgba(251,191,36,.5); } .kmb.warn .kmi { background:#F59E0B; color:#1F1300; } .kmb.warn b { color:#FBBF24; }
+  .kmc { padding:12px 14px; margin-bottom:8px; }
 </style>
 </head>
 <body>
@@ -1009,7 +1037,23 @@ PASSPORT_PAGE = """
 
   {% if car.owner_name %}<div class="g info"><span class="muted">{{ T.pp_owner }}</span><b>{{ car.owner_name }}</b></div>{% endif %}
   {% if stats.since %}<div class="g info"><span class="muted">{{ T.pp_since }}</span><b>{{ stats.since }}</b></div>{% endif %}
-  {% if stats.km_ok %}<div class="g info"><span class="muted">{{ T.pp_km_check }}</span><b class="ok">✓ {{ T.pp_km_ok }}</b></div>{% endif %}
+  {% if km and km.state == 'ok' %}
+  <div class="g kmb ok"><div class="kmi">✓</div><div><b>{{ T.pp_km_verified }}</b>
+    <div class="muted">{{ T.pp_km_verified_sub|replace('{km}', "{:,}".format(km.km).replace(',', ' '))|replace('{n}', km.shops) }}</div></div></div>
+  {% elif km and km.state == 'lower' %}
+  {% set ld = km.lower[-1] %}
+  <div class="g kmb warn"><div class="kmi">!</div><div><b>{{ T.pp_km_lower|replace('{date}', ld[8:10] ~ '.' ~ ld[5:7] ~ '.' ~ ld[0:4]) }}</b>
+    <div class="muted">{{ T.pp_km_lower_sub }}</div></div></div>
+  {% elif stats.km_ok %}<div class="g info"><span class="muted">{{ T.pp_km_check }}</span><b class="ok">✓ {{ T.pp_km_ok }}</b></div>{% endif %}
+  {% if km and km.cluster %}<div class="g info"><span class="muted">{{ T.pp_km_cluster }}</span><b>{% for d in km.cluster %}{{ d[8:10] }}.{{ d[5:7] }}.{{ d[0:4] }}{% if not loop.last %}, {% endif %}{% endfor %}</b></div>{% endif %}
+  {% if km and km.points %}
+  <div class="g kmc"><div class="muted" style="font-size:13px;margin-bottom:6px;">{{ T.pp_km_chart }}</div>
+    <svg viewBox="0 0 320 110" width="100%" height="110" role="img" aria-label="{{ T.pp_km_chart }}">
+      <polyline points="{% for p in km.points %}{{ p.x }},{{ p.y }} {% endfor %}" fill="none" stroke="#7DB3FF" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"></polyline>
+      {% for p in km.points %}<circle cx="{{ p.x }}" cy="{{ p.y }}" r="{{ 5 if loop.last or p.bad else 3.5 }}" fill="{{ '#FBBF24' if p.bad else ('#4ADE80' if loop.last else '#7DB3FF') }}"></circle>{% endfor %}
+    </svg></div>
+  {% endif %}
+  {% if sale %}<div class="g info"><span class="muted">{{ T.pp_sale_views }}</span><b>{{ sale.views }}</b></div>{% endif %}
 
   <h2>{{ T.pp_history }} ({{ history|length }})</h2>
   {% if history %}
@@ -1037,7 +1081,7 @@ PASSPORT_PAGE = """
 
   <div class="btns">
     <button class="btn" onclick="share()">↗ {{ T.pp_share }}</button>
-    <a class="btn ghost" href="{{ request.path }}/pdf">PDF</a>
+    {% if not sale %}<a class="btn ghost" href="{{ request.path }}/pdf">PDF</a>{% endif %}
   </div>
   <div class="foot muted">{{ T.pp_footer }}<br><b style="color:#fff;">oilbook.uz</b></div>
 </div>
@@ -1070,7 +1114,37 @@ def public_passport(token):
         shop = db.get_shop(car["shop_id"]) if car.get("shop_id") else None
         lang = ((shop or {}).get("language") or "ru")
     texts = {k: v for k, v in i18n.get_texts(lang).items() if k.startswith("pp_")}
-    return render_template_string(PASSPORT_PAGE, car=car, history=history, stats=stats, lang=lang, T=texts)
+    km = carhist.verdict(car["plate_number"]) if carhist.enabled_for_shop_id(car.get("shop_id")) else None
+    return render_template_string(PASSPORT_PAGE, car=car, history=history, stats=stats, lang=lang, T=texts, km=km,
+                                  sale=None)
+
+
+@app.route("/p/<token>")
+def public_sale_passport(token):
+    """«Продаю машину»: паспорт по ссылке, которую водитель сам сделал в «Мой гараж».
+    Суммы и имя — только если он разрешил; телефон — никогда; ссылка живёт,
+    сколько он выбрал, и её можно отключить."""
+    link = carhist.open_sale_link(token)
+    if not link or not link.get("passport_token"):
+        return "Ссылка не найдена или больше не действует", 404
+    car, history, stats = db.passport_full(link["passport_token"])
+    if not car:
+        return "Ссылка не найдена или больше не действует", 404
+    if not link["show_owner"]:
+        car["owner_name"] = None
+    if not link["show_costs"]:
+        for h in history:
+            h["cost"] = None
+            h["discount_amount"] = 0
+            for it in h.get("lines") or []:
+                it["total"] = None
+    lang = request.args.get("lang")
+    if lang not in ("ru", "uz"):
+        shop = db.get_shop(car["shop_id"]) if car.get("shop_id") else None
+        lang = ((shop or {}).get("language") or "ru")
+    texts = {k: v for k, v in i18n.get_texts(lang).items() if k.startswith("pp_")}
+    return render_template_string(PASSPORT_PAGE, car=car, history=history, stats=stats, lang=lang, T=texts,
+                                  km=carhist.verdict(car["plate_number"]), sale=link)
 
 
 def _register_pdf_fonts():
@@ -1211,6 +1285,8 @@ _OCR_FILES = {
     # «искатель»: находит номер в любом месте кадра. Имя с размером входа —
     # файлы кэшируются «навсегда», новая версия модели = новое имя файла
     "plate_det_s256.onnx": "application/octet-stream",
+    # для программы камеры на компьютере: вход 384 — находит номер издалека
+    "plate_det_384.onnx": "application/octet-stream",
 }
 _ocr_gz_cache = {}
 _ocr_gz_lock = threading.Lock()
@@ -1834,6 +1910,12 @@ from panel_template import PLATE_DECODE_JS  # noqa: E402  (сам текст —
 from panel_template import PLATE_SCAN_HTML  # noqa: E402  (сам текст — в panel_template.py)
 
 PAGE = PAGE + MODAL_AND_SCRIPT
+import wh_hub_ui  # noqa: E402  (склад: Обзор / Движение / Ревизия / приёмка — вставки в панель)
+for _wh_mark, _wh_html in (("<!--__WH_HUB_TOP__-->", wh_hub_ui.TOP_HTML), ("<!--__WH_HUB_VIEWS__-->", wh_hub_ui.VIEWS_HTML),
+                           ("<!--__WH_HUB_NOTICE__-->", wh_hub_ui.NOTICE_HTML)):
+    assert PAGE.count(_wh_mark) == 1, _wh_mark
+    PAGE = PAGE.replace(_wh_mark, _wh_html, 1)
+PAGE = PAGE.replace("</body>", wh_hub_ui.MODALS_HTML + wh_hub_ui.CSS + wh_hub_ui.JS + "</body>", 1)
 PAGE = PAGE.replace("</body>", HELP_JS + "</body>", 1)
 from panel_template import VIN_SCAN_HTML  # noqa: E402  (сам текст — в panel_template.py)
 
@@ -1878,6 +1960,10 @@ def index():
     import json as _json
     shop = db.get_shop(g.shop_id)
     _has_staff = (not g.is_employee) and bool(db.list_shop_employees(g.shop_id))
+    _ff = features.for_shop(shop)
+    # подсказки «С чего начать»: владельцу новой точки (не сотруднику и не
+    # посетителю общего демо с сайта; пробная бета-точка их видит — для проверки)
+    _tips_on = bool(_ff.get("start_tips") and shop and not g.is_employee and not getattr(g, "demo", False))
     html = render_template_string(
         PAGE, brands=CAR_BRANDS, car_models=CAR_MODELS, service_types=SERVICE_TYPES,
         shop_name=session.get("shop_name") or "Замена масла",
@@ -1900,6 +1986,22 @@ def index():
         sub_banner=_sub_banner(shop),
         sub_ro=_sub_ro_ctx(),
         is_sub_owner=_is_sub_owner(),
+        a3d=_ff["design_a3d"],
+        a3d_v=A3D_CSS_V,
+        home_on=_ff["design_a3d"] or _ff["home_widgets"],
+        steps_on=_ff["add_steps"],
+        freq_in_search=_ff["freq_in_search"],
+        receipt_print=_ff["receipt_print"],
+        stock_values=_ff["stock_values"] and not g.is_employee and not g.is_branch,
+        bonus_items=_ff["bonus_items"],
+        winback_on=_ff["winback"] and not g.is_employee,
+        net_v2=_ff["net_stats_v2"] and not g.is_employee and not g.is_branch,
+        demo_tg=(demo_routes.TELEGRAM_CONTACT if (shop and shop.get("is_demo")) else ""),
+        demo_session=bool(getattr(g, "demo", False)),
+        quick_sale=_ff["add_steps"] and bool(shop and shop.get("warehouse_enabled")),
+        tips_on=_tips_on,
+        tips_show=_tips_on and bool(shop.get("start_tips")),
+        tips_tg=demo_routes.TELEGRAM_CONTACT,
         **_help_context(shop),
     )
     resp = make_response(html)
@@ -1907,6 +2009,18 @@ def index():
     # чтобы открыть «Замену» без интернета
     resp.headers["X-OB-Panel"] = "1"
     return resp
+
+
+@app.route("/api/start_tips/done", methods=["POST"])
+@login_required
+@readonly_ok
+def api_start_tips_done():
+    """«Tushunarli» — подсказки «С чего начать» больше не всплывают сверху
+    (открыть их снова можно в «Yordam»)."""
+    if g.is_employee:
+        return jsonify({"ok": False}), 403
+    db.set_start_tips(g.shop_id, False)
+    return jsonify({"ok": True})
 
 
 def _support_contact():
@@ -2186,6 +2300,9 @@ def api_set_language():
     lang = data.get("language")
     if lang not in ("ru", "uz"):
         return jsonify({"ok": False, "error": "invalid language"}), 400
+    if g.demo:  # общий демо-аккаунт: язык — только у этого посетителя
+        session["lang"] = lang
+        return jsonify({"ok": True})
     db.set_shop_language(g.shop_id, lang)
     return jsonify({"ok": True})
 
@@ -2428,6 +2545,16 @@ def apple_css():
 @app.route("/ui/apple.js")
 def apple_js():
     return _glass_asset(APPLE.js, "application/javascript")
+
+
+# Новый дизайн «Светлый 3D» — отдельным файлом, подключается только тем точкам,
+# у которых он включён переключателем (features.py, админка → «Бета-тест»)
+A3D_CSS_V = hashlib.sha1(theme_a3d.CSS.encode("utf-8")).hexdigest()[:10]
+
+
+@app.route("/ui/a3d.css")
+def a3d_css():
+    return _glass_asset(theme_a3d.CSS, "text/css")
 _VIN_YEAR_CODES = "ABCDEFGHJKLMNPRSTVWXY123456789"
 _VIN_TRANSLIT = {**{c: i + 1 for i, c in enumerate("ABCDEFGH")}, **{c: i + 1 for i, c in enumerate("JKLMN")},
                  "P": 7, "R": 9, **{c: i + 2 for i, c in enumerate("STUVWXYZ")}}
@@ -2659,7 +2786,14 @@ def api_history(plate):
         history = _strip_cost_price(history)
     cross_history = db.get_cross_network_history(plate, g.shop_id)
     owner_cars = db.get_owner_cars(g.shop_id, plate) if car else []
-    return jsonify({"car": car, "history": history, "cross_history": cross_history, "owner_cars": owner_cars})
+    km_base = None
+    if carhist.enabled_for_shop_id(g.shop_id):
+        b = carhist.baseline(plate)
+        if b:
+            km_base = {"km": b["km"], "date": b["date"], "own": b["shop_id"] == g.shop_id,
+                       "shop": None if b["shop_id"] == g.shop_id else b["shop"]}
+    return jsonify({"car": car, "history": history, "cross_history": cross_history, "owner_cars": owner_cars,
+                    "km_base": km_base})
 
 
 @app.route("/api/passport/send_tg/<plate>", methods=["POST"])
@@ -2772,6 +2906,7 @@ def api_update_oil_change(oc_id):
             card_amount=int(data["card_amount"]) if data.get("card_amount") not in (None, "") else None,
             discount=int(float(data["discount"])) if data.get("discount") not in (None, "") else None,
             discount_pct=data.get("discount_pct"),
+            atf_next_mileage=int(data["atf_next_mileage"]) if data.get("atf_next_mileage") not in (None, "") else None,
         )
     except (ValueError, TypeError) as e:
         return jsonify({"ok": False, "error": str(e)}), 400
@@ -3007,6 +3142,11 @@ def api_add():
             if offline_at:
                 db.apply_offline_time(oc_id, g.shop_id, offline_at)
                 next_date = (db.get_oil_change_for_shop(oc_id, g.shop_id) or {}).get("next_change_date") or next_date
+            try:
+                # пробег меньше, чем был в любой точке сети → отметка в записи (carhist.py)
+                carhist.check_on_save(oc_id, g.shop_id, plate, mileage, data.get("km_reason"))
+            except Exception as e:  # не критично: замена уже сохранена
+                logger.warning(f"проверка пробега: {e}")
 
         # с этого места замена УЖЕ сохранена — что бы дальше ни случилось,
         # человеку нельзя показывать «ошибку» (он нажмёт ещё раз и будет дубль)
@@ -3342,7 +3482,15 @@ def api_stats_day():
         datetime.strptime(day, "%Y-%m-%d")
     except ValueError:
         return jsonify({"ok": False, "error": "неверная дата"}), 400
-    result = db.get_day_details(g.shop_id, day)
+    sid = g.shop_id
+    scope = (request.args.get("scope") or "").strip()
+    if scope:
+        # главный смотрит день своего филиала (одна точка, не «вся сеть»)
+        shop_ids = None if (g.is_branch or g.is_employee or scope == "all") else _resolve_network_scope(scope)
+        if not shop_ids:
+            return jsonify({"ok": False, "error": "нет доступа к этой точке"}), 403
+        sid = shop_ids[0]
+    result = db.get_day_details(sid, day)
     result["ok"] = True
     return jsonify(result)
 
@@ -3362,6 +3510,7 @@ def api_aggregated_stats():
         "revenue": db.get_aggregated_revenue_stats(g.shop_id),
         "profit": db.get_aggregated_profit_stats(g.shop_id),
         "breakdown": db.get_branch_breakdown_stats(g.shop_id),
+        "shops": db.network_shops(g.shop_id) if branches else [],
     })
 
 
@@ -3401,6 +3550,18 @@ def api_my_branches():
             "stock_value": s.get("stock_value", 0),
         })
     return jsonify(result)
+
+
+@app.route("/api/warehouse/values")
+@login_required
+@profit_blocked
+def api_warehouse_values():
+    """Сколько денег в товаре (по цене закупки): основной склад, магазин,
+    каждый филиал и вся сеть. Только хозяину главной / самостоятельной точки."""
+    denied = _warehouse_required()
+    if denied:
+        return denied
+    return jsonify({"ok": True, **db.stock_value_breakdown(g.shop_id), "usd_rate": db.shop_usd_rate(g.shop_id)})
 
 
 @app.route("/api/branches/<int:branch_id>/products")
@@ -3520,6 +3681,7 @@ def api_stats_range():
         result["unpriced"] = pb["unpriced"]
         result["discounts"] = pb["discounts"]
         result["markups"] = pb["markups"]
+        result["bonuses"] = pb["bonuses"]
         result["expenses"] = expenses
         result["net_profit"] = pb["profit"] - expenses
         usd = db.profit_usd_range(g.shop_id, date_from, date_to)
@@ -3543,6 +3705,22 @@ def api_stats_analytics():
 def api_stats_pulse():
     """Блок «Сегодня» (выручка по часам против вчера, из чего выручка,
     мастера дня) и столбики карточки «Неделя / Месяц / Год». Без закупки."""
+    scope = (request.args.get("scope") or "").strip()
+    if scope:
+        # главный: «Сегодня» по всей сети или по одному своему филиалу
+        shop_ids = None if (g.is_branch or g.is_employee) else _resolve_network_scope(scope)
+        if not shop_ids:
+            return jsonify({"ok": False, "error": "нет доступа к этой точке"}), 403
+        if len(shop_ids) == 1:
+            return jsonify({"ok": True, **db.stats_pulse(shop_ids[0])})
+        names = {sh["id"]: sh["name"] for sh in db.network_shops(g.shop_id)}
+        parts = []
+        for sid in shop_ids:
+            p = db.stats_pulse(sid)
+            for m in p["masters"]:
+                m["name"] = f"{m['name']} · {names.get(sid, '')}"
+            parts.append(p)
+        return jsonify({"ok": True, **db.merge_pulses(parts)})
     return jsonify({"ok": True, **db.stats_pulse(g.shop_id)})
 
 
@@ -3864,7 +4042,8 @@ def api_warehouse_overview():
         for p in result["products"]:
             p.pop("purchase_price", None)
             p.pop("margin_pct", None)
-        for k in ("stock_value", "retail_value", "potential_margin", "dead_value", "missing_price_count"):
+        for k in ("stock_value", "retail_value", "potential_margin", "dead_value", "missing_price_count",
+                  "main_value", "shop_value", "main_margin", "shop_margin"):
             result["summary"].pop(k, None)
     result["ok"] = True
     return jsonify(result)
@@ -4222,12 +4401,32 @@ def api_list_suppliers():
     if request.args.get("archived"):
         return jsonify({"ok": True, "suppliers": [_public_supplier(x) for x in db.list_suppliers(g.shop_id, archived=True)]})
     sups = db.list_suppliers(g.shop_id)
+    # сколько товара каждого поставщика лежит сейчас (по цене закупки, вся сеть)
+    stock = db.supplier_stock(g.shop_id)
+    empty = {"value": 0, "items": 0, "in_stock": 0, "missing": 0}
+    for x in sups:
+        x["stock"] = stock.get(x["id"], empty)
     with db.get_conn() as conn:
         archived = conn.execute("SELECT COUNT(*) FROM suppliers WHERE shop_id=? AND is_active=0", (g.shop_id,)).fetchone()[0]
     return jsonify({"ok": True, "suppliers": [_public_supplier(x) for x in sups],
+                    "stock_total": sum(v["value"] for k, v in stock.items() if any(x["id"] == k for x in sups)),
                     "totals": db.supplier_totals(sups), "archived_count": archived,
                     "usd_rate": db.shop_usd_rate(g.shop_id),
                     "bot_ready": bool(BOT_TOKEN and BOT_USERNAME)})
+
+
+@app.route("/api/suppliers/<int:supplier_id>/stock")
+@login_required
+@profit_blocked
+def api_supplier_stock(supplier_id):
+    """Что из товаров поставщика есть сейчас: по товарам и местам, на какую
+    сумму по цене закупки."""
+    denied = _orders_allowed()
+    if denied:
+        return denied
+    if not db.get_supplier(g.shop_id, supplier_id, include_archived=True):
+        return jsonify({"ok": False, "error": "not_found"}), 404
+    return jsonify({"ok": True, **db.supplier_stock(g.shop_id, supplier_id), "usd_rate": db.shop_usd_rate(g.shop_id)})
 
 
 @app.route("/api/suppliers/<int:supplier_id>/restore", methods=["POST"])
@@ -4735,7 +4934,7 @@ TG_PANEL_JS = """<script>
     if (location.hash.indexOf('tgWebAppData') !== -1) sessionStorage.setItem('ob_tg', '1');
     inTg = !!(window.TelegramWebviewProxy || location.hash.indexOf('tgWebApp') !== -1 || sessionStorage.getItem('ob_tg') === '1');
   } catch (e) {}
-  var DL_RE = /^[/](api[/]export(_excel)?|api[/]products[/]import_template|api[/]suppliers[/][0-9]+[/]statement[.]xlsx|api[/]admin[/]income[/]export|download[/]plate-agent[.]zip|download[/]oilbook-tv[.]bat)$/;
+  var DL_RE = /^[/](api[/]export(_excel)?|api[/]full_export|api[/]products[/]import_template|api[/]suppliers[/][0-9]+[/]statement[.]xlsx|api[/]admin[/]income[/]export|download[/]plate-agent[.]zip|download[/]oilbook-tv[.]bat)$/;
   function tg() { var w = window.Telegram && window.Telegram.WebApp; return (w && w.initData) ? w : null; }
   window.obDownload = function (u) { if (!(tg() && route(u, false))) location.href = u; };
   if (!inTg) return;
@@ -5191,13 +5390,16 @@ def api_day_close_get():
 @login_required
 def api_walkin():
     """Продажа без машины (kind=sale) и «Мелкие услуги за день» одной суммой
-    (kind=day_svc, только у точек с шиномонтажом). Оплата — нал/карта, без долга."""
+    (kind=day_svc, только у точек с шиномонтажом). Оплата — нал/карта, у продажи ещё «в долг»
+    (debt: имя покупателя, телефон, через сколько дней вернёт)."""
     data = request.get_json(force=True) or {}
     kind = data.get("kind")
     shop = db.get_shop(g.shop_id) or {}
     dirs = db.shop_dirs(shop)
     if kind == "sale":
-        if not (shop.get("warehouse_enabled") and (dirs["tire"] or dirs["part"])):
+        # продажа без машины: у шиномонтажа/запчастей — всегда, у пунктов замены
+        # масла — вместе с «записью по шагам» (бета), только со складом
+        if not (shop.get("warehouse_enabled") and (dirs["tire"] or dirs["part"] or features.enabled("add_steps", shop))):
             return jsonify({"ok": False, "error": "not enabled"}), 403
     elif kind == "day_svc":
         if not dirs["tire"]:
@@ -5222,6 +5424,22 @@ def api_walkin():
         cash, card = sum(i["total"] for i in items), 0
     if not items or not (sum(i.get("total") or 0 for i in items) > 0 or any(i.get("product_id") for i in items)):
         return jsonify({"ok": False, "error": g.T["ws_err_empty"]}), 400
+    # «В долг»: остаток (сумма чека − оплачено сейчас) записывается на покупателя
+    debt = None
+    if kind == "sale" and isinstance(data.get("debt"), dict):
+        dd = data["debt"]
+        name = str(dd.get("name") or "").strip()[:80]
+        if not name:
+            return jsonify({"ok": False, "error": g.T["ws_debt_err_name"]}), 400
+        try:
+            days = int(dd.get("days") or 7)
+        except (TypeError, ValueError):
+            days = 7
+        rest = sum(int(i.get("total") or 0) for i in items) - (cash or 0) - (card or 0)
+        if rest <= 0:
+            return jsonify({"ok": False, "error": g.T["ws_debt_err_sum"]}), 400
+        debt = {"amount": rest, "name": name, "phone": str(dd.get("phone") or "").strip()[:30],
+                "days": max(1, min(365, days))}
     token = str(data.get("token") or "")[:64] or None
     with db.WRITE_LOCK:
         prev = db.get_add_token_result(g.shop_id, token)
@@ -5229,7 +5447,15 @@ def api_walkin():
             prev.update({"ok": True, "duplicate": True})
             return jsonify(prev)
         oc_id = db.add_walkin(g.shop_id, kind, items, cash_amount=cash, card_amount=card,
-                              employee_id=g.employee_id, day=day)
+                              employee_id=g.employee_id, day=day, allow_debt=bool(debt))
+        if debt:
+            # сумму долга считает сервер по самой записи: сумма − нал − карта
+            _r = db.get_oil_change_for_shop(oc_id, g.shop_id) or {}
+            amount = max(0, (_r.get("cost") or 0) - (_r.get("cash_amount") or 0) - (_r.get("card_amount") or 0))
+            if amount > 0:
+                db.create_installment_plan(g.shop_id, db.get_walkin_car(g.shop_id), amount, amount,
+                                           debt["days"], oil_change_id=oc_id,
+                                           debtor_name=debt["name"], debtor_phone=debt["phone"])
         rec = db.get_oil_change_for_shop(oc_id, g.shop_id) or {}
         result = {"ok": True, "id": oc_id, "total": rec.get("cost") or 0}
         db.save_add_token_result(g.shop_id, token, result)
@@ -5688,7 +5914,9 @@ def api_my_shop():
     shops = [db.get_shop(g.shop_id)]
     if not g.is_branch:
         shops += db.get_branches(g.shop_id)
-    return jsonify({"ok": True, "shops": [_shop_contacts(s) for s in shops if s]})
+    return jsonify({"ok": True, "shops": [_shop_contacts(s) for s in shops if s],
+                    "camera_exe": features.enabled("camera_exe", shops[0]),
+                    "camera_v2": features.enabled("camera_v2", shops[0])})
 
 
 @app.route("/api/my_shop/<int:shop_id>", methods=["POST"])
@@ -5793,7 +6021,7 @@ def tg_panel_entry():
     return redirect(url_for("login_page", lang=lang if lang in ("ru", "uz") else None))
 
 
-_TG_DL_PATH_RE = re.compile(r"^/(api/export(_excel)?|api/products/import_template|"
+_TG_DL_PATH_RE = re.compile(r"^/(api/export(_excel)?|api/full_export|api/products/import_template|"
                             r"api/suppliers/\d+/statement\.xlsx|api/admin/income/export|"
                             r"download/plate-agent\.zip|download/oilbook-tv\.bat)(\?[^#]*)?$")
 _TG_DL_MAX_BYTES = 45 * 1024 * 1024  # бот может отправить файл до 50 МБ
@@ -5849,6 +6077,21 @@ def miniapp_page():
     return render_template_string(MINIAPP_PAGE, ma_json=json.dumps(texts, ensure_ascii=False))
 
 
+def _garage_ios_on(tg_id) -> bool:
+    """Новый вид «Мой гараж» (iOS, виджеты): переключатель garage_ios; в режиме
+    «Пробные» — клиентам пробных точек, платформенный админ видит всегда."""
+    mode = features.modes().get("garage_ios", "off")
+    if mode == "off":
+        return False
+    if mode == "all" or (ADMIN_TELEGRAM_ID and str(ADMIN_TELEGRAM_ID).strip() == str(tg_id)):
+        return True
+    for sid in db.client_shop_ids_by_telegram(tg_id):
+        shop = db.get_shop(sid)
+        if shop and features.enabled("garage_ios", shop):
+            return True
+    return False
+
+
 @app.route("/api/m/garage")
 @tg_client_required
 def api_miniapp_garage():
@@ -5856,8 +6099,63 @@ def api_miniapp_garage():
     garage["docs"] = db.list_client_documents(g.tg_id)
     garage["lang"] = db.client_lang_by_telegram(g.tg_id) if garage["cars"] else None
     garage["owner"] = db.shop_owner_telegram(g.tg_id)
+    for c in garage["cars"]:
+        c["sale_ok"] = carhist.sale_allowed(g.tg_id, c.get("plate"))
+    import points  # карта точек и отзывы (вкладка «Точки», «Оцените визит»)
+    garage["points_on"] = points.client_enabled(g.tg_id)
+    garage["pending_reviews"] = points.pending_reviews(g.tg_id) if garage["points_on"] else []
+    garage["garage_ios"] = _garage_ios_on(g.tg_id)
+    if garage["garage_ios"] and garage["points_on"]:
+        for c in garage["cars"]:
+            sid = (c.get("shop") or {}).get("id")
+            c["shop_brief"] = points.shop_brief(sid) if sid else None
     garage["ok"] = True
     return jsonify(garage)
+
+
+def _sale_payload(plate):
+    base = (PUBLIC_URL or request.host_url or "").rstrip("/")
+    links = []
+    for x in carhist.list_sale_links(g.tg_id, plate):
+        x["url"] = f"{base}/p/{x['token']}"
+        x["qr"] = carhist.qr_svg(x["url"])
+        links.append(x)
+    v = carhist.verdict(plate)
+    return {"ok": True, "links": links, "km": {"state": v["state"], "km": v["km"], "shops": v["shops"], "count": v["count"]}}
+
+
+@app.route("/api/m/sale")
+@tg_client_required
+def api_miniapp_sale():
+    """«Продаю машину»: активные ссылки этой машины и состояние пробега."""
+    plate = str(request.args.get("plate") or "")[:20]
+    if not carhist.sale_allowed(g.tg_id, plate):
+        return jsonify({"ok": False, "error": "not_found"}), 404
+    return jsonify(_sale_payload(plate))
+
+
+@app.route("/api/m/sale", methods=["POST"])
+@tg_client_required
+def api_miniapp_sale_create():
+    data = request.get_json(force=True, silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({"ok": False, "error": "bad_request"}), 400
+    plate = str(data.get("plate") or "")[:20]
+    token, err = carhist.create_sale_link(g.tg_id, plate, bool(data.get("show_costs")), bool(data.get("show_owner")),
+                                          data.get("days", 30))
+    if not token:
+        return jsonify({"ok": False, "error": err}), (404 if err == "not_found" else 400)
+    out = _sale_payload(plate)
+    out["token"] = token
+    return jsonify(out)
+
+
+@app.route("/api/m/sale/<token>", methods=["DELETE"])
+@tg_client_required
+def api_miniapp_sale_revoke(token):
+    if not carhist.revoke_sale_link(g.tg_id, token):
+        return jsonify({"ok": False, "error": "not_found"}), 404
+    return jsonify({"ok": True})
 
 
 @app.route("/api/m/book", methods=["POST"])
@@ -5908,6 +6206,8 @@ MINIAPP_PAGE = """<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>OilBook</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="/static/m_points.css?v=1">
+<link rel="stylesheet" href="/static/m_garage.css?v=1">
 <style>
   :root {
     --bg1: #F4F8FF; --bg2: #DCE8FB; --text: #0B1B3A; --hint: #5B6B86;
@@ -5983,6 +6283,11 @@ MINIAPP_PAGE = """<!DOCTYPE html>
   .btn.danger { background: transparent; color: var(--bad); border: 1.5px solid var(--bad); box-shadow: none; }
   .btn[disabled] { opacity: .6; }
   .two { display: flex; gap: 9px; }
+  .sw-row { align-items: center; }
+  .sw { appearance: none; -webkit-appearance: none; width: 50px; height: 30px; border-radius: 15px; background: var(--line); position: relative; cursor: pointer; flex: none; margin: 0; transition: background .2s; }
+  .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 12px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .2s; }
+  .sw:checked { background: var(--ok); } .sw:checked::after { transform: translateX(20px); }
+  .sale-qr { display: flex; justify-content: center; } .sale-qr svg { width: 180px; height: 180px; background: #fff; border-radius: 12px; padding: 6px; }
   .two > * { flex: 1; }
   .ic { width: 38px; height: 38px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 19px; flex: none;
     background: rgba(31,102,242,.1); }
@@ -6039,14 +6344,17 @@ MINIAPP_PAGE = """<!DOCTYPE html>
 <nav class="nav g">
   <button id="nav-garage" class="on" onclick="go('garage')"><b>🚗</b><span id="navGarage"></span></button>
   <button id="nav-history" onclick="go('history')"><b>🕘</b><span id="navHistory"></span></button>
+  <button id="nav-points" onclick="go('points')" style="display:none"><b>📍</b><span id="navPoints"></span></button>
   <button id="nav-docs" onclick="go('docs')"><b>📄</b><span id="navDocs"></span></button>
 </nav>
 <div class="toast" id="toast"></div>
+<script src="/static/m_points.js?v=1"></script>
+<script src="/static/m_garage.js?v=1"></script>
 <script>
 const TX = {{ ma_json|safe }};
 const tg = window.Telegram && window.Telegram.WebApp;
 const INIT = (tg && tg.initData) || new URLSearchParams(location.hash.slice(1)).get('tgWebAppData') || '';
-const S = { tab: 'garage', data: null, idx: 0, doc: null, lang: 'ru', booked: {} };
+const S = { tab: 'garage', data: null, idx: 0, doc: null, lang: 'ru', booked: {}, sell: null };
 const KINDS = [['insurance', '🛡️'], ['inspection', '🔧'], ['gas', '🔥'], ['tint', '🕶️'], ['proxy', '📝'], ['other', '📄']];
 const KIND_IC = Object.fromEntries(KINDS);
 const WANT = (function () {
@@ -6054,7 +6362,9 @@ const WANT = (function () {
   let p = q.get('car') || '';
   const sp = tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param;
   if (!p && sp && sp.indexOf('car_') === 0) p = sp.slice(4);
-  return { car: p.toUpperCase(), tab: q.get('tab') || '' };
+  let oc = parseInt(q.get('oc') || '', 10);
+  if (!oc && sp && sp.indexOf('rate_') === 0) oc = parseInt(sp.slice(5), 10);
+  return { car: p.toUpperCase(), tab: q.get('tab') || (oc ? 'rate' : ''), oc: oc || 0 };
 })();
 
 function savedLang() { try { return localStorage.getItem('ma_lang'); } catch (e) { return null; } }
@@ -6114,11 +6424,17 @@ async function load() {
       if (i >= 0) S.idx = i;
     }
     if (['history', 'docs'].indexOf(WANT.tab) >= 0) S.tab = WANT.tab;
+    if (WANT.tab === 'points' && d.points_on) S.tab = 'points';
   } catch (e) { S.error = e.message === 'auth' ? 'auth' : 'load'; }
   render();
+  if (!S.error && WANT.tab === 'rate' && WANT.oc && window.PTS) { WANT.tab = ''; PTS.rate(WANT.oc); }
 }
 
-function go(tab) { haptic(); S.tab = tab; S.doc = null; render(); window.scrollTo(0, 0); }
+function go(tab) {
+  haptic();
+  if (window.PTS && tab === 'points' && S.tab === 'points') PTS.reset();  // повторный тап по «Точки» — к списку
+  S.tab = tab; S.doc = null; S.sell = null; render(); window.scrollTo(0, 0);
+}
 function setBack(on) {
   if (!tg || !tg.BackButton) return;
   if (on) tg.BackButton.show(); else tg.BackButton.hide();
@@ -6130,7 +6446,11 @@ function render() {
   document.getElementById('navGarage').textContent = T('tab_garage');
   document.getElementById('navHistory').textContent = T('tab_history');
   document.getElementById('navDocs').textContent = T('tab_docs');
-  ['garage', 'history', 'docs'].forEach(t => document.getElementById('nav-' + t).classList.toggle('on', S.tab === t));
+  document.getElementById('navPoints').textContent = T('pt_tab');
+  document.getElementById('nav-points').style.display = S.data && S.data.points_on && window.PTS ? '' : 'none';
+  ['garage', 'history', 'points', 'docs'].forEach(t => document.getElementById('nav-' + t).classList.toggle('on', S.tab === t));
+  if (window.PTS) PTS.leave();
+  if (window.GIOS) GIOS.prepare();
   const d = S.data;
   document.getElementById('hi').textContent = d && d.name ? `${T('hello')}, ${d.name} 👋` : '';
   const v = document.getElementById('view');
@@ -6141,10 +6461,12 @@ function render() {
     return;
   }
   if (!d) return;
-  if (S.tab === 'garage') { v.innerHTML = garageView(); bindWallet(); }
+  if (S.tab === 'garage' && S.sell) v.innerHTML = sellView();
+  else if (S.tab === 'garage') { v.innerHTML = window.GIOS && GIOS.on() ? GIOS.view() : garageView(); bindWallet(); }
   else if (S.tab === 'history') v.innerHTML = historyView();
+  else if (S.tab === 'points' && window.PTS) { v.innerHTML = PTS.view(); PTS.after(); }
   else v.innerHTML = S.doc ? docForm(S.doc) : docsView();
-  setBack(!!S.doc);
+  setBack(!!S.doc || !!S.sell || (window.PTS && PTS.canBack()));
 }
 
 function forecast(c) {
@@ -6205,6 +6527,7 @@ function garageView() {
   const booked = S.booked[c.plate];
   const soon = (d.docs || []).filter(x => x.days_left <= 30);
   return `${d.owner ? `<button class="lang" style="float:right;margin-top:10px;" onclick="location.href='/tg'">🛠 ${T('owner_panel')}</button>` : ''}<h1>${T('garage_title')}</h1>
+    ${window.PTS && d.points_on ? PTS.banner() : ''}
     <div class="wallet ${many ? 'many' : ''}" id="wallet">${d.cars.map(walletCard).join('')}</div>
     ${many ? `<div class="dots">${d.cars.map((_, i) => `<i class="${i === S.idx ? 'on' : ''}"></i>`).join('')}</div>` : ''}
     <div style="margin-top:12px;"><span class="pill ${f.cls}">${f.pill}</span></div>
@@ -6219,6 +6542,7 @@ function garageView() {
       ${c.passport ? `<button class="btn ghost" onclick="openPassport(${S.idx})">📘 ${T('open_passport')}</button>
       <button class="btn ghost" onclick="sharePassport()">↗ ${T('share_passport')}</button>` : ''}
     </div>
+    ${c.sale_ok ? `<div class="mt"><button class="btn ghost" onclick="openSell()">🏷 ${T('sell_btn')}</button></div>` : ''}
     ${shop.name ? `<h2>${T('your_shop')}</h2><div class="g p">
       <div class="line"><div class="ic">📍</div><div class="b"><div class="t">${esc(shop.name)}</div>
         <div class="hint">${esc([shop.address, shop.hours].filter(Boolean).join(' · '))}</div></div></div>
@@ -6302,6 +6626,80 @@ function sharePassport() {
   if (tg && tg.openTelegramLink) tg.openTelegramLink(url); else window.open(url, '_blank');
 }
 
+// ---------- «Продаю машину»: ссылка на паспорт для покупателя ----------
+async function openSell() {
+  haptic();
+  const c = car();
+  S.sell = { plate: c.plate, costs: false, owner: false, days: 30, data: null, busy: false, err: '' };
+  render(); window.scrollTo(0, 0);
+  try {
+    const d = await api('/api/m/sale?plate=' + encodeURIComponent(c.plate));
+    if (S.sell && d.ok) { S.sell.data = d; render(); }
+  } catch (e) { if (S.sell) { S.sell.err = T('load_error'); render(); } }
+}
+function sellSet(k, v) { haptic(); S.sell[k] = v; render(); }
+function sellKm(d) {
+  if (!d || !d.km || !d.km.km) return '';
+  if (d.km.state === 'ok') return `<span class="pill ok">✓ ${T('sell_km_ok').replace('{n}', d.km.shops)}</span>`;
+  if (d.km.state === 'lower') return `<span class="pill warn">⚠️ ${T('sell_km_lower')}</span>`;
+  return '';
+}
+function sellView() {
+  const s = S.sell, c = car(), d = s.data;
+  const sw = (k, label) => `<label class="kv sw-row"><b style="text-align:left;font-weight:600;">${label}</b>
+      <input type="checkbox" class="sw" ${s[k] ? 'checked' : ''} onchange="sellSet('${k}', this.checked)"></label>`;
+  const links = (d && d.links) || [];
+  return `<h1>${T('sell_title')}</h1>
+    <div class="g p"><div class="t" style="font-weight:800;font-size:18px;letter-spacing:.5px;">${esc(c.plate)}</div>
+      <div class="hint">${esc([c.brand, c.model].filter(Boolean).join(' '))}${d && d.km && d.km.km ? ' · ' + num(d.km.km) + ' ' + T('km') : ''}</div>
+      <div style="margin-top:8px;">${sellKm(d)}</div></div>
+    <p class="hint" style="margin:12px 2px;">${T('sell_hint')}</p>
+    <div class="g p">
+      <div class="kv" style="padding-top:0;"><b style="text-align:left;font-weight:600;">${T('sell_history')}</b><span>✓</span></div>
+      ${sw('costs', T('sell_costs'))}
+      ${sw('owner', T('sell_owner'))}
+      <div class="hint" style="margin-top:6px;">${T('sell_phone_never')}</div>
+      <div class="hint" style="margin-top:12px;">${T('sell_days')}</div>
+      <div class="chips">${[7, 30, 0].map(n => `<button class="chip ${s.days === n ? 'on' : ''}" onclick="sellSet('days', ${n})">${n ? T('sell_days_n').replace('{n}', n) : T('sell_forever')}</button>`).join('')}</div>
+      <div class="err">${esc(s.err || '')}</div>
+      <div class="mt"><button class="btn" onclick="sellCreate()" ${s.busy ? 'disabled' : ''}>🔗 ${T('sell_create')}</button></div>
+    </div>
+    ${links.length ? `<h2>${T('sell_active')}</h2>` + links.map(x => `<div class="g p mt">
+      <div class="sale-qr">${x.qr || ''}</div>
+      <div class="t" style="font-weight:700;word-break:break-all;margin-top:8px;">${esc(x.url)}</div>
+      <div class="hint">${T('sell_views').replace('{n}', x.views)} · ${x.expires_at ? T('sell_until').replace('{d}', dt(x.expires_at)) : T('sell_forever')}
+        · ${x.show_costs ? T('sell_with_costs') : T('sell_no_costs')}</div>
+      <div class="two mt"><button class="btn" onclick="sellShare('${esc(x.url)}')">↗ ${T('sell_share')}</button>
+        <button class="btn ghost" onclick="sellCopy('${esc(x.url)}')">${T('sell_copy')}</button></div>
+      <div class="mt"><button class="btn ghost" style="color:var(--bad);" onclick="sellRevoke('${esc(x.token)}')">${T('sell_revoke')}</button></div>
+    </div>`).join('') : ''}`;
+}
+async function sellCreate() {
+  const s = S.sell;
+  if (!s || s.busy) return;
+  s.busy = true; s.err = ''; render();
+  try {
+    const d = await api('/api/m/sale', { method: 'POST', body: JSON.stringify({ plate: s.plate, show_costs: s.costs, show_owner: s.owner, days: s.days }) });
+    s.busy = false;
+    if (!d.ok) { s.err = d.error === 'too_many' ? T('sell_too_many') : T('load_error'); render(); return; }
+    s.data = d; haptic('success'); toast(T('sell_created')); render();
+  } catch (e) { s.busy = false; s.err = T('load_error'); render(); }
+}
+function sellShare(url) {
+  const c = car();
+  openLink(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(T('sell_share_text').replace('{plate}', c.plate))}`);
+}
+function sellCopy(url) {
+  if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => toast(T('sell_copied')), () => toast(url));
+  else toast(url);
+}
+async function sellRevoke(token) {
+  if (!confirm(T('sell_revoke_q'))) return;
+  try {
+    const d = await api('/api/m/sale/' + encodeURIComponent(token), { method: 'DELETE' });
+    if (d.ok) { S.sell.data.links = S.sell.data.links.filter(x => x.token !== token); toast(T('sell_revoked')); render(); }
+  } catch (e) { toast(T('load_error')); }
+}
 function docStatus(d) {
   if (d.days_left < 0) return { cls: 'bad', text: `${T('expired')} ${-d.days_left} ${T('days')}` };
   if (d.days_left === 0) return { cls: 'bad', text: T('today') };
@@ -6331,7 +6729,10 @@ function editDoc(i) {
   S.doc = i >= 0 ? Object.assign({}, S.data.docs[i]) : { kind: 'insurance', title: '', plate: plates.length === 1 ? plates[0] : '', expires_on: '' };
   render(); window.scrollTo(0, 0);
 }
-function closeView() { S.doc = null; render(); window.scrollTo(0, 0); }
+function closeView() {
+  if (window.PTS && PTS.canBack()) { PTS.back(); return; }
+  S.doc = null; S.sell = null; render(); window.scrollTo(0, 0);
+}
 function keepForm() {
   const t = document.getElementById('docTitle'), p = document.getElementById('docPlate'), d = document.getElementById('docDate');
   if (t) S.doc.title = t.value;
@@ -6414,11 +6815,46 @@ security.set_notifier(_security_notify)
 def run_webapp():
     port = int(os.environ.get("PORT", 8000))
     db.init_db()
+    try:
+        features.migrate()
+    except Exception as e:
+        logger.error(f"Переключатели бета-теста: {e}")
     # проверка переменных окружения — итог в логах сервера при каждом запуске
     problems = security.log_env_report()
     crit = [m for lvl, m in problems if lvl == "critical"]
     if crit and ADMIN_TELEGRAM_ID:
         _send_telegram_message(ADMIN_TELEGRAM_ID, "⚠️ OilBook: проблемы настройки сервера\n• " + "\n• ".join(crit))
+    # пробная точка для бета-теста: создаётся один раз, логин и пароль — админу в Telegram
+    def _ensure_test_account():
+        try:
+            import demo_seed
+            demo_seed.ensure_test_account(_send_telegram_message, ADMIN_TELEGRAM_ID)
+        except Exception as e:
+            logger.error(f"Пробная точка не создана: {e}")
+        try:
+            import demo_seed
+            for r in demo_seed.enrich_all(_send_telegram_message, ADMIN_TELEGRAM_ID):
+                if r.get("steps"):
+                    logger.info(f"Пробная сеть дополнена: {r}")
+        except Exception as e:
+            logger.error(f"Пробная сеть не дополнена: {e}")
+        try:
+            import demo_seed
+            demo_seed.seed_winback_all()  # «Возврат клиентов» на пробной сети — один раз
+        except Exception as e:
+            logger.error(f"Пробные данные «Возврат клиентов» не добавлены: {e}")
+        try:
+            import demo_seed
+            demo_seed.seed_points_all()  # карта точек и отзывы на пробной сети — один раз
+        except Exception as e:
+            logger.error(f"Пробные данные карты точек не добавлены: {e}")
+    threading.Thread(target=_ensure_test_account, daemon=True).start()
+    # живой демо-аккаунт для посетителей сайта: собирается каждую ночь, днём пополняется
+    try:
+        import demo_live
+        demo_live.start_background(logger)
+    except Exception as e:
+        logger.error(f"Демо-аккаунт не запущен: {e}")
     try:
         # waitress — надёжный сервер для работы в интернете (встроенный
         # сервер Flask рассчитан только на разработку)
@@ -6454,8 +6890,16 @@ from subscription import (  # noqa: E402,F401  (нужны остальной п
     _admin_sub_summary, _sub_owner_link, _sub_ro_ctx, notify_sub_decision, sub_decide,
 )
 import admin_routes  # noqa: E402,F401
+import beta_routes  # noqa: E402,F401  (админка → «Бета-тест»: переключатели и пробные точки)
 import jumavoy_api  # noqa: E402,F401  (вход для ИИ-ассистента JUMAVOY по токену)
+import print_receipt  # noqa: E402,F401  (печать чека на принтер 80 мм)
 import queue_routes  # noqa: E402,F401  («Машина готова» и живая очередь)
+import demo_routes  # noqa: E402,F401  (живой демо-аккаунт для посетителей сайта: /demo)
+import home_routes  # noqa: E402,F401  («Главная»: сводка точки, вариант A «Светлый 3D»)
+import returned_routes  # noqa: E402,F401  («Возврат клиентов»: «OilBook вам вернул» и авто-возврат)
+import full_export_routes  # noqa: E402,F401  («Экспорт» → полный архив всех данных и авто-отправка в Telegram)
+import points_routes  # noqa: E402,F401  (карта точек OilBook и отзывы водителей)
+import wh_routes  # noqa: E402,F401  (склад: обзор сети, приёмка, ревизия, списание, журнал)
 
 
 if __name__ == "__main__":

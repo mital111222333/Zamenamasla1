@@ -92,6 +92,28 @@ if ('serviceWorker' in navigator) {
   .grp-title { font-weight:800; color:var(--blue); font-size:13px; margin:16px 2px 8px; }
   .shop-card { background:#fff; border:1px solid var(--border); border-radius:16px; padding:14px; margin-bottom:10px; }
   .shop-card.off { background:#FAFAFA; border-style:dashed; }
+  /* гармошка: в свёрнутом виде — только название, телефон и Telegram */
+  .shop-card.acc { padding:0; overflow:hidden; }
+  .acc-head { display:flex; align-items:center; gap:10px; padding:11px 12px 11px 14px; cursor:pointer; user-select:none; -webkit-tap-highlight-color:transparent; }
+  .acc-head:hover { background:#F8FAFC; }
+  .acc-dot { width:8px; height:8px; border-radius:50%; flex:none; background:#16A34A; }
+  .acc-dot.off { background:#CBD5E1; } .acc-dot.bad { background:#DC2626; } .acc-dot.warn { background:#F59E0B; }
+  .acc-name { flex:1; min-width:0; font-weight:800; font-size:15px; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .acc-links { display:flex; align-items:center; gap:6px; flex:none; }
+  .acc-link { display:inline-flex; align-items:center; gap:5px; height:32px; padding:0 10px; border-radius:999px; font-size:12.5px; font-weight:700; text-decoration:none; white-space:nowrap; border:1px solid var(--border); background:#fff; }
+  .acc-link.ph { color:#15803D; border-color:#BBF7D0; background:#F0FDF4; }
+  .acc-link.tg { color:#0284C7; border-color:#BAE6FD; background:#F0F9FF; max-width:140px; overflow:hidden; text-overflow:ellipsis; }
+  .acc-link.none { color:#CBD5E1; border-style:dashed; }
+  .acc-chev { flex:none; color:#94A3B8; font-size:13px; transition:transform .2s; }
+  .shop-card.acc.open .acc-chev { transform:rotate(180deg); }
+  .acc-body { display:none; padding:4px 14px 14px; border-top:1px solid var(--border); }
+  .shop-card.acc.open .acc-body { display:block; }
+  @media (max-width:520px) {
+    .acc-head { flex-wrap:wrap; row-gap:8px; }
+    .acc-name { flex-basis:calc(100% - 40px); }
+    .acc-links { order:3; width:100%; padding-left:18px; }
+    .acc-link .t { display:inline; }
+  }
   .sc-head { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
   .sc-name { font-weight:800; font-size:16px; color:var(--text); }
   .sc-login { font-family:var(--font-mono); font-size:12.5px; color:#64748B; }
@@ -770,6 +792,41 @@ if ('serviceWorker' in navigator) {
   </details>
   </div>
   <div id="admSys" style="display:none;">
+  <details class="adm-sec" id="secBeta" open>
+    <summary>
+      <span class="ic" style="background:#F3EEFF; color:#6D3FE0;"><i class="fa-solid fa-flask"></i></span>
+      <span>Бета-тест новых функций<span class="sub">сначала на пробных точках, потом у всех</span></span>
+      <i class="fa-solid fa-chevron-down chev"></i>
+    </summary>
+    <div class="sec-body">
+      <p class="hint-text" style="margin-top:0;">У каждой новой функции три положения: <b>Выкл</b> — ни у кого (откат сразу, без перезапуска сайта), <b>Пробные</b> — только у точек с отметкой «бета» (их филиалы — тоже), <b>Все</b> — у всех точек.</p>
+      <div id="betaFeatures"><div class="hint-text">Загружаю…</div></div>
+      <h4 style="margin:18px 0 8px;">Пробные точки</h4>
+      <div id="betaShops"></div>
+      <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
+        <select id="betaAddSel" style="flex:1; min-width:200px;"></select>
+        <button class="submit" style="width:auto; padding:10px 16px;" onclick="betaAddShop()"><i class="fa-solid fa-plus"></i> Сделать пробной</button>
+      </div>
+      <h4 style="margin:18px 0 8px;">Пробная точка с демо-данными</h4>
+      <p class="hint-text" style="margin-top:0;">Создаёт новую точку «OilBook Тест (бета)»: ~40 клиентов и машин, замены за 3 месяца (графики и статистика), склад с остатками (часть — «мало» и «нет»), долги, расходы и очередь. Точка сразу «бета», подписка бессрочная. Настоящие точки не затрагиваются.</p>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <input id="betaDemoLogin" placeholder="Логин (необязательно)" style="flex:1; min-width:180px;">
+        <button class="submit" style="width:auto; padding:10px 16px;" onclick="betaCreateDemo(this)"><i class="fa-solid fa-wand-magic-sparkles"></i> Создать пробную точку</button>
+      </div>
+      <div id="betaDemoResult" style="margin-top:10px;"></div>
+    </div>
+  </details>
+  <details class="adm-sec" id="secReviews">
+    <summary>
+      <span class="ic" style="background:#FFF7E6; color:#B45309;"><i class="fa-solid fa-star"></i></span>
+      <span>Отзывы водителей<span class="sub">скрыть оскорбление — только здесь</span></span>
+      <i class="fa-solid fa-chevron-down chev"></i>
+    </summary>
+    <div class="sec-body">
+      <p class="hint-text" style="margin-top:0;">Последние отзывы с комментарием или ответом владельца. Точки удалить отзыв не могут. Скрытый отзыв не виден водителям и не входит в рейтинг; вернуть — той же кнопкой.</p>
+      <div id="reviewsList"><div class="hint-text">Загружаю…</div></div>
+    </div>
+  </details>
   <details class="adm-sec" id="secBackup" open>
     <summary>
       <span class="ic" style="background:#EFF6FF; color:var(--blue);"><i class="fa-solid fa-box-archive"></i></span>
@@ -1123,12 +1180,24 @@ function refItem(r, withBtn) {
   const lines = [
     `<b>${escapeHtml(r.ref_name || '—')}</b> <span class="hint-text">@${escapeHtml(r.ref_username || '')}</span>`,
     `За точку: ${escapeHtml(r.new_name || '—')} <span class="hint-text">@${escapeHtml(r.new_username || '')}</span>`,
-    `Оплата ${fmtSum(r.base_amount)} сум → бонус <b>${fmtSum(r.reward_amount)} сум</b>`,
+    `Оплата ${fmtSum(r.base_amount)} сум${refPayNote(r)} → бонус <b>${fmtSum(r.reward_amount)} сум</b>`,
     withBtn ? `Карта: ${card}` : `Выплачено ${escapeHtml(fmtDay(r.paid_at))}`,
   ];
   return `<div class="pay-item"><div class="pay-cap" style="white-space:normal; line-height:1.6;">${lines.join('<br>')}</div>
-    ${withBtn ? `<div class="pay-act"><button class="ok" onclick="refMarkPaid(${r.id}, ${JSON.stringify(fmtSum(r.reward_amount))}, ${JSON.stringify(r.ref_name || '').replace(/"/g, '&quot;')})">✅ Выплачено</button></div>` : ''}
+    ${withBtn ? `<div class="pay-act"><button class="ok" onclick="refMarkPaid(${r.id}, ${Number(r.reward_amount) || 0}, ${JSON.stringify(r.ref_name || '').replace(/"/g, '&quot;')})">✅ Выплачено</button></div>` : ''}
   </div>`;
+}
+
+function refPayNote(r) {
+  // за что была оплата: срок, филиалы, скидка — чтобы было видно, откуда такая сумма
+  const parts = [];
+  if (r.pay_kind === 'lifetime') parts.push('безлимит');
+  else if (r.pay_kind === 'branches') parts.push('доплата за филиалы');
+  else if (r.pay_months) parts.push(`${r.pay_months} мес`);
+  if (r.pay_branches) parts.push(`филиалов: ${r.pay_branches}`);
+  if (r.pay_discount) parts.push(`скидка −${r.pay_discount}%`);
+  if (r.pay_at) parts.push(fmtDay(r.pay_at));
+  return parts.length ? ` <span class="hint-text">(${escapeHtml(parts.join(', '))})</span>` : '';
 }
 
 async function loadRefs() {
@@ -1172,8 +1241,12 @@ function copyRefCard(btn, card) {
 }
 
 async function refMarkPaid(id, sum, name) {
-  if (!confirm(`Ты перевёл ${sum} сум точке «${name}»? Точке придёт сообщение, что бонус выплачен.`)) return;
-  const res = await fetch(`/api/admin/referrals/${id}/paid`, { method: 'POST' });
+  // сумма — сколько реально перевёл (по умолчанию расчётный бонус, можно исправить)
+  const v = askSum(`Сколько ты перевёл точке «${name}»? Расчётный бонус: ${fmtSum(sum)} сум. Если перевёл другую сумму — впиши её. Точке придёт сообщение, что бонус выплачен.`, sum);
+  if (v === null) return;
+  const res = await fetch(`/api/admin/referrals/${id}/paid`, {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({amount: v || null})
+  });
   const data = await res.json();
   if (data.ok) showMsg('✅ Отмечено как выплачено', true);
   else showMsg('Ошибка: ' + data.error, false);
@@ -1704,7 +1777,7 @@ function ixRenderShop() {
     <div class="inc-card" style="margin-top:12px;"><h3>История оплат</h3>
       ${d.payments.length ? d.payments.map(p => `<div class="inc-row" style="${p.status === 'cancelled' || p.status === 'rejected' ? 'opacity:.5;' : ''}"><div><b>${fmtDay(p.day)}</b> · ${p.kind === 'extend' || p.kind === 'both' ? (p.months || '?') + ' мес' + (p.kind === 'both' ? ' + филиалы' : '') : IX_KIND[p.kind] || p.kind}
         <div class="r-s">${IX_METHOD[p.method || 'card'] || ''}${p.discount ? ' · скидка ' + p.discount + '%' : ''}${p.new_until ? ' · до ' + fmtDay(p.new_until) : ''}${stName[p.status] || ''}${p.note ? ' · ' + escapeHtml(p.note) : ''}</div>
-        ${p.status === 'confirmed' ? `<div class="inc-jact">${p.method === 'cash' ? `<button onclick="ixEditAmount(${p.id}, ${p.amount || 0})">✏️ сумма</button>` : ''}<button onclick="ixCancelPay(${p.id})">🗑 убрать</button></div>` : ''}</div>
+        ${p.status === 'confirmed' ? `<div class="inc-jact"><button onclick="ixEditAmount(${p.id}, ${p.amount || 0})">✏️ сумма</button><button onclick="ixCancelPay(${p.id})">🗑 убрать</button></div>` : ''}</div>
         <span class="r-v">${p.amount ? fmtSum(p.amount) : '<span style="color:#B45309; font-family:inherit; font-size:12px;">без суммы</span>'}</span></div>`).join('') : '<div class="hint-text">Оплат пока не было.</div>'}
     </div>`;
   const sub = [escapeHtml(h.username), h.phone ? escapeHtml(h.phone) : '', h.client_group ? 'сеть ' + escapeHtml(h.client_group) : '', h.has_tg ? 'Telegram ✓' : 'без Telegram'].filter(Boolean).join(' · ');
@@ -1829,7 +1902,7 @@ function ixRenderPays() {
           <div class="act">
             ${r.has_receipt ? `<a href="/api/admin/sub/receipt/${r.id}" target="_blank" rel="noopener">чек</a>` : ''}
             ${r.status === 'pending' ? `<button class="ok" onclick="ixDecide(${r.id}, 1)">✅ Подтвердить</button><button class="no" onclick="ixDecide(${r.id}, 0)">Отклонить</button>` : ''}
-            ${r.status === 'confirmed' && r.method === 'cash' ? `<button onclick="ixEditAmount(${r.id}, ${r.amount || 0})">✏️ сумма</button>` : ''}
+            ${r.status === 'confirmed' ? `<button onclick="ixEditAmount(${r.id}, ${r.amount || 0})">✏️ сумма</button>` : ''}
             ${r.status === 'confirmed' ? `<button onclick="ixCancelPay(${r.id})">🗑 убрать</button>` : ''}
           </div>
         </div>
@@ -1974,6 +2047,39 @@ async function loadShops() {
   filterShops();
 }
 
+// открытые карточки гармошки — сохраняем при перерисовке списка
+const openShopCards = new Set();
+function toggleShopCard(id) {
+  const el = document.getElementById('shopcard-' + id);
+  if (!el) return;
+  const open = !el.classList.contains('open');
+  el.classList.toggle('open', open);
+  if (open) openShopCards.add(id); else openShopCards.delete(id);
+}
+
+// номер телефона → ссылка для звонка (узбекские номера без кода получают +998)
+function telHref(phone) {
+  let d = String(phone || '').replace(/[^0-9+]/g, '');
+  const plus = d.startsWith('+');
+  d = d.replace(/[+]/g, '');
+  if (!d) return '';
+  if (!plus) {
+    if (d.length === 9) d = '998' + d;
+    else if (d.length === 10 && d.startsWith('8')) d = '998' + d.slice(1);
+  }
+  return 'tel:+' + d;
+}
+
+async function saveTgUsername(id) {
+  const tg_username = document.getElementById(`tg_user_${id}`).value.trim();
+  const res = await fetch(`/api/admin/shops/${id}/tg_username`, {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({tg_username}),
+  });
+  const data = await res.json();
+  if (data.ok) { showMsg('✅ Telegram-ник сохранён', true); loadShops(); }
+  else showMsg('Ошибка: ' + data.error, false);
+}
+
 let shopFilter = 'all';
 function setShopFilter(f) {
   shopFilter = f;
@@ -2014,9 +2120,29 @@ function renderShopsTable(shops) {
   function renderShopCard(s) {
     const name = escapeHtml(JSON.stringify(s.username));
     const link = s.owner_link ? escapeHtml(JSON.stringify(s.owner_link)) : null;
+    const sub = s.sub || {};
+    const dot = !s.is_active ? 'off' : (sub.expired ? 'bad' : ((sub.pending_payment || (!sub.lifetime && sub.days_left !== null && sub.days_left !== undefined && sub.days_left >= 0 && sub.days_left <= 5)) ? 'warn' : ''));
+    const tel = telHref(s.phone);
+    const tgU = (s.tg_username || '').replace(/^@/, '');
+    const phoneLink = s.phone
+      ? `<a class="acc-link ph" href="${escapeHtml(tel)}" onclick="event.stopPropagation()"><i class="fa-solid fa-phone"></i><span class="t">${escapeHtml(s.phone)}</span></a>`
+      : '';
+    const tgLink = tgU
+      ? `<a class="acc-link tg" href="https://t.me/${encodeURIComponent(tgU)}" target="_blank" rel="noopener" onclick="event.stopPropagation()"><i class="fa-brands fa-telegram"></i><span class="t">@${escapeHtml(tgU)}</span></a>`
+      : (s.notify_telegram_id
+          ? `<a class="acc-link tg" href="tg://user?id=${encodeURIComponent(s.notify_telegram_id)}" title="ника нет — откроется по Telegram ID" onclick="event.stopPropagation()"><i class="fa-brands fa-telegram"></i><span class="t">TG</span></a>`
+          : '');
+    const isOpen = openShopCards.has(s.id);
     return `
-    <div class="shop-card ${s.is_active ? '' : 'off'}">
-      <div class="sc-head">
+    <div class="shop-card acc ${s.is_active ? '' : 'off'} ${isOpen ? 'open' : ''}" id="shopcard-${s.id}">
+      <div class="acc-head" onclick="toggleShopCard(${s.id})">
+        <span class="acc-dot ${dot}"></span>
+        <span class="acc-name">${escapeHtml(s.shop_name || s.username || '—')}</span>
+        <span class="acc-links">${phoneLink}${tgLink}</span>
+        <i class="fa-solid fa-chevron-down acc-chev"></i>
+      </div>
+      <div class="acc-body">
+      <div class="sc-head" style="margin-top:10px;">
         <div style="min-width:0;">
           <div class="sc-name" id="name_view_${s.id}">${escapeHtml(s.shop_name || '—')}</div>
           <div class="sc-login">@<span id="username_view_${s.id}">${escapeHtml(s.username)}</span></div>
@@ -2032,8 +2158,7 @@ function renderShopsTable(shops) {
       </div>
 
       <div class="sc-meta">
-        ${s.phone ? `<span><i class="fa-solid fa-phone"></i> ${escapeHtml(s.phone)}</span>` : ''}
-        ${s.notify_telegram_id ? '<span class="ok"><i class="fa-brands fa-telegram"></i> Telegram</span>' : '<span class="no"><i class="fa-brands fa-telegram"></i> нет Telegram</span>'}
+        ${s.notify_telegram_id ? '<span class="ok"><i class="fa-brands fa-telegram"></i> бот привязан</span>' : '<span class="no"><i class="fa-brands fa-telegram"></i> бот не привязан</span>'}
       </div>
       ${renderSubBlock(s)}
 
@@ -2061,10 +2186,15 @@ function renderShopsTable(shops) {
           <input id="notify_id_${s.id}" value="${escapeHtml(s.notify_telegram_id || '')}" placeholder="123456789" style="max-width:180px; font-size:13px; padding:7px 9px;">
           <button class="badge active" style="padding:6px 12px;" onclick="saveNotifyTelegram(${s.id})">сохранить</button>
         </div>
+        <div style="display:flex; gap:6px; margin-top:6px;">
+          <input id="tg_user_${s.id}" value="${escapeHtml(tgU ? '@' + tgU : '')}" placeholder="@nickname" style="max-width:180px; font-size:13px; padding:7px 9px;">
+          <button class="badge active" style="padding:6px 12px;" onclick="saveTgUsername(${s.id})">сохранить ник</button>
+        </div>
       </details>
 
       <div id="branch-row-${s.id}" style="display:none;"><div class="sc-panel" id="branch-panel-${s.id}">…</div></div>
       <div id="emp-row-${s.id}" style="display:none;"><div class="sc-panel" id="emp-panel-${s.id}">…</div></div>
+      </div>
     </div>`;
   }
 
@@ -2400,6 +2530,74 @@ async function toggleSms(id, makeEnabled) {
   loadShops();
 }
 
+// ---------- Бета-тест новых функций ----------
+const BETA_MODES = [['off', 'Выкл'], ['beta', 'Пробные'], ['all', 'Все']];
+async function loadBeta() {
+  let d;
+  try { d = await (await fetch('/api/admin/beta')).json(); } catch (e) { return; }
+  if (!d || !d.ok) return;
+  document.getElementById('betaFeatures').innerHTML = d.features.map(f => `
+    <div style="border:1px solid var(--border); border-radius:14px; padding:12px 14px; margin-bottom:10px;">
+      <div style="font-weight:700;">${escapeHtml(f.title)}</div>
+      <div class="hint-text" style="margin:2px 0 10px;">${escapeHtml(f.desc)}</div>
+      <div class="db-seg">${BETA_MODES.map(([m, l]) => `<button type="button" class="${f.mode === m ? 'on' : ''}" onclick="betaSetMode('${f.key}', '${m}')">${l}</button>`).join('')}</div>
+    </div>`).join('') || '<div class="hint-text">Новых функций для теста пока нет.</div>';
+  const beta = d.shops.filter(s => s.is_beta);
+  document.getElementById('betaShops').innerHTML = beta.length ? beta.map(s => `
+    <div style="display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--border);">
+      <span style="flex:1;"><b>${escapeHtml(s.shop_name || s.username)}</b> <span class="hint-text">${escapeHtml(s.username)}${s.is_demo ? ' · демо' : ''}</span></span>
+      <button class="badge inactive" onclick="betaSetShop(${s.id}, 0)">Убрать</button>
+    </div>`).join('') : '<div class="hint-text">Пробных точек пока нет.</div>';
+  document.getElementById('betaAddSel').innerHTML = d.shops.filter(s => !s.is_beta)
+    .map(s => `<option value="${s.id}">${escapeHtml(s.shop_name || s.username)} (${escapeHtml(s.username)})</option>`).join('');
+}
+async function betaSetMode(key, mode) {
+  if (mode === 'all' && !confirm('Включить эту функцию у ВСЕХ точек?')) return;
+  await fetch('/api/admin/beta/feature', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, mode }) });
+  loadBeta();
+}
+async function betaSetShop(id, beta) {
+  await fetch('/api/admin/beta/shop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shop_id: id, beta: !!beta }) });
+  loadBeta();
+}
+function betaAddShop() {
+  const v = document.getElementById('betaAddSel').value;
+  if (v) betaSetShop(Number(v), 1);
+}
+async function betaCreateDemo(btn) {
+  const out = document.getElementById('betaDemoResult');
+  btn.disabled = true; out.innerHTML = '<div class="hint-text">Создаю точку и заполняю данными (до минуты)…</div>';
+  try {
+    const login = document.getElementById('betaDemoLogin').value.trim();
+    const d = await (await fetch('/api/admin/beta/demo_shop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: login }) })).json();
+    out.innerHTML = d.ok
+      ? `<div style="background:#ECFDF3; border-radius:12px; padding:12px;">Готово: <b>${d.visits}</b> замен, <b>${d.clients}</b> клиентов.<br>Логин: <code>${escapeHtml(d.username)}</code><br>Пароль: <code>${escapeHtml(d.password)}</code><br><span class="hint-text">Сохраните пароль — он показывается один раз.</span></div>`
+      : `<div style="color:#B91C1C;">${escapeHtml(d.error || 'Ошибка')}</div>`;
+    loadBeta();
+  } catch (e) { out.innerHTML = '<div style="color:#B91C1C;">Ошибка сети</div>'; }
+  btn.disabled = false;
+}
+document.addEventListener('DOMContentLoaded', loadBeta);
+// ---------- Отзывы водителей: скрыть оскорбительный ----------
+async function loadAdminReviews() {
+  let d;
+  try { d = await (await fetch('/api/admin/reviews')).json(); } catch (e) { return; }
+  const box = document.getElementById('reviewsList');
+  if (!box || !d || !d.ok) return;
+  box.innerHTML = d.reviews.length ? d.reviews.map(r => `
+    <div style="border:1px solid var(--border); border-radius:12px; padding:10px 12px; margin-bottom:8px; ${r.hidden ? 'opacity:.55;' : ''}">
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;"><b>${'★'.repeat(r.rating)}</b>
+        <span>${escapeHtml(r.shop_name || '')}</span><span class="hint-text">${escapeHtml(r.author || '')} · ${escapeHtml(String(r.created_at || '').slice(0, 10))}</span>
+        <button class="badge ${r.hidden ? 'active' : 'inactive'}" style="margin-left:auto;" onclick="adminHideReview(${r.id}, ${r.hidden ? 0 : 1})">${r.hidden ? 'Вернуть' : 'Скрыть'}</button></div>
+      ${r.comment ? `<div style="margin-top:6px;">${escapeHtml(r.comment)}</div>` : ''}
+      ${r.reply ? `<div class="hint-text" style="margin-top:6px;">Ответ точки: ${escapeHtml(r.reply)}</div>` : ''}
+    </div>`).join('') : '<div class="hint-text">Отзывов с комментариями пока нет.</div>';
+}
+async function adminHideReview(id, hidden) {
+  await fetch(`/api/admin/reviews/${id}/hide`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hidden: !!hidden }) });
+  loadAdminReviews();
+}
+document.addEventListener('DOMContentLoaded', loadAdminReviews);
 async function triggerBackupNow() {
   const btn = event.target;
   const resultEl = document.getElementById('backupResult');

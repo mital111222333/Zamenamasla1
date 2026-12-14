@@ -76,21 +76,10 @@ def test_ping_shows_camera_status_in_my_shop(env):
     assert _login(env, "oid").get("/api/my_shop").get_json()["shops"][0]["camera"] is None
 
 
-def test_agent_zip_has_ready_config(env):
-    c = _login(env)
-    r = c.get(f"/download/plate-agent.zip?shop={env['sid']}")
-    zf = zipfile.ZipFile(io.BytesIO(r.data))
-    names = set(zf.namelist())
-    assert {"OilBook-kamera/OilBook-kamera.bat", "OilBook-kamera/Sozlash.bat", "OilBook-kamera/YORIQNOMA.txt",
-            "OilBook-kamera/plate_agent.py", "OilBook-kamera/config.json"} <= names
-    cfg = json.loads(zf.read("OilBook-kamera/config.json"))
-    assert cfg["token"] == _token(env) and cfg["server"].startswith("http")
-    bat = zf.read("OilBook-kamera/OilBook-kamera.bat")
-    assert b"\r\n" in bat and b"\n" not in bat.replace(b"\r\n", b"")
-    # чужую точку подставить нельзя — получит свою
-    r = c.get(f"/download/plate-agent.zip?shop={env['oid']}")
-    cfg = json.loads(zipfile.ZipFile(io.BytesIO(r.data)).read("OilBook-kamera/config.json"))
-    assert cfg["token"] == _token(env)
+def test_agent_zip_still_served(env):
+    r = _login(env).get("/download/plate-agent.zip")
+    names = set(zipfile.ZipFile(io.BytesIO(r.data)).namelist())
+    assert {"OilBook-camera/plate_agent.py", "OilBook-camera/plate_engine.py", "OilBook-camera/start.bat"} <= names
 
 
 def test_laptop_bat(env):
@@ -102,16 +91,22 @@ def test_laptop_bat(env):
     assert env["webapp"].app.test_client().get("/download/oilbook-tv.bat").status_code in (302, 401)
 
 
-def test_agent_helpers():
+def test_agent_heartbeat_pings_site(monkeypatch):
+    """Программа камеры (и OilBookCamera.exe) раз в минуту шлёт «я работаю»."""
     import importlib.util
     import os
-    path = os.path.join(os.path.dirname(__file__), "..", "tools", "plate_agent", "plate_agent.py")
-    spec = importlib.util.spec_from_file_location("plate_agent", path)
+    import sys
+    import threading
+    import types
+    here = os.path.join(os.path.dirname(__file__), "..", "tools", "plate_agent")
+    spec = importlib.util.spec_from_file_location("plate_agent_hb", os.path.join(here, "plate_agent.py"))
     pa = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(pa)
-    for kind in ("scanner", "display", "kiosk"):
-        assert pa.parse_scanner_link(f"https://oilbook.uz/{kind}/AbC_1-2") == ("https://oilbook.uz", "AbC_1-2")
-    assert pa.parse_scanner_link("hello") == (None, None)
-    urls = pa.rtsp_candidates("192.168.1.64", "admin", "p@ss:1", 2)
-    assert urls[0] == "rtsp://admin:p%40ss%3A1@192.168.1.64:554/Streaming/Channels/201"
-    assert "channel=2" in urls[1]
+    sent, stop = [], threading.Event()
+
+    def post(url, json=None, timeout=None):
+        sent.append((url, json))
+        stop.set()
+    monkeypatch.setitem(sys.modules, "requests", types.SimpleNamespace(post=post))
+    pa.heartbeat({"server": "https://x.uz", "token": "TOK"}, types.SimpleNamespace(connected=True), stop)
+    assert sent == [("https://x.uz/api/anpr/TOK/ping", {"source": "ipcam", "camera": True})]

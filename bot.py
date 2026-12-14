@@ -41,6 +41,9 @@ import database as db
 import widgets
 import backup_store
 import digest
+import winback
+import full_export
+import points
 import webapp
 import i18n
 import sms
@@ -231,7 +234,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if token and token.startswith("owner_"):
         owner_token = token[len("owner_"):]
-        shop = db.link_shop_owner_by_token(user.id, owner_token)
+        shop = db.link_shop_owner_by_token(user.id, owner_token, user.username)
         if shop:
             lang = shop.get("language") or "ru"
             await update.message.reply_text(
@@ -760,6 +763,11 @@ async def check_and_send_reminders(context: ContextTypes.DEFAULT_TYPE):
             logger.exception(f"Ошибка напоминания {item.get('id')}: {e}")
 
 
+def _nudge_sent(item):
+    """Напоминание дошло — в журнал «Возврат клиентов» (winback.py)."""
+    winback.log_nudge(item.get("shop_id"), item.get("car_id"), "remind", item.get("id"))
+
+
 async def _send_one_reminder(context, item, sms_creds):
     due_oil, due_atf = item.get("due_oil", True), item.get("due_atf", False)
     # о чём напоминаем: моторное масло, масло АКПП или оба — одним сообщением
@@ -803,11 +811,13 @@ async def _send_one_reminder(context, item, sms_creds):
             widgets.reminder_data(item, db.reminder_card(item), kinds), text, garage_link(item["plate_number"]))
         if sent:
             mark()
+            _nudge_sent(item)
             return
         text += reminder_card_text(item, lang)
         try:
             await context.bot.send_message(chat_id=item["telegram_id"], text=text, reply_markup=keyboard)
             mark()
+            _nudge_sent(item)
         except Forbidden:
             # клиент остановил бота — отмечаем, иначе попытка повторялась каждый час
             mark()
@@ -830,6 +840,7 @@ async def _send_one_reminder(context, item, sms_creds):
         )
         if ok:
             mark()
+            _nudge_sent(item)
         else:
             logger.warning(f"Не удалось отправить SMS-напоминание {item['id']}: {err}")
     # иначе — ни Telegram, ни SMS недоступны для этого клиента, пропускаем
@@ -961,6 +972,7 @@ async def check_and_send_installment_reminders(context: ContextTypes.DEFAULT_TYP
                 try:
                     await context.bot.send_message(chat_id=plan["telegram_id"], text=text)
                     client_ok = True
+                    await asyncio.to_thread(winback.log_nudge, plan.get("shop_id"), plan.get("car_id"), "debt")
                 except Exception as e:
                     logger.warning(f"Напоминание о рассрочке {plan['id']} клиенту не дошло: {e}")
 
@@ -1033,6 +1045,186 @@ async def send_digests(context: ContextTypes.DEFAULT_TYPE):
             logger.warning(f"Сводка для точки {shop['id']} не отправлена: {e}")
         await asyncio.sleep(0.05)
     logger.info(f"Сводка ({kind}) отправлена: {sent} из {len(shops)} точек")
+
+
+# ============ «OilBook вам вернул»: авто-возврат и отчёт 1-го числа ============
+
+async def send_winbacks(context: ContextTypes.DEFAULT_TYPE):
+    """11:00 по Ташкенту: пропавшим клиентам (срок замены прошёл 30/60/120 дней
+    назад, визита нет) бот пишет от имени точки. Кто и когда — решает winback.py."""
+    items = await asyncio.to_thread(winback.due_winbacks)
+    sent = 0
+    for it in items:
+        lang = it["lang"] if it["lang"] in winback.TEXT else "ru"
+        L = winback.TEXT[lang]
+        rows = [[InlineKeyboardButton(L["book"], callback_data=f"book:{it['oc_id']}:o"),
+                 InlineKeyboardButton(L["changed"], callback_data=f"changed:{it['oc_id']}:o")]]
+        garage = garage_link(it["plate"])
+        if garage:
+            rows.append([InlineKeyboardButton(i18n.t("btn_open_garage", lang), web_app=WebAppInfo(url=garage))])
+        try:
+            await context.bot.send_message(chat_id=it["telegram_id"], text=winback.client_text(it),
+                                           reply_markup=InlineKeyboardMarkup(rows))
+            await asyncio.to_thread(winback.log_nudge, it["shop_id"], it["car_id"], f"winback{it['step']}", it["oc_id"])
+            sent += 1
+        except Forbidden:
+            # клиент остановил бота — шаг больше не повторяем
+            await asyncio.to_thread(winback.log_nudge, it["shop_id"], it["car_id"], f"winback{it['step']}", it["oc_id"])
+        except Exception as e:
+            logger.warning(f"Авто-возврат {it['oc_id']} не отправлен: {e}")
+        await asyncio.sleep(0.05)
+    if items:
+        logger.info(f"Авто-возврат: отправлено {sent} из {len(items)}")
+
+
+# ============ Карта точек и отзывы: «Оцените обслуживание» (points.py) ============
+
+def _rate_link(oc_id):
+    url = miniapp_url()
+    return f"{url}?oc={int(oc_id)}" if url else None
+
+
+def _review_keyboard(oc_id, lang):
+    rows = [[InlineKeyboardButton(f"{n}⭐", callback_data=f"rv:{int(oc_id)}:{n}") for n in range(1, 6)]]
+    link = _rate_link(oc_id)
+    if link:
+        rows.append([InlineKeyboardButton(i18n.t("bot_rv_more", lang), web_app=WebAppInfo(url=link))])
+    return InlineKeyboardMarkup(rows)
+
+
+async def send_review_asks(context: ContextTypes.DEFAULT_TYPE):
+    """Каждые 10 минут: через час после замены — «Оцените обслуживание»
+    (один раз на визит). Ночью не пишем: только 9:00–21:00 по Ташкенту."""
+    hour = datetime.now(DIGEST_TZ).hour
+    if not 9 <= hour < 21:
+        return
+    items = await asyncio.to_thread(points.due_asks)
+    for it in items:
+        lang = it["lang"] if it["lang"] in ("ru", "uz") else "ru"
+        try:
+            await context.bot.send_message(chat_id=it["telegram_id"],
+                                           text=i18n.t("bot_rv_ask", lang, shop=it["shop_name"] or "", plate=it["plate"]),
+                                           reply_markup=_review_keyboard(it["oc_id"], lang))
+        except Forbidden:
+            pass  # клиент остановил бота — больше не спрашиваем
+        except Exception as e:
+            logger.warning(f"Просьба оценить визит {it['oc_id']} не отправлена: {e}")
+            continue
+        await asyncio.to_thread(points.mark_asked, it["oc_id"], it["telegram_id"])
+        await asyncio.sleep(0.05)
+
+
+async def review_button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Звёзды под сообщением «Оцените обслуживание»: сохраняем оценку сразу,
+    дальше — кнопка «Добавить пару слов» (метки и комментарий в «Мой гараж»)."""
+    query = update.callback_query
+    try:
+        _, oc, n = query.data.split(":")
+        oc_id, rating = int(oc), int(n)
+    except (ValueError, AttributeError):
+        await query.answer()
+        return
+    lang = await asyncio.to_thread(db.client_lang_by_telegram, query.from_user.id)
+    res = await asyncio.to_thread(points.save_review, query.from_user.id, oc_id, rating)
+    if not res.get("ok"):
+        await query.answer(i18n.t("bot_rv_late" if res.get("error") == "too_late" else "bot_rv_fail", lang), show_alert=True)
+        return
+    await query.answer("⭐" * rating)
+    await asyncio.to_thread(webapp_notify_low, res)
+    text = i18n.t("bot_rv_thanks_low" if rating <= 3 else "bot_rv_thanks", lang, stars="⭐" * rating)
+    link = _rate_link(oc_id)
+    kb = InlineKeyboardMarkup([[InlineKeyboardButton(i18n.t("bot_rv_words", lang), web_app=WebAppInfo(url=link))]]) if link else None
+    try:
+        await query.edit_message_text(text, reply_markup=kb)
+    except Exception:
+        pass
+
+
+def webapp_notify_low(res):
+    import points_routes
+    points_routes.notify_low(res)
+
+
+def _returned_keyboard(lang):
+    base = (webapp.PUBLIC_URL or "").rstrip("/")
+    if not base.startswith("https://"):
+        return None
+    L = winback.TEXT.get(lang) or winback.TEXT["ru"]
+    return InlineKeyboardMarkup([[InlineKeyboardButton(L["r_btn"], url=f"{base}/?tab=returned")]])
+
+
+async def send_returned_reports(context: ContextTypes.DEFAULT_TYPE):
+    """9:00 по Ташкенту 1-го числа: владельцу — «OilBook вам вернул» за прошлый месяц."""
+    if datetime.now(DIGEST_TZ).day != 1:
+        return
+    shops, ym = await asyncio.to_thread(winback.report_shops)
+    for shop in shops:
+        try:
+            text = await asyncio.to_thread(winback.owner_report_text, shop, ym)
+            lang = shop.get("language") if shop.get("language") in winback.TEXT else "ru"
+            await context.bot.send_message(chat_id=int(shop["notify_telegram_id"]), text=text,
+                                           reply_markup=_returned_keyboard(lang))
+            await asyncio.to_thread(winback.mark_report_sent, shop["id"], ym)
+        except Forbidden:
+            await asyncio.to_thread(winback.mark_report_sent, shop["id"], ym)
+        except Exception as e:
+            logger.warning(f"Отчёт «OilBook вернул» для точки {shop['id']} не отправлен: {e}")
+        await asyncio.sleep(0.05)
+
+
+# ============ ПОЛНЫЙ АРХИВ ДАННЫХ ВЛАДЕЛЬЦУ (full_export.py) ============
+
+async def send_full_archives(context: ContextTypes.DEFAULT_TYPE):
+    """Архив всех данных точки — владельцу в Telegram. data='daily': ночью
+    (3:00), без звука, кроме понедельника; data='weekly': понедельник 9:30,
+    со звуком и итогами недели — и тем, у кого «каждый день», и тем, у кого
+    «раз в неделю». Данные с прошлой отправки не менялись — не шлём.
+    Архив собирается в памяти по одной точке, на диск не пишется."""
+    kind = context.job.data
+    monday = datetime.now(DIGEST_TZ).weekday() == 0
+    if (kind == "daily" and monday) or (kind == "weekly" and not monday):
+        return
+    shops = await asyncio.to_thread(full_export.due_shops, kind)
+    base = (webapp.PUBLIC_URL or "").rstrip("/")
+    sent = skipped = failed = 0
+    for shop in shops:
+        lang = shop.get("language") if shop.get("language") in full_export.TEXT else "ru"
+        try:
+            arch = await asyncio.to_thread(full_export.build_archive, shop, lang)
+        except Exception as e:
+            failed += 1
+            logger.error(f"Архив для точки {shop['id']} не собран: {e}")
+            continue
+        if arch["hash"] == (shop.get("backup_hash") or ""):
+            skipped += 1
+            continue
+        markup = None
+        if base.startswith("https://"):
+            markup = InlineKeyboardMarkup([[InlineKeyboardButton(
+                full_export.texts(lang)["btn_settings"], url=f"{base}/?tab=export")]])
+        try:
+            await context.bot.send_document(
+                chat_id=int(shop["notify_telegram_id"]), document=arch["bytes"], filename=arch["filename"],
+                caption=full_export.caption(shop, arch, kind, lang), reply_markup=markup,
+                disable_notification=(kind == "daily"), read_timeout=120, write_timeout=120)
+            await asyncio.to_thread(full_export.mark_sent, shop["id"], arch["hash"])
+            sent += 1
+        except Forbidden:
+            skipped += 1  # владелец остановил бота
+        except Exception as e:
+            failed += 1
+            logger.warning(f"Архив для точки {shop['id']} не отправлен: {e}")
+        del arch
+        await asyncio.sleep(0.5)
+    logger.info(f"Архивы данных ({kind}): отправлено {sent}, без изменений/недоступно {skipped}, "
+                f"ошибок {failed}, всего точек {len(shops)}")
+    if failed and ADMIN_TELEGRAM_ID:
+        try:
+            await context.bot.send_message(
+                chat_id=ADMIN_TELEGRAM_ID,
+                text=f"⚠️ Архивы данных точкам ({kind}): ошибок {failed} из {len(shops)}. Подробности — в логах Render.")
+        except Exception:
+            pass
 
 
 async def digest_off_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1462,6 +1654,7 @@ def main():
     app.add_handler(CallbackQueryHandler(sub_payment_callback, pattern="^subpay:"))
     app.add_handler(CallbackQueryHandler(registration_decide_callback, pattern="^reg:"))
     app.add_handler(CallbackQueryHandler(digest_off_callback, pattern="^digest:"))
+    app.add_handler(CallbackQueryHandler(review_button_callback, pattern="^rv:"))
     app.add_handler(CommandHandler("svodka", digest_on_command))
     app.add_handler(MessageHandler(filters.CONTACT, registration_contact))
     app.add_handler(MessageHandler(filters.LOCATION, registration_location))
@@ -1484,6 +1677,14 @@ def main():
     # сводка владельцу: 8:00 и 22:00 по Ташкенту (часовой пояс указан явно)
     job_queue.run_daily(send_digests, time=dtime(hour=8, minute=0, tzinfo=DIGEST_TZ), data="morning")
     job_queue.run_daily(send_digests, time=dtime(hour=22, minute=0, tzinfo=DIGEST_TZ), data="evening")
+    # «OilBook вам вернул»: авто-возврат пропавших — 11:00, отчёт за месяц — 1-го числа в 9:00
+    job_queue.run_daily(send_winbacks, time=dtime(hour=11, minute=0, tzinfo=DIGEST_TZ))
+    job_queue.run_daily(send_returned_reports, time=dtime(hour=9, minute=0, tzinfo=DIGEST_TZ))
+    # полный архив данных владельцу: каждую ночь в 3:00 без звука, по понедельникам в 9:30 — со звуком
+    job_queue.run_daily(send_full_archives, time=dtime(hour=3, minute=0, tzinfo=DIGEST_TZ), data="daily")
+    job_queue.run_daily(send_full_archives, time=dtime(hour=9, minute=30, tzinfo=DIGEST_TZ), data="weekly")
+    # карта точек: через час после замены — «Оцените обслуживание» (9:00–21:00)
+    job_queue.run_repeating(send_review_asks, interval=600, first=240)
 
     app.add_error_handler(on_error)
 

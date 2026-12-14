@@ -167,7 +167,7 @@ def jv_shop():
         return _no_shop(variants)
     shop = db.get_shop(head["id"]) or {}
     inc = db.get_income_shop(head["id"]) or {}
-    q = db.sub_quote(head["id"])
+    q = db.sub_quote(head["id"], first_offer=False)
     return jsonify({"ok": True, "shop": _shop_row(head), "flags": _pick(shop, FLAG_FIELDS),
                     "telegram_connected": bool(shop.get("notify_telegram_id")),
                     "sub": _admin_sub_summary(shop),
@@ -224,7 +224,7 @@ def _act_extend(head, data):
         months = 0
     if months not in db.SUB_TERMS:
         return {"ok": False, "error": f"срок — {', '.join(map(str, db.SUB_TERMS))} мес."}
-    q = db.sub_quote(head["id"])
+    q = db.sub_quote(head["id"], first_offer=False)
     amount = next((o["amount"] for o in q["options"] if o["months"] == months), None)
     new_until = db.admin_extend_subscription(head["id"], months, amount)
     _ref_sync(head["id"])
