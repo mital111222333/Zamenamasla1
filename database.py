@@ -2623,16 +2623,19 @@ def get_walkin_car(shop_id: int) -> int:
 
 
 def add_walkin(shop_id: int, kind: str, items, cash_amount=None, card_amount=None,
-               employee_id=None, day: str = None, allow_debt: bool = False):
+               employee_id=None, day: str = None, allow_debt: bool = False,
+               discount=0, discount_pct=None):
     """kind: sale — продажа без машины (товары склада, списываются), day_svc —
-    мелкие услуги одной суммой за день (подкачка и т.п.). Возвращает id записи."""
+    мелкие услуги одной суммой за день (подкачка и т.п.). discount — скидка
+    покупателю суммой (discount_pct — если давали процентом). Возвращает id записи."""
     if kind not in WALKIN_KINDS:
         raise ValueError("bad kind")
     with WRITE_LOCK:
         car_id = get_walkin_car(shop_id)
         oc_id, _ = add_oil_change(car_id, None, kind, None, False, None, 0, "months", "",
                                   items=items, cash_amount=cash_amount, card_amount=card_amount,
-                                  employee_id=employee_id, allow_debt=allow_debt)
+                                  employee_id=employee_id, allow_debt=allow_debt,
+                                  discount=discount or 0, discount_pct=discount_pct)
         with get_conn() as conn:
             fields, vals = ["service_type=?", "status='done'"], [kind]
             if day and day != datetime.now().strftime("%Y-%m-%d"):
@@ -2659,6 +2662,38 @@ def list_walkin(shop_id: int, day: str, kind: str) -> list:
             items = []
         out.append({"id": r["id"], "total": r["cost"] or 0, "employee_id": r["employee_id"],
                     "items": [{"name": i.get("brand") or i.get("name"), "qty": i.get("qty"), "total": i.get("total")}
+                              for i in items if isinstance(i, dict)]})
+    return out
+
+
+def list_walkin_sales(shop_id: int, day: str) -> list:
+    """Продажи без машины за день — полностью, для «Изменить / Возврат /
+    Удалить»: позиции с товаром склада, скидка, оплата и долг."""
+    with get_conn() as conn:
+        rows = conn.execute("""
+            SELECT oc.id, oc.cost, oc.cash_amount, oc.card_amount, oc.items_json, oc.employee_id,
+                   oc.discount_amount, oc.discount_pct, oc.created_at, oc.change_date,
+                   (SELECT COALESCE(SUM(ip.total_amount), 0) FROM installment_plans ip
+                    WHERE ip.oil_change_id = oc.id AND ip.shop_id = c.shop_id) AS debt,
+                   (SELECT ip.debtor_name FROM installment_plans ip
+                    WHERE ip.oil_change_id = oc.id AND ip.shop_id = c.shop_id ORDER BY ip.id DESC LIMIT 1) AS debtor
+            FROM oil_changes oc JOIN cars c ON c.id = oc.car_id
+            WHERE c.shop_id=? AND c.plate_number=? AND oc.change_date=? AND oc.service_type='sale'
+            ORDER BY oc.id DESC
+        """, (shop_id, WALKIN_PLATE, day)).fetchall()
+    keep = ("key", "name", "brand", "unit", "product_id", "qty", "unit_price", "total", "bonus", "list_price")
+    out = []
+    for r in rows:
+        try:
+            items = json.loads(r["items_json"] or "[]") or []
+        except (TypeError, ValueError):
+            items = []
+        out.append({"id": r["id"], "total": r["cost"] or 0, "cash": r["cash_amount"] or 0,
+                    "card": r["card_amount"] or 0, "debt": r["debt"] or 0, "debtor": r["debtor"],
+                    "discount": r["discount_amount"] or 0, "discount_pct": r["discount_pct"],
+                    "employee_id": r["employee_id"], "day": r["change_date"],
+                    "time": str(r["created_at"] or "")[11:16],
+                    "items": [{k: i.get(k) for k in keep if i.get(k) is not None}
                               for i in items if isinstance(i, dict)]})
     return out
 
@@ -2767,7 +2802,9 @@ def update_oil_change(oc_id: int, shop_id: int, change_date=None, mileage=None, 
         fields["cost"] = subtotal - d
         fields["discount_amount"], fields["discount_pct"] = d, dp
         names = [i["name"] for i in items]
-        fields["service_type"] = ", ".join(names) if names else "Обслуживание"
+        if existing.get("plate_number") != WALKIN_PLATE:
+            # у продажи без машины service_type — её вид (sale/day_svc): не трогаем
+            fields["service_type"] = ", ".join(names) if names else "Обслуживание"
         motor_oil = next((i for i in items if i.get("key") == "fluid_0"), None)
         fields["oil_brand"] = motor_oil["brand"] if motor_oil and motor_oil.get("brand") else None
         fields["filter_changed"] = int(any((i.get("key") or "").startswith("filter_") for i in items))

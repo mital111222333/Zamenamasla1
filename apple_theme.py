@@ -711,7 +711,7 @@ html.ap:not(.gl) body::before{background:
 
 /* матовые карточки с данными */
 html.ap:not(.gl) :is(.card,.af-sec,.af-rcpt,.dp,.st-card,.st-today,.bd-card,.car-card,.debt-card,.pr-card,.dc-card,
-  .uo-tile,.known-client,.cross-network-card,.q-col,.q-add,.an-card,.ws-cart,.whc,.sp-list,.sp-orders,.sp-det,.sp-form,
+  .uo-tile,.known-client,.cross-network-card,.q-col,.q-add,.an-card,.ws-cart,.ws-sale,.whc,.sp-list,.sp-orders,.sp-det,.sp-form,
   .cash-card,.tm-card,.tm-tile,.sv-card,.oc-list){
   background-color:var(--gx-card);background-image:none;border:1px solid var(--gx-card-edge);
   box-shadow:var(--gx-shadow),var(--gx-hl);}
@@ -785,7 +785,7 @@ html.ap.gl body::before{background:
   radial-gradient(42vmax 38vmax at 6% 85%, rgba(140,110,255,.16), transparent 64%),
   #000;}
 html.ap.gl :is(.card,.af-sec,.af-rcpt,.dp,.st-card,.st-today,.bd-card,.car-card,.debt-card,.pr-card,.dc-card,
-  .uo-tile,.known-client,.cross-network-card,.q-col,.q-add,.an-card,.ws-cart,.whc,.sp-list,.sp-orders,.sp-det,.sp-form,
+  .uo-tile,.known-client,.cross-network-card,.q-col,.q-add,.an-card,.ws-cart,.ws-sale,.whc,.sp-list,.sp-orders,.sp-det,.sp-form,
   .cash-card,.tm-card,.tm-tile,.sv-card,.oc-list){
   background-color:var(--gx-card);background-image:none;border:1px solid var(--gx-card-edge);box-shadow:inset 0 1px 0 rgba(255,255,255,.06);}
 html.ap.gl :is(.table-wrap,.plate-suggest){background-color:#1C1C1E;}

@@ -744,6 +744,42 @@ if ('serviceWorker' in navigator) {
   @media (min-width:640px) { .ws-pay { grid-template-columns:repeat(4, minmax(0,1fr)); } }
   .ws-pay button.ws-pay-debt.on { border-color:#D97706; color:#B45309; box-shadow:0 0 0 1px #D97706 inset; }
   .ws-q { font-weight:800; }
+  .ws-dh { margin-top:12px; }
+  .ws-disc { margin-top:6px; grid-template-columns:repeat(4, minmax(0,1fr)) !important; }
+  .ws-dcust { justify-content:flex-start; }
+  .ws-dcust input { flex:1; min-width:0; width:auto; min-height:44px; border-radius:10px; border:1.5px solid var(--border); text-align:right; padding:0 10px; font-family:var(--font-mono); font-weight:700; font-size:16px; background:transparent; color:inherit; }
+  .ws-dunit { display:grid; grid-template-columns:repeat(2, 56px) !important; margin:0; }
+  .ws-dsum { display:flex; justify-content:space-between; font-size:13.5px; padding:4px 2px 0; }
+  .ws-dminus { color:#DC2626; font-weight:700; }
+  .ws-bn-t { color:#16A34A !important; font-weight:700; }
+  .ws-bn .ws-ln b { color:#16A34A; }
+  .ws-sales { margin-top:16px; }
+  .ws-sh { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 2px 8px; }
+  .ws-sh b { font-size:16px; }
+  .ws-sh input { min-height:40px; border-radius:10px; border:1.5px solid var(--border); padding:0 10px; font:inherit; background:transparent; color:inherit; }
+  .ws-sale { border:1px solid var(--border); border-radius:14px; padding:10px 12px; margin-bottom:8px; }
+  .ws-sale.ws-editing { border-color:var(--blue); box-shadow:0 0 0 1px var(--blue) inset; }
+  .ws-sale-h { display:flex; justify-content:space-between; gap:10px; font-size:13px; color:var(--hint); }
+  .ws-sale-h b { font-family:var(--font-mono); font-size:15px; color:inherit; }
+  .ws-editing .ws-sale-h b, .ws-sale-h b { color:var(--text, inherit); }
+  .ws-sale-i { font-size:14px; font-weight:600; margin:6px 0; line-height:1.45; }
+  .ws-sale-p { display:flex; flex-wrap:wrap; gap:4px 12px; font-size:12.5px; color:var(--hint); }
+  .ws-sale-p .debt { color:#D97706; font-weight:700; }
+  .ws-sale-b { display:flex; gap:8px; margin-top:8px; }
+  .ws-sale-b button { min-height:42px; border-radius:12px; border:1.5px solid var(--border); background:transparent; color:inherit; font:inherit; font-size:13.5px; font-weight:700; cursor:pointer; padding:0 12px; }
+  .ws-sale-b button:first-child { flex:1; }
+  .ws-sale-b .ws-del { color:#DC2626; }
+  .ws-sale-b .ws-esave { flex:1; margin:0; border:0; background:var(--btn); color:#fff; }
+  .ws-gone { opacity:.45; }
+  .ws-gone .ws-ln b { text-decoration:line-through; }
+  .ws-edisc { margin-top:8px; }
+  .ws-edisc input { width:130px; min-height:42px; border-radius:10px; border:1.5px solid var(--border); text-align:right; padding:0 8px; font-family:var(--font-mono); font-weight:700; background:transparent; color:inherit; }
+  .ws-drest.ws-refund { color:#16A34A; }
+  .ws-was { color:var(--hint); margin-left:4px; }
+  .ws-sh { flex-wrap:wrap; }
+  .ws-sh b { flex:1 1 180px; min-width:0; }
+  .ws-sh input { flex:none; }
+  .dd-ws-edit { margin-top:8px; min-height:40px; border-radius:10px; border:1.5px solid var(--border); background:transparent; color:var(--blue); font:inherit; font-size:13px; font-weight:700; cursor:pointer; padding:0 12px; }
   .ws-cart.ws-flash { animation:wsFlash 1s ease; }
   @keyframes wsFlash { 0% { box-shadow:0 0 0 0 rgba(37,99,235,.5); } 40% { box-shadow:0 0 0 6px rgba(37,99,235,.25); } 100% { box-shadow:0 0 0 0 rgba(37,99,235,0); } }
   .ws-debt { display:flex; flex-direction:column; gap:8px; margin-top:10px; padding:10px; border-radius:14px; background:#FFFBEB; border:1px solid #FDE68A; }
@@ -10423,6 +10459,7 @@ async function loadDayDetails(day) {
       ${lines ? `<ul class="dd-lines">${lines}</ul>` : (s.service_type ? `<div class="dd-sub">${escapeHtml(s.service_type)}</div>` : '')}
       ${s.notes ? `<div class="dd-sub">📝 ${escapeHtml(s.notes)}</div>` : ''}
       ${pays ? `<div class="dd-pay">${pays}</div>` : ''}
+      ${s.walkin === 'sale' && !window.DD_SCOPE && document.getElementById('view-sale') ? `<button type="button" class="dd-ws-edit" onclick="wsOpenSale(${Number(s.id) || 0}, '${escapeHtml(String(day || ''))}')"><i class="fa-solid fa-pen"></i> ${escapeHtml(T.ws_edit)}</button>` : ''}
     </div>`;
   }).join('') : `<div class="dd-empty">${T.dd_no_services}</div>`;
 
@@ -13476,7 +13513,8 @@ async function dsDelete(id) {
 }
 
 // ---- «Продажа без машины»: покупатель просто купил товар со склада ----
-const WS = { q: '', cart: [], pay: 'cash', cash: '', card: '', busy: false, token: null, err: '', dName: '', dPhone: '', dPaid: '', dDays: 7, qp: null, qv: null, lastId: null, lastSum: 0 };
+const WS = { q: '', cart: [], pay: 'cash', cash: '', card: '', busy: false, token: null, err: '', dName: '', dPhone: '', dPaid: '', dDays: 7, qp: null, qv: null, lastId: null, lastSum: 0,
+  disc: { mode: 'pct', pct: 0, value: 0, custom: false }, day: '', sales: null, salesErr: '', edit: null };
 function wsMoney(v) { return (Math.round(Number(v) || 0)).toLocaleString('ru-RU'); }
 function wsOpen() { showTab('sale'); }
 function wsRender() {
@@ -13498,10 +13536,10 @@ function wsRender() {
       <div><b>${escapeHtml(p.name)}</b><small class="${q > 0 ? '' : 'none'}">${q > 0 ? T.psh_instock + ' ' + whQty(q) + ' ' + unitOf(p) : T.psh_out}</small></div><em>${p.sell_price ? wsMoney(p.sell_price) : '—'}</em></button>`;
   }).join('') || `<div class="pick-note">${T.pick_nothing}</div>`;
   const total = wsTotal();
-  const cart = WS.cart.length ? WS.cart.map((c, i) => `<div class="ws-line">
-      <div class="ws-ln"><b>${escapeHtml(c.name)}</b><span><a onclick="wsPrice(${i})">${wsMoney(c.price)}</a> × <a class="ws-q" onclick="wsQtyOpen(${c.pid})">${String(c.qty).replace('.', ',')} ${escapeHtml(wsUnit(c.pid))}</a></span></div>
+  const cart = WS.cart.length ? WS.cart.map((c, i) => `<div class="ws-line${c.bonus ? ' ws-bn' : ''}">
+      <div class="ws-ln"><b>${c.bonus ? '🎁 ' : ''}${escapeHtml(c.name)}</b><span>${c.bonus ? `${escapeHtml(T.bn_tag)} · ${escapeHtml(T.bn_free)}` : `<a onclick="wsPrice(${i})">${wsMoney(c.price)}</a>`} × <a class="ws-q" onclick="wsQtyOpen(${c.pid})">${String(c.qty).replace('.', ',')} ${escapeHtml(wsUnit(c.pid))}</a>${BONUS_ON ? ` · <a class="ws-bn-t" onclick="wsBonus(${i})">${c.bonus ? escapeHtml(T.bn_remove || '✕') : escapeHtml(T.ws_bonus_btn)}</a>` : ''}</span></div>
       <span class="ir-step"><button type="button" onclick="wsStep(${i}, -1)" aria-label="−">−</button><button type="button" onclick="wsStep(${i}, 1)" aria-label="+">+</button></span>
-      <b class="ws-sum">${wsMoney(c.price * c.qty)}</b>
+      <b class="ws-sum">${c.bonus ? '0' : wsMoney(c.price * c.qty)}</b>
     </div>`).join('') : `<div class="pr-empty" style="padding:12px;">${escapeHtml(T.ws_empty)}</div>`;
   const printed = (RECEIPT_PRINT && WS.lastId && !WS.cart.length) ? `<div class="ws-printed"><span><i class="fa-solid fa-check"></i> ${wsMoney(WS.lastSum)} ${escapeHtml(T.currency)}</span><button type="button" class="sv-print" onclick="printReceipt(${Number(WS.lastId) || 0}, this)"><i class="fa-solid fa-print"></i> ${escapeHtml(T.rp_btn)}</button></div>` : '';
   box.innerHTML = `${printed}
@@ -13511,6 +13549,7 @@ function wsRender() {
     <div class="ws-cart">
       <div class="dc-lbl">${escapeHtml(T.rcpt_title)}</div>
       ${cart}
+      ${WS.cart.length ? wsDiscHtml() : ''}
       <div class="ws-pay">
         <button type="button" class="${WS.pay === 'cash' ? 'on' : ''}" onclick="WS.pay = 'cash'; wsRender()">${escapeHtml(T.ws_pay_cash)}</button>
         <button type="button" class="${WS.pay === 'card' ? 'on' : ''}" onclick="WS.pay = 'card'; wsRender()">${escapeHtml(T.ws_pay_card)}</button>
@@ -13522,7 +13561,10 @@ function wsRender() {
       <div class="ds-tot"><span>${escapeHtml(T.ds_total)}</span><b>${wsMoney(total)} ${escapeHtml(T.currency)}</b></div>
       <div class="ds-err" id="wsErr">${escapeHtml(WS.err)}</div>
       <button type="button" class="ds-go" onclick="wsSave()"${WS.busy ? ' disabled' : ''}>${escapeHtml(T.ws_sold)}</button>
-    </div>`;
+    </div>
+    <div id="wsSales" class="ws-sales"></div>`;
+  wsSalesRender();
+  if (WS.sales === null && !WS.salesBusy) wsLoadSales();
 }
 function wsRenderList() {
   const keep = document.activeElement && document.activeElement.id === 'wsQ';
@@ -13531,7 +13573,64 @@ function wsRenderList() {
 }
 // в магазине + на основном складе (если магазина не хватит, остальное берётся с основного)
 function wsAvail(p) { return (sellQty(p) || 0) + (STORE_ENABLED ? (mainQtyOf(p) || 0) : 0); }
-function wsTotal() { return WS.cart.reduce((a, c) => a + Math.round(c.price * c.qty), 0); }
+function wsSub() { return WS.cart.reduce((a, c) => a + (c.bonus ? 0 : Math.round(c.price * c.qty)), 0); }
+// скидка как в обычной замене: 0% / 5% / 10% / своя (% или сумма); процентом — итог округляется до 1 000
+function wsDisc(sub) {
+  if (!(sub > 0)) return 0;
+  const D = WS.disc;
+  let d = 0;
+  if (D.mode === 'sum') d = Math.round(D.value || 0);
+  else if (D.pct > 0) d = sub - Math.round(sub * (1 - Math.min(D.pct, 100) / 100) / 1000) * 1000;
+  return Math.max(0, Math.min(d, sub));
+}
+function wsDiscPct() { return WS.disc.mode === 'pct' && WS.disc.pct > 0 ? Math.min(WS.disc.pct, 100) : null; }
+function wsTotal() { const sub = wsSub(); return sub - wsDisc(sub); }
+function wsDiscHtml() {
+  const D = WS.disc, sub = wsSub(), d = wsDisc(sub);
+  const on = p => (D.custom ? p === 'c' : (D.mode === 'pct' && String(D.pct) === p)) ? 'on' : '';
+  const pct = wsDiscPct() || (sub ? Math.round(d / sub * 1000) / 10 : 0);
+  return `<div class="dc-lbl ws-dh"><i class="fa-solid fa-tag"></i> ${escapeHtml(T.disc_title)}</div>
+    <div class="ws-pay ws-disc">
+      <button type="button" class="${on('0')}" onclick="wsSetDisc(0)">0%</button>
+      <button type="button" class="${on('5')}" onclick="wsSetDisc(5)">5%</button>
+      <button type="button" class="${on('10')}" onclick="wsSetDisc(10)">10%</button>
+      <button type="button" class="${on('c')}" onclick="wsDiscCustom()">${escapeHtml(T.disc_custom)}</button>
+    </div>
+    ${D.custom ? `<div class="ws-mix ws-dcust"><input id="wsDiscIn" type="text" inputmode="decimal" placeholder="0" aria-label="${escapeHtml(T.disc_title)}" value="${escapeHtml(String(D.mode === 'sum' ? (D.value || '') : (D.pct || '')))}" oninput="wsDiscInput(this.value)">
+      <span class="ws-pay ws-dunit"><button type="button" class="${D.mode === 'pct' ? 'on' : ''}" onclick="wsDiscUnit('pct')">%</button><button type="button" class="${D.mode === 'sum' ? 'on' : ''}" onclick="wsDiscUnit('sum')">${escapeHtml(T.currency)}</button></span></div>` : ''}
+    <div id="wsDiscSum">${d ? `<div class="ws-dsum"><span>${escapeHtml(T.disc_subtotal)}</span><b>${wsMoney(sub)}</b></div><div class="ws-dsum ws-dminus"><span>${escapeHtml(T.disc_title)} (${String(pct).replace('.', ',')}%)</span><b>−${wsMoney(d)}</b></div>` : ''}</div>`;
+}
+function wsSetDisc(p) { WS.disc = { mode: 'pct', pct: p, value: 0, custom: false }; wsRender(); }
+function wsDiscCustom() {
+  WS.disc.custom = true;
+  wsRender();
+  const el = document.getElementById('wsDiscIn');
+  if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+}
+function wsDiscUnit(u) {
+  const D = WS.disc, el = document.getElementById('wsDiscIn');
+  D.mode = u; D.custom = true;
+  wsDiscInput(el ? el.value : '', true);
+}
+function wsDiscInput(raw, full) {
+  const D = WS.disc;
+  const num = Math.max(0, parseFloat(String(raw || '').replace(',', '.')) || 0);
+  if (D.mode === 'sum') { D.value = num; D.pct = 0; } else { D.pct = Math.min(num, 100); D.value = 0; }
+  if (full) { wsRender(); const el = document.getElementById('wsDiscIn'); if (el) el.focus(); return; }
+  // без перерисовки поля ввода: обновляем только итоги
+  const sub = wsSub(), d = wsDisc(sub), box = document.getElementById('wsDiscSum');
+  const pct = wsDiscPct() || (sub ? Math.round(d / sub * 1000) / 10 : 0);
+  if (box) box.innerHTML = d ? `<div class="ws-dsum"><span>${escapeHtml(T.disc_subtotal)}</span><b>${wsMoney(sub)}</b></div><div class="ws-dsum ws-dminus"><span>${escapeHtml(T.disc_title)} (${String(pct).replace('.', ',')}%)</span><b>−${wsMoney(d)}</b></div>` : '';
+  const tot = document.querySelector('#wsBody .ws-cart .ds-tot b');
+  if (tot) tot.textContent = wsMoney(wsTotal()) + ' ' + T.currency;
+  wsMixSync(); wsDebtSync();
+}
+function wsBonus(i) {
+  const c = WS.cart[i];
+  if (!c) return;
+  c.bonus = !c.bonus;
+  wsRender();
+}
 function wsMixSync() {
   const el = document.getElementById('wsCashTxt');
   if (el) el.textContent = T.ws_pay_cash + ': ' + wsMoney(Math.max(0, wsTotal() - (parseInt(WS.card) || 0)));
@@ -13654,23 +13753,164 @@ async function wsSave() {
     debt = { name: WS.dName.trim(), phone: WS.dPhone.trim(), days: WS.dDays };
   }
   const items = WS.cart.map(c => {
+    if (c.bonus) return { key: 'bonus', name: c.name, brand: null, product_id: c.pid, unit_price: 0, qty: c.qty, total: 0, bonus: 1 };
     const other = c.cat === 'other';
     return { key: other ? 'other_stock' : c.cat, name: other ? c.name : (T[c.cat] || c.name), brand: other ? null : c.name,
              product_id: c.pid, unit_price: c.price, qty: c.qty, total: Math.round(c.price * c.qty) };
   });
+  const sub = wsSub(), discount = wsDisc(sub), discount_pct = discount ? wsDiscPct() : null;
   if (!WS.token) WS.token = (self.crypto && crypto.randomUUID) ? crypto.randomUUID() : (Date.now() + '-' + Math.random().toString(36).slice(2));
   WS.busy = true; WS.err = ''; wsRender();
   let data = null;
   try {
     data = await (await fetch('/api/walkin', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind: 'sale', items, cash_amount: cashNow, card_amount: card, debt, token: WS.token }) })).json();
+      body: JSON.stringify({ kind: 'sale', items, cash_amount: cashNow, card_amount: card, debt, discount, discount_pct, token: WS.token }) })).json();
   } catch (e) { data = null; }
   WS.busy = false;
   if (!data || !data.ok) { WS.err = (data && data.error) || T.dc_err_net; wsRender(); return; }
-  Object.assign(WS, { cart: [], q: '', card: '', pay: 'cash', token: null, err: '', dName: '', dPhone: '', dPaid: '', dDays: 7, lastId: data.id || null, lastSum: data.total || 0 });
+  Object.assign(WS, { cart: [], q: '', card: '', pay: 'cash', token: null, err: '', dName: '', dPhone: '', dPaid: '', dDays: 7, lastId: data.id || null, lastSum: data.total || 0,
+    disc: { mode: 'pct', pct: 0, value: 0, custom: false }, day: '', sales: null });
   showMsg(T.ws_done.replace('{sum}', wsMoney(data.total)), true);
   try { ITEM_CATALOG_OK = false; await loadItemCatalog(); } catch (e) {}
   wsRender();
+}
+
+// ---- Продажи без машины за день: посмотреть, изменить (возврат части), удалить ----
+function wsToday() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+async function wsLoadSales(openId) {
+  const day = WS.day || wsToday();
+  WS.salesBusy = true;
+  let data = null;
+  try { data = await (await fetch('/api/walkin/sales?day=' + encodeURIComponent(day), { credentials: 'same-origin' })).json(); } catch (e) {}
+  WS.salesBusy = false;
+  if (!data || !data.ok) { WS.sales = []; WS.salesErr = (data && data.error) || T.dc_err_net; wsSalesRender(); return; }
+  WS.sales = data.sales || []; WS.salesErr = '';
+  if (openId) {
+    const s = WS.sales.find(x => x.id === openId);
+    if (s) wsEditOpen(openId);
+  }
+  wsSalesRender();
+  if (openId) { const el = document.getElementById('wsSale' + openId); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+}
+function wsSalesDay(v) { WS.day = v || ''; WS.edit = null; WS.sales = null; wsSalesRender(); wsLoadSales(); }
+function wsItemTxt(it) {
+  const unit = it.unit === 'pc' || it.unit === 'pcs' ? T.unit_pc : (it.product_id ? wsUnit(it.product_id) : '');
+  return `${it.bonus ? '🎁 ' : ''}${escapeHtml(it.brand || it.name || '')} × ${String(it.qty || 0).replace('.', ',')} ${escapeHtml(unit)}`;
+}
+function wsSalesRender() {
+  const box = document.getElementById('wsSales');
+  if (!box) return;
+  const day = WS.day || wsToday();
+  let html = `<div class="ws-sh"><b>${escapeHtml(T.ws_sales_title)}</b><input type="date" value="${day}" max="${wsToday()}" onchange="wsSalesDay(this.value)" aria-label="${escapeHtml(T.ws_sales_title)}"></div>`;
+  if (WS.sales === null) html += `<div class="pr-empty" style="padding:12px;">${'…'}</div>`;
+  else if (WS.salesErr) html += `<div class="ds-err">${escapeHtml(WS.salesErr)}</div>`;
+  else if (!WS.sales.length) html += `<div class="pr-empty" style="padding:12px;">${escapeHtml(T.ws_sales_empty)}</div>`;
+  else html += WS.sales.map(s => WS.edit && WS.edit.id === s.id ? wsEditHtml(s) : `<div class="ws-sale" id="wsSale${s.id}">
+      <div class="ws-sale-h"><span>${escapeHtml(s.time || '')}</span><b>${wsMoney(s.total)} ${escapeHtml(T.currency)}</b></div>
+      <div class="ws-sale-i">${s.items.map(wsItemTxt).join('<br>')}</div>
+      <div class="ws-sale-p">${s.discount ? `<span>${escapeHtml(T.disc_title)}${s.discount_pct ? ' ' + String(s.discount_pct).replace('.', ',') + '%' : ''}: −${wsMoney(s.discount)}</span>` : ''}${s.cash ? `<span>${escapeHtml(T.ws_pay_cash)}: ${wsMoney(s.cash)}</span>` : ''}${s.card ? `<span>${escapeHtml(T.ws_pay_card)}: ${wsMoney(s.card)}</span>` : ''}${s.debt ? `<span class="debt">${escapeHtml(T.ws_debt_of)}${s.debtor ? ' (' + escapeHtml(s.debtor) + ')' : ''}: ${wsMoney(s.debt)}</span>` : ''}</div>
+      <div class="ws-sale-b"><button type="button" onclick="wsEditOpen(${s.id})"><i class="fa-solid fa-pen"></i> ${escapeHtml(T.ws_edit)}</button>${RECEIPT_PRINT ? `<button type="button" onclick="printReceipt(${s.id}, this)"><i class="fa-solid fa-print"></i></button>` : ''}<button type="button" class="ws-del" onclick="wsDelete(${s.id})" aria-label="${escapeHtml(T.ws_delete)}"><i class="fa-solid fa-trash"></i></button></div>
+    </div>`).join('');
+  box.innerHTML = html;
+}
+function wsEditOpen(id) {
+  const s = (WS.sales || []).find(x => x.id === id);
+  if (!s) return;
+  const sub0 = s.items.reduce((a, it) => a + (it.bonus ? 0 : Math.round(it.total || 0)), 0);
+  WS.edit = { id, items: s.items.map(it => Object.assign({}, it, { qty0: it.qty })), pct: s.discount_pct || null,
+              disc: s.discount || 0, discTouched: false, sub0, err: '', busy: false };
+  wsSalesRender();
+}
+function wsEditSub() { return WS.edit.items.reduce((a, it) => a + (it.bonus ? 0 : Math.round((it.unit_price || 0) * (it.qty || 0))), 0); }
+function wsEditDisc(sub) {
+  const E = WS.edit;
+  if (!(sub > 0)) return 0;
+  if (E.pct && !E.discTouched) return Math.max(0, sub - Math.round(sub * (1 - Math.min(E.pct, 100) / 100) / 1000) * 1000);
+  return Math.max(0, Math.min(Math.round(E.disc || 0), sub));
+}
+function wsEditHtml(s) {
+  const E = WS.edit, sub = wsEditSub(), d = wsEditDisc(sub), total = sub - d, diff = s.total - total;
+  const lines = E.items.map((it, i) => `<div class="ws-line${it.qty ? '' : ' ws-gone'}">
+      <div class="ws-ln"><b>${it.bonus ? '🎁 ' : ''}${escapeHtml(it.brand || it.name || '')}</b><span>${it.bonus ? escapeHtml(T.bn_tag) : wsMoney(it.unit_price)} × <span class="ws-q">${String(it.qty || 0).replace('.', ',')}</span>${it.qty !== it.qty0 ? ` <s class="ws-was">${String(it.qty0).replace('.', ',')}</s>` : ''}</span></div>
+      <span class="ir-step"><button type="button" onclick="wsEditStep(${i}, -1)" aria-label="−">−</button><button type="button" onclick="wsEditStep(${i}, 1)" aria-label="+">+</button></span>
+      <b class="ws-sum">${it.bonus ? '0' : wsMoney((it.unit_price || 0) * (it.qty || 0))}</b>
+    </div>`).join('');
+  const all = !E.items.some(it => it.qty > 0);
+  return `<div class="ws-sale ws-editing" id="wsSale${s.id}">
+    <div class="ws-sale-h"><span>${escapeHtml(s.time || '')} · ${escapeHtml(T.ws_edit)}</span><b>${wsMoney(s.total)} ${escapeHtml(T.currency)}</b></div>
+    <div class="pr-hint" style="margin:4px 0 6px;">${escapeHtml(T.ws_edit_hint)}</div>
+    ${lines}
+    ${all ? '' : `<label class="ws-dpaid ws-edisc">${escapeHtml(T.ws_disc_sum)}${E.pct && !E.discTouched ? ' (' + String(E.pct).replace('.', ',') + '%)' : ''}<input type="text" inputmode="numeric" placeholder="0" value="${d || ''}" onchange="wsEditDiscSet(this.value)"></label>`}
+    <div class="ds-tot"><span>${escapeHtml(T.ds_total)}</span><b>${wsMoney(total)} ${escapeHtml(T.currency)}</b></div>
+    ${all ? `<div class="ws-drest">${escapeHtml(T.ws_all_returned)}</div>` : ''}
+    ${diff > 0 ? `<div class="ws-drest ws-refund">${escapeHtml(T.ws_refund.replace('{sum}', wsMoney(diff)))}</div>` : (diff < 0 ? `<div class="ws-drest">${escapeHtml(T.ws_extra.replace('{sum}', wsMoney(-diff)))}</div>` : '')}
+    <div class="ds-err">${escapeHtml(E.err)}</div>
+    <div class="ws-sale-b"><button type="button" onclick="WS.edit = null; wsSalesRender()">${escapeHtml(T.ws_edit_cancel)}</button><button type="button" class="ds-go ws-esave" onclick="wsEditSave()"${E.busy ? ' disabled' : ''}>${escapeHtml(T.btn_save)}</button></div>
+  </div>`;
+}
+function wsEditStep(i, dir) {
+  const it = WS.edit && WS.edit.items[i];
+  if (!it) return;
+  const pc = it.unit === 'pc' || it.unit === 'pcs' || wsIsPc(productsCache.find(x => x.id === it.product_id));
+  const step = pc ? 1 : 0.5;
+  it.qty = Math.max(0, Math.round(((it.qty || 0) + dir * step) * 100) / 100);
+  WS.edit.err = '';
+  wsSalesRender();
+}
+function wsEditDiscSet(v) {
+  WS.edit.disc = parseInt(String(v || '').replace(/[^0-9]/g, '')) || 0;
+  WS.edit.discTouched = true;
+  wsSalesRender();
+}
+async function wsEditSave() {
+  const E = WS.edit;
+  if (!E || E.busy) return;
+  const s = (WS.sales || []).find(x => x.id === E.id);
+  if (!E.items.some(it => it.qty > 0)) return wsDelete(E.id, true);
+  const items = E.items.filter(it => it.qty > 0).map(it => {
+    const o = { key: it.key, name: it.name, brand: it.brand, unit: it.unit, product_id: it.product_id, qty: it.qty };
+    if (it.bonus) Object.assign(o, { bonus: 1, unit_price: 0, total: 0 });
+    else Object.assign(o, { unit_price: it.unit_price || 0, total: Math.round((it.unit_price || 0) * it.qty) });
+    return o;
+  });
+  const sub = wsEditSub(), discount = wsEditDisc(sub);
+  const discount_pct = discount && E.pct && !E.discTouched ? E.pct : null;
+  E.busy = true; E.err = ''; wsSalesRender();
+  let data = null;
+  try {
+    data = await (await fetch('/api/oil_change/' + E.id, { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items, discount, discount_pct }) })).json();
+  } catch (e) {}
+  E.busy = false;
+  if (!data || !data.ok) { E.err = (data && data.error) || T.dc_err_net; wsSalesRender(); return; }
+  WS.edit = null;
+  showMsg(T.ws_saved_edit + (s ? ' · ' + wsMoney(sub - discount) + ' ' + T.currency : ''), true);
+  try { ITEM_CATALOG_OK = false; await loadItemCatalog(); } catch (e) {}
+  wsLoadSales();
+}
+async function wsDelete(id, asked) {
+  const s = (WS.sales || []).find(x => x.id === id);
+  if (!confirm(asked ? T.ws_all_returned : T.ws_del_confirm.replace('{sum}', wsMoney(s ? s.total : 0)))) return;
+  let data = null;
+  try { data = await (await fetch('/api/oil_change/' + id, { method: 'DELETE', credentials: 'same-origin' })).json(); } catch (e) {}
+  if (!data || !data.ok) {
+    const msg = data && data.error === 'has_debt' ? T.entry_has_debt : ((data && data.error) || T.dc_err_net);
+    if (WS.edit && WS.edit.id === id) { WS.edit.err = msg; wsSalesRender(); } else showMsg(msg, false);
+    return;
+  }
+  WS.edit = null;
+  showMsg(T.ws_deleted, true);
+  try { ITEM_CATALOG_OK = false; await loadItemCatalog(); } catch (e) {}
+  wsLoadSales();
+}
+// из «Статистика → Подробнее»: открыть эту продажу на изменение/возврат
+function wsOpenSale(id, day) {
+  const m = document.getElementById('dayDetailsModal');
+  if (m) m.classList.remove('open');
+  showTab('sale');
+  WS.day = day || ''; WS.edit = null; WS.sales = null;
+  wsSalesRender();
+  wsLoadSales(id);
 }
 
 
