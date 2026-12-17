@@ -5372,6 +5372,22 @@ def api_day_close_get():
     return jsonify(out)
 
 
+@app.route("/api/walkin/sales")
+@login_required
+def api_walkin_sales():
+    """Продажи без машины за день (по умолчанию — сегодня): посмотреть,
+    изменить количество (возврат части), удалить. Сотрудник видит только свои."""
+    day = (request.args.get("day") or "").strip()[:10] or datetime.now().strftime("%Y-%m-%d")
+    try:
+        datetime.strptime(day, "%Y-%m-%d")
+    except ValueError:
+        return jsonify({"ok": False, "error": g.T["dc_err_day"]}), 400
+    sales = db.list_walkin_sales(g.shop_id, day)
+    if g.is_employee:
+        sales = [r for r in sales if r["employee_id"] == g.employee_id]
+    return jsonify({"ok": True, "day": day, "sales": sales})
+
+
 @app.route("/api/walkin", methods=["POST"])
 @login_required
 def api_walkin():
@@ -5410,6 +5426,14 @@ def api_walkin():
         cash, card = sum(i["total"] for i in items), 0
     if not items or not (sum(i.get("total") or 0 for i in items) > 0 or any(i.get("product_id") for i in items)):
         return jsonify({"ok": False, "error": g.T["ws_err_empty"]}), 400
+    # скидка покупателю (суммой; discount_pct — если давали процентом)
+    discount, discount_pct = 0, None
+    if kind == "sale":
+        try:
+            discount, discount_pct = db.normalize_discount(
+                sum(int(i.get("total") or 0) for i in items), data.get("discount"), data.get("discount_pct"))
+        except ValueError as e:
+            return jsonify({"ok": False, "error": str(e)}), 400
     # «В долг»: остаток (сумма чека − оплачено сейчас) записывается на покупателя
     debt = None
     if kind == "sale" and isinstance(data.get("debt"), dict):
@@ -5421,7 +5445,7 @@ def api_walkin():
             days = int(dd.get("days") or 7)
         except (TypeError, ValueError):
             days = 7
-        rest = sum(int(i.get("total") or 0) for i in items) - (cash or 0) - (card or 0)
+        rest = sum(int(i.get("total") or 0) for i in items) - discount - (cash or 0) - (card or 0)
         if rest <= 0:
             return jsonify({"ok": False, "error": g.T["ws_debt_err_sum"]}), 400
         debt = {"amount": rest, "name": name, "phone": str(dd.get("phone") or "").strip()[:30],
@@ -5433,7 +5457,8 @@ def api_walkin():
             prev.update({"ok": True, "duplicate": True})
             return jsonify(prev)
         oc_id = db.add_walkin(g.shop_id, kind, items, cash_amount=cash, card_amount=card,
-                              employee_id=g.employee_id, day=day, allow_debt=bool(debt))
+                              employee_id=g.employee_id, day=day, allow_debt=bool(debt),
+                              discount=discount, discount_pct=discount_pct)
         if debt:
             # сумму долга считает сервер по самой записи: сумма − нал − карта
             _r = db.get_oil_change_for_shop(oc_id, g.shop_id) or {}

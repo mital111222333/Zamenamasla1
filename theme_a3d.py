@@ -34,7 +34,7 @@ html.ap:not(.gl) body::before{background:
 
 /* --- стекло карточек: без размытия (скорость), с кромкой и бликом --- */
 html.ap:not(.gl) :is(.card,.af-sec,.af-rcpt,.dp,.st-card,.st-today,.bd-card,.car-card,.debt-card,.pr-card,.dc-card,.uo-tile,.known-client,
-  .cross-network-card,.q-col,.q-add,.an-card,.ws-cart,.whc,.sp-list,.sp-orders,.sp-det,.sp-form,.cash-card,.tm-card,.tm-tile,.sv-card,.oc-list,
+  .cross-network-card,.q-col,.q-add,.an-card,.ws-cart,.ws-sale,.whc,.sp-list,.sp-orders,.sp-det,.sp-form,.cash-card,.tm-card,.tm-tile,.sv-card,.oc-list,
   .dsum,.hm-hero,.hm-tile,.hm-row,.hm-last,.table-wrap){
   background:var(--q-glass)!important;border:var(--q-edge)!important;border-radius:26px;box-shadow:var(--q-sh)!important;}
 html.ap:not(.gl) :is(.st-today,.st-card,.dp) :is(.st-card){background:rgba(255,255,255,.5)!important;box-shadow:none!important;}
