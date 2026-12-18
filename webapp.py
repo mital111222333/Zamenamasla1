@@ -6359,7 +6359,7 @@ MINIAPP_PAGE = """<!DOCTYPE html>
 </nav>
 <div class="toast" id="toast"></div>
 <script src="/static/m_points.js?v=1"></script>
-<script src="/static/m_garage.js?v=1"></script>
+<script src="/static/m_garage.js?v=2"></script>
 <script>
 const TX = {{ ma_json|safe }};
 const tg = window.Telegram && window.Telegram.WebApp;
@@ -6495,6 +6495,25 @@ function forecast(c) {
   return { cls, big, pill: (cls === 'ok' ? '✓ ' : '⏳ ') + parts.join(' · ') + ' ' + T('until_change'), pct };
 }
 
+// когда менять: дата и/или пробег + сколько осталось (моторное масло и АКПП)
+function dueText(date, km) {
+  return [date ? dt(date) : '', km ? num(km) + ' ' + T('km') : ''].filter(Boolean).join(' · ');
+}
+function dueLeft(daysLeft, kmLeft, ratio) {
+  if ((ratio != null && ratio >= 1) || (daysLeft != null && daysLeft <= 0) || (kmLeft != null && kmLeft <= 0)) return { bad: true, text: '⚠️ ' + T('change_now') };
+  const p = [];
+  if (kmLeft != null) p.push(`≈ ${num(kmLeft)} ${T('km')}`);
+  if (daysLeft != null) p.push(`${daysLeft} ${T('days')}`);
+  return { bad: false, text: p.join(' · ') };
+}
+function dueBlock(c) {
+  const oil = dueText(c.next_date, c.next_mileage), a = c.atf;
+  if (!oil && !a) return '';
+  const row = (ic, title, when, left) => `<div class="kv"><b style="text-align:left;">${ic} ${esc(title)}</b><span>${esc(when || '—')}</span></div>`
+    + (left && left.text ? `<div class="hint" style="text-align:right;margin-top:-4px;${left.bad ? 'color:#FF453A;font-weight:700;' : ''}">${esc(left.text)}</div>` : '');
+  return `<div class="g p mt">${oil ? row('🛢', T('oil_title'), oil, dueLeft(c.days_left, c.km_left, c.oil_ratio)) : ''}${a ? row('⚙️', T('atf_title'), dueText(a.next_date, a.next_mileage), dueLeft(a.days_left, a.km_left, a.ratio)) : ''}</div>`;
+}
+
 function walletCard(c, i) {
   const f = forecast(c);
   const k = i % 4;
@@ -6541,6 +6560,7 @@ function garageView() {
     <div class="wallet ${many ? 'many' : ''}" id="wallet">${d.cars.map(walletCard).join('')}</div>
     ${many ? `<div class="dots">${d.cars.map((_, i) => `<i class="${i === S.idx ? 'on' : ''}"></i>`).join('')}</div>` : ''}
     <div style="margin-top:12px;"><span class="pill ${f.cls}">${f.pill}</span></div>
+    ${dueBlock(c)}
     ${last ? `<div class="g p mt">
       <div class="kv" style="padding-top:0;"><b style="text-align:left;">${T('last_visit')}</b><span>${dt(last.date)}</span></div>
       <div class="hint">${itemsText(last)}</div>

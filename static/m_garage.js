@@ -93,8 +93,18 @@
     var due = s.f.cls === 'bad';
     h += tile({ icon: 'drop', bg: s.col, title: T('gi_next_change'),
       value: due ? T('change_now') : (c.days_left != null ? T('gi_in_days').replace('{n}', c.days_left) : (c.km_left != null ? num(c.km_left) + ' ' + T('km') : '—')),
-      sub: c.next_date ? dt(c.next_date) : (c.next_mileage ? num(c.next_mileage) + ' ' + T('km') : T('no_forecast')),
+      sub: (c.next_date || c.next_mileage) ? [c.next_date ? dt(c.next_date) : '', c.next_mileage ? num(c.next_mileage) + ' ' + T('km') : ''].filter(Boolean).join(' · ') : T('no_forecast'),
       on: "go('history')", cls: due ? 'gi-alert' : '' });
+    // 1б. масло АКПП — если по машине есть его срок
+    if (c.atf) {
+      var a = c.atf;
+      var aDue = (a.ratio != null && a.ratio >= 1) || (a.days_left != null && a.days_left <= 0) || (a.km_left != null && a.km_left <= 0);
+      var aCol = aDue ? '#FF453A' : ((a.ratio || 0) >= 0.8 ? '#FF9F0A' : '#64D2FF');
+      h += tile({ icon: 'drop', bg: aCol, title: T('atf_title'),
+        value: aDue ? T('change_now') : (a.km_left != null ? '≈ ' + num(a.km_left) + ' ' + T('km') : (a.days_left != null ? T('gi_in_days').replace('{n}', a.days_left) : '—')),
+        sub: [a.next_date ? dt(a.next_date) : '', a.next_mileage ? num(a.next_mileage) + ' ' + T('km') : ''].filter(Boolean).join(' · '),
+        on: "go('history')", cls: aDue ? 'gi-alert' : '' });
+    }
     // 2. записаться
     h += tile({ icon: booked ? 'check' : 'cal', bg: booked ? '#30D158' : '#0A84FF', title: T('gi_book_t'),
       value: booked ? T('booked') : T('gi_book_v'), sub: booked ? '' : esc((c.shop || {}).name || ''),
