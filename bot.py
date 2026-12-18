@@ -941,6 +941,22 @@ def reminder_card_text(item, lang):
         lines.append(f"🛢 {i18n.t('rem_card_last', lang)}: {last}")
     if card["oil"]:
         lines.append(f"🧴 {i18n.t('rem_card_oil', lang)}: {card['oil']}")
+
+    def _due(date_s, km_v):
+        parts = []
+        if date_s:
+            y, m, d = (str(date_s)[:10].split("-") + ["", ""])[:3]
+            parts.append(f"{d}.{m}.{y}" if d else str(date_s))
+        if km_v:
+            parts.append(f"{_fmt_km(km_v)} {km}")
+        return " · ".join(parts)
+    # когда менять: и по дате, и по пробегу — моторное масло и АКПП
+    oil_due = _due(card["next_date"], card["next_mileage"])
+    if oil_due:
+        lines.append(f"🛢 {i18n.t('rem_card_due_oil', lang)}: {oil_due}")
+    atf_due = _due(card["atf_next_date"], card["atf_next_mileage"])
+    if atf_due:
+        lines.append(f"⚙️ {i18n.t('rem_card_due_atf', lang)}: {atf_due}")
     if card["est_km"]:
         lines.append(f"📍 {i18n.t('rem_card_now', lang)}: ≈ {_fmt_km(card['est_km'])} {km}")
     return "\n".join(lines)

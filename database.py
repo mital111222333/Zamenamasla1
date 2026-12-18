@@ -2269,6 +2269,62 @@ def _service_items(h):
     return [i for i in items if isinstance(i, dict)]
 
 
+def _has_engine_oil(h) -> bool:
+    """В записи меняли моторное масло (старые записи без позиций — это замена масла)."""
+    items = _service_items(h)
+    return not items or any(i.get("key") == "fluid_0" for i in items)
+
+
+def _has_atf(h) -> bool:
+    return any(i.get("key") == "fluid_1" for i in _service_items(h))
+
+
+def car_daily_km(history):
+    """Сколько машина проезжает в день: что указал мастер, а если не указывал —
+    по пробегам в истории самой машины (самый старый и самый свежий визит,
+    между ними хотя бы 14 дней). None — оценить нельзя."""
+    daily = next((h.get("daily_km") for h in history if h.get("daily_km")), None)
+    if daily:
+        return daily
+    pts = sorted(((d, h["mileage"]) for h in history
+                  if h.get("mileage") and (d := _day(h.get("change_date")))), key=lambda x: x[0])
+    if len(pts) < 2:
+        return None
+    (d0, km0), (d1, km1) = pts[0], pts[-1]
+    days, km = (d1 - d0).days, km1 - km0
+    if days < 14 or km <= 0:
+        return None
+    v = round(km / days)
+    return v if 1 <= v <= 2000 else None
+
+
+def estimate_km_now(history, today=None):
+    """Примерный пробег на сегодня: последний известный пробег + пробег в день
+    × прошедшие дни. None — если пробег в день не известен и не оценивается."""
+    today = today or datetime.now().date()
+    daily = car_daily_km(history)
+    if not daily:
+        return None
+    last = max((h for h in history if h.get("mileage") and _day(h.get("change_date"))),
+               key=lambda h: (_day(h.get("change_date")), h.get("id") or 0), default=None)
+    if not last:
+        return None
+    return int(last["mileage"] + daily * max(0, (today - _day(last["change_date"])).days))
+
+
+def _due_ratio(start, next_date, next_km, today, est_km):
+    """Доля срока (1.0 = пора менять) от записи start до срока по дате и/или пробегу."""
+    ratio = None
+    d0, d1 = _day(start.get("change_date")) if start else None, _day(next_date)
+    if d0 and d1 and d1 > d0:
+        ratio = (today - d0).days / (d1 - d0).days
+    km0 = (start or {}).get("mileage")
+    if est_km is not None and next_km and km0 and next_km > km0:
+        r2 = (est_km - km0) / (next_km - km0)
+        ratio = r2 if ratio is None else max(ratio, r2)
+    return ratio
+
+
 def car_health(history, today=None):
     """Износ расходников машины: {"est_km": пробег сейчас или None,
     "oil": доля срока масла или None, "items": {ключ: (доля, меняли_здесь)}}.
@@ -2279,11 +2335,7 @@ def car_health(history, today=None):
         return {"est_km": None, "oil": None, "items": {}}
     today = today or datetime.now().date()
     last, first = history[0], history[-1]
-    daily = next((h.get("daily_km") for h in history if h.get("daily_km")), None)
-    last_day = _day(last.get("change_date"))
-    est_km = None
-    if last.get("mileage") and daily and last_day:
-        est_km = last["mileage"] + daily * max(0, (today - last_day).days)
+    est_km = estimate_km_now(history, today)
 
     items = {}
     for key, (km_int, months_int) in SERVICE_INTERVALS.items():
@@ -2297,16 +2349,15 @@ def car_health(history, today=None):
             ratio = max(ratio, (est_km - base["mileage"]) / km_int)
         items[key] = (ratio, done is not None)
 
-    # масло: его срок посчитан в самой записи (next_change_date / next_mileage)
-    oil = None
-    next_day = _day(last.get("next_change_date"))
-    if next_day and last_day and next_day > last_day:
-        oil = (today - last_day).days / (next_day - last_day).days
-    if est_km is not None and last.get("next_mileage") and last.get("mileage") \
-            and last["next_mileage"] > last["mileage"]:
-        km_ratio = (est_km - last["mileage"]) / (last["next_mileage"] - last["mileage"])
-        oil = km_ratio if oil is None else max(oil, km_ratio)
-    return {"est_km": est_km, "oil": oil, "items": items}
+    # масло: его срок посчитан в записи (next_change_date / next_mileage) и
+    # переносится в последнюю запись; отсчёт — от визита, где масло МЕНЯЛИ
+    # (если после него заезжали только за АКПП, срок не «сжимается»)
+    oil_base = next((h for h in history if _has_engine_oil(h)), last)
+    oil = _due_ratio(oil_base, last.get("next_change_date"), last.get("next_mileage"), today, est_km)
+    atf_base = next((h for h in history if _has_atf(h)), None)
+    atf = _due_ratio(atf_base, last.get("atf_next_date"), last.get("atf_next_mileage"), today, est_km) \
+        if atf_base else None
+    return {"est_km": est_km, "oil": oil, "atf": atf, "items": items}
 
 
 def service_recommendation(history, today=None, health=None):
@@ -3750,11 +3801,45 @@ def get_due_reminders():
                    OR (oc.atf_reminder_count > 0 AND oc.atf_reminder_count < ?
                        AND COALESCE(oc.atf_last_reminder_date, '') <= ?))
         """, (today, today, MAX_FOLLOWUP_REMINDERS, followup_cutoff)).fetchall()
+        # по ПРОБЕГУ: машина могла доехать до нужного пробега раньше даты.
+        # Пробег сейчас — оценка по пробегу в день (из истории машины)
+        km_rows = conn.execute(base + """
+            WHERE c.plate_number <> '#SALE'
+              AND oc.id = (SELECT MAX(o2.id) FROM oil_changes o2 WHERE o2.car_id = oc.car_id)
+              AND (COALESCE(oc.next_mileage, 0) > 0 OR COALESCE(oc.atf_next_mileage, 0) > 0)
+        """).fetchall()
+        hist = {}
+        if km_rows:
+            car_ids = sorted({r["car_id"] for r in km_rows})
+            for i in range(0, len(car_ids), 500):
+                part = car_ids[i:i + 500]
+                for h in conn.execute(f"""SELECT id, car_id, change_date, mileage, daily_km FROM oil_changes
+                                           WHERE car_id IN ({",".join("?" * len(part))})""", part).fetchall():
+                    hist.setdefault(h["car_id"], []).append(dict(h))
     out = {}
     for r in oil:
         out[r["id"]] = dict(r, due_oil=True, due_atf=False)
     for r in atf:
         out.setdefault(r["id"], dict(r, due_oil=False))["due_atf"] = True
+    now = datetime.now().date()
+
+    def _repeat_ok(count, last_date):
+        return 0 < (count or 0) < MAX_FOLLOWUP_REMINDERS and (last_date or "") <= followup_cutoff
+    for r in km_rows:
+        est = estimate_km_now(hist.get(r["car_id"], []), now)
+        if est is None:
+            continue
+        due_oil = bool(r["next_mileage"] and est >= r["next_mileage"]) and (
+            (r["status"] == "active" and not (r["reminder_count"] or 0))
+            or (r["status"] in ("active", "booked") and _repeat_ok(r["reminder_count"], r["last_reminder_date"])))
+        atf_count = r["atf_reminder_count"] or 0
+        due_atf = bool(r["atf_next_mileage"] and est >= r["atf_next_mileage"]) and (
+            atf_count == 0 or _repeat_ok(atf_count, r["atf_last_reminder_date"]))
+        if not (due_oil or due_atf):
+            continue
+        item = out.setdefault(r["id"], dict(r, due_oil=False, due_atf=False))
+        item["due_oil"] = item["due_oil"] or due_oil
+        item["due_atf"] = item["due_atf"] or due_atf
     return list(out.values())
 
 
@@ -3815,8 +3900,20 @@ def mark_already_changed_elsewhere(oil_change_id: int):
             nxt = now + timedelta(days=value)
         else:
             nxt = now + relativedelta(months=value)
-        conn.execute("UPDATE oil_changes SET status='active', next_change_date=?, reminder_count=0, "
-                     "last_reminder_date=NULL WHERE id=?", (nxt.strftime("%Y-%m-%d"), oil_change_id))
+        rec = dict(conn.execute("SELECT mileage, next_mileage FROM oil_changes WHERE id=?",
+                                (oil_change_id,)).fetchone())
+        next_km = rec["next_mileage"]
+        if next_km:
+            # пробег тоже переносим: «поменял» сегодня на ≈ текущем пробеге,
+            # следующая — через тот же интервал км (иначе напоминание по
+            # пробегу пришло бы снова сразу же)
+            hist = [dict(h) for h in conn.execute(
+                "SELECT id, change_date, mileage, daily_km FROM oil_changes WHERE car_id=?", (row["car_id"],))]
+            est = estimate_km_now(hist)
+            step = next_km - rec["mileage"] if rec["mileage"] and next_km > rec["mileage"] else None
+            next_km = est + step if est is not None and step else None
+        conn.execute("UPDATE oil_changes SET status='active', next_change_date=?, next_mileage=?, reminder_count=0, "
+                     "last_reminder_date=NULL WHERE id=?", (nxt.strftime("%Y-%m-%d"), next_km, oil_change_id))
         conn.commit()
 
 
@@ -9548,6 +9645,15 @@ def miniapp_garage(telegram_id: int) -> dict:
         km_left = None
         if last and last.get("next_mileage") and health.get("est_km") is not None:
             km_left = last["next_mileage"] - health["est_km"]
+        # масло АКПП: срок хранится в последней записи машины (переносится с визита замены)
+        atf = None
+        if last and (last.get("atf_next_date") or last.get("atf_next_mileage")):
+            atf_day = _day(last.get("atf_next_date"))
+            atf = {"next_date": last.get("atf_next_date"), "next_mileage": last.get("atf_next_mileage"),
+                   "days_left": (atf_day - today).days if atf_day else None,
+                   "km_left": (last["atf_next_mileage"] - health["est_km"])
+                   if last.get("atf_next_mileage") and health.get("est_km") is not None else None,
+                   "ratio": round(health["atf"], 3) if health.get("atf") is not None else None}
         book = []
         for h in history:
             items = [{"key": i.get("key"), "name": i.get("name"), "brand": i.get("brand"), "qty": i.get("qty"),
@@ -9569,6 +9675,7 @@ def miniapp_garage(telegram_id: int) -> dict:
             "days_left": (next_day - today).days if next_day else None,
             "km_left": km_left, "est_km": health.get("est_km"),
             "oil_ratio": round(health["oil"], 3) if health.get("oil") is not None else None,
+            "atf": atf,
             "history": book,
         })
     # сначала те, кому замена нужна раньше
@@ -9672,10 +9779,18 @@ def reminder_card(item: dict, today=None) -> dict:
     if last_day and next_day and next_day > last_day:
         ratio = (today - last_day).days / (next_day - last_day).days
     est_km = km_left = None
-    if item.get("mileage") and item.get("daily_km") and last_day:
-        est_km = item["mileage"] + item["daily_km"] * max(0, (today - last_day).days)
-        if item.get("next_mileage") and item["next_mileage"] > item["mileage"]:
-            km_left = item["next_mileage"] - est_km
+    hist = []
+    if item.get("car_id"):
+        with get_conn() as conn:
+            hist = [dict(h) for h in conn.execute(
+                "SELECT id, change_date, mileage, daily_km FROM oil_changes WHERE car_id=?", (item["car_id"],))]
+    if not hist and item.get("mileage") and last_day:
+        hist = [{"id": item.get("id"), "change_date": item.get("change_date"), "mileage": item["mileage"],
+                 "daily_km": item.get("daily_km")}]
+    est_km = estimate_km_now(hist, today)
+    if est_km is not None and item.get("next_mileage"):
+        km_left = item["next_mileage"] - est_km
+        if item.get("mileage") and item["next_mileage"] > item["mileage"]:
             r2 = (est_km - item["mileage"]) / (item["next_mileage"] - item["mileage"])
             ratio = r2 if ratio is None else max(ratio, r2)
     oil = next((i for i in _service_items(item) if i.get("key") == "fluid_0"), None)
@@ -9689,7 +9804,9 @@ def reminder_card(item: dict, today=None) -> dict:
         oil_text = item["oil_brand"]
     return {"ratio": ratio, "est_km": est_km, "km_left": km_left, "oil": oil_text or None,
             "days_left": (next_day - today).days if next_day else None,
-            "last_date": item.get("change_date"), "last_mileage": item.get("mileage")}
+            "last_date": item.get("change_date"), "last_mileage": item.get("mileage"),
+            "next_date": item.get("next_change_date"), "next_mileage": item.get("next_mileage"),
+            "atf_next_date": item.get("atf_next_date"), "atf_next_mileage": item.get("atf_next_mileage")}
 
 
 def passport_full(token: str):
