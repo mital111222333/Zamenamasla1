@@ -10,7 +10,10 @@ import re
 import secrets
 from urllib.parse import quote
 
-from flask import g, jsonify, make_response, redirect, render_template_string, request
+import hashlib
+import time
+
+from flask import g, jsonify, make_response, redirect, render_template_string, request, session
 
 import apple_theme
 import database as db
@@ -187,6 +190,7 @@ const LANG = {{ lang|tojson }};
 const TX = {
   sent_title: {{ T.reg_sent_title|tojson }}, sent_text: {{ T.reg_sent_text|tojson }},
   ok_title: {{ T.reg_approved_title|tojson }}, ok_text: {{ T.reg_approved_text|tojson }},
+  ok_login: {{ T.reg_approved_login|tojson }},
   no_title: {{ T.reg_rejected_title|tojson }}, no_text: {{ T.reg_rejected_text|tojson }},
   exp_title: {{ T.reg_expired_title|tojson }}, exp_text: {{ T.reg_expired_text|tojson }},
   e_shop_name: {{ T.reg_err_shop_name|tojson }}, e_owner_name: {{ T.reg_err_owner_name|tojson }},
@@ -293,9 +297,21 @@ function showStatus(d) {
   }
   stopPoll();
   if (st === 'pending') showDone('📨', TX.sent_title, TX.sent_text, false, false);
-  else if (st === 'approved') showDone('🎉', TX.ok_title, TX.ok_text, true, false);
+  else if (st === 'approved') { showDone('🎉', TX.ok_title, TX.ok_text, true, false); enterPanel(); }
   else if (st === 'rejected') showDone('✖️', TX.no_title, TX.no_text, false, false);
   else showDone('⌛', TX.exp_title, TX.exp_text, false, true);
+}
+// точка подключена — входим в панель сами, без ввода пароля (один раз, в течение суток)
+let entering = false;
+async function enterPanel() {
+  if (entering || !regToken) return;
+  entering = true;
+  try {
+    const res = await fetch('/api/register/enter', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ t: regToken }) });
+    const d = await res.json();
+    if (d.ok) { location.href = d.redirect || '/'; return; }
+  } catch (e) {}
+  document.getElementById('doneText').textContent = TX.ok_login;
 }
 async function poll() {
   if (!regToken) return;
@@ -664,6 +680,93 @@ def api_register_status():
     return jsonify(_reg_status_payload(req))
 
 
+# ---------- Вход без пароля сразу после подключения ----------
+# 1) Сайт, где заполняли форму, знает секретный token заявки — как только точка
+#    подключена, он один раз (в течение суток) входит в панель сам.
+# 2) В сообщении Telegram — ссылка /go/<ключ> на 7 дней: открыл — и ты в панели.
+#    Пароль из того же сообщения остаётся для входа с других устройств.
+
+GO_LINK_DAYS = 7
+
+
+def _go_hash(key: str) -> str:
+    return hashlib.sha256(("oilbook-go:" + (key or "")).encode("utf-8")).hexdigest()
+
+
+def _go_link(req_id: int) -> str:
+    key = secrets.token_urlsafe(24)
+    db.set_registration_go(req_id, _go_hash(key), GO_LINK_DAYS)
+    return (PUBLIC_URL.rstrip("/") if PUBLIC_URL else "") + "/go/" + key
+
+
+def _start_shop_session(shop: dict):
+    """То же, что успешный вход по логину и паролю владельца точки."""
+    from webapp import _pw_fingerprint
+    session.clear()
+    session["shop_id"] = shop["id"]
+    session["role"] = shop["role"]
+    session["username"] = shop["username"]
+    session["shop_name"] = shop.get("shop_name") or shop["username"]
+    session["is_employee"] = False
+    session["pwf"] = _pw_fingerprint(shop.get("password_hash"))
+    session["login_at"] = int(time.time())
+    session.permanent = True
+
+
+def _shop_for_autologin(req):
+    shop = db.get_shop(req["shop_id"]) if req and req.get("shop_id") else None
+    if not shop or shop.get("role") != "shop" or not shop.get("is_active"):
+        return None
+    return shop
+
+
+@app.route("/api/register/enter", methods=["POST"])
+def api_register_enter():
+    if security.rate_hit("reg_enter", _client_ip(), 20, 600):
+        return jsonify({"ok": False}), 429
+    data = request.get_json(force=True, silent=True) or {}
+    req = db.get_registration_by_token(str(data.get("t") or "").strip())
+    if not req or req.get("status") != "approved":
+        return jsonify({"ok": False}), 404
+    shop = _shop_for_autologin(req)
+    if not shop or not db.take_site_login(req["id"]):
+        return jsonify({"ok": False, "login": "/login?lang=" + (req.get("language") or "ru")}), 403
+    _start_shop_session(shop)
+    return jsonify({"ok": True, "redirect": "/"})
+
+
+GO_PAGE = """<!DOCTYPE html><html lang="{{ lang }}"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="robots" content="noindex">
+<title>OilBook</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
+font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#0A2540;color:#fff;text-align:center}
+.b{padding:24px}button,a{display:inline-block;margin-top:18px;padding:14px 28px;border-radius:14px;border:0;
+background:#3b82f6;color:#fff;font-size:17px;font-weight:600;text-decoration:none}</style></head><body><div class="b">
+{% if ok %}<form method="post" id="f"><div>{{ wait }}</div><button type="submit">{{ btn }}</button></form>
+<script>document.getElementById('f').submit()</script>
+{% else %}<div>{{ msg }}</div><a href="/login?lang={{ lang }}">{{ btn }}</a>{% endif %}</div></body></html>"""
+
+
+@app.route("/go/<key>", methods=["GET", "POST"])
+def go_login(key):
+    """Ссылка входа из Telegram. GET только показывает страницу, вход — POST
+    (его отправляет сама страница): так предпросмотр ссылок не входит вместо человека."""
+    if security.rate_hit("reg_go", _client_ip(), 20, 600):
+        return "Too many requests", 429
+    req = db.get_registration_by_go(_go_hash(key))
+    shop = _shop_for_autologin(req)
+    lang = (req or {}).get("language") or "uz"
+    T = i18n.get_texts(lang)
+    if request.method == "POST" and shop:
+        _start_shop_session(shop)
+        return redirect("/")
+    resp = make_response(render_template_string(
+        GO_PAGE, ok=bool(shop), lang=lang, wait=T["reg_go_wait"], msg=T["reg_go_expired"],
+        btn=T["reg_go_btn"] if shop else T["reg_approved_btn"]))
+    resp.headers["Cache-Control"] = "no-store"
+    resp.headers["Referrer-Policy"] = "no-referrer"
+    return resp
+
+
 def _reg_admin_text(req: dict) -> str:
     tg = f"@{req['tg_username']}" if req.get("tg_username") else "без @username"
     same = ""
@@ -722,6 +825,43 @@ def reg_notify_admin(req: dict, auto: bool = False):
     return res
 
 
+def reg_notify_stalled() -> int:
+    """Форму заполнили, а Telegram не подтвердили за 10 минут — администратору
+    имя и номер, чтобы позвонить и помочь закончить. Каждой заявке — один раз."""
+    if not ADMIN_TELEGRAM_ID:
+        return 0
+    sent = 0
+    for req in db.stalled_registrations(10):
+        if req.get("tg_id"):
+            step = "бот открыл, но номер не отправил"
+        else:
+            step = "Telegram-бот не открыл"
+        lines = [f"⏳ Незаконченная регистрация №{req['id']} — {step}", "",
+                 f"Точка: {req['shop_name']}",
+                 f"Владелец: {req.get('owner_name') or '—'}",
+                 f"Город: {req.get('city') or '—'}",
+                 f"Телефон: {req.get('phone') or '—'}",
+                 f"Язык: {(req.get('language') or 'ru').upper()}"] + _reg_source_line(req) + _reg_ref_line(req)
+        lines += ["", "Позвоните и помогите закончить: заявка ждёт сутки, человеку нужно только открыть "
+                      "бот по ссылке на сайте и нажать «Отправить номер»."]
+        # отметку ставим и при неудаче отправки — иначе каждые 5 минут повтор
+        db.mark_registration_stall_notified(req["id"])
+        res = _tg_api("sendMessage", {"chat_id": ADMIN_TELEGRAM_ID, "text": "\n".join(lines),
+                                      "disable_web_page_preview": "true"})
+        if res:
+            sent += 1
+    return sent
+
+
+def reg_notify_location(shop: dict, lat: float, lon: float):
+    """Точка уже подключена и прислала локацию — администратору метка на карте."""
+    if not ADMIN_TELEGRAM_ID:
+        return
+    _tg_api("sendMessage", {"chat_id": ADMIN_TELEGRAM_ID, "disable_web_page_preview": "true",
+                            "text": f"📍 Точка «{shop.get('shop_name') or shop.get('username')}» прислала локацию: "
+                                    f"{_reg_map_link({'lat': lat, 'lon': lon})}"})
+
+
 def reg_decide(req_id: int, approve: bool, auto: bool = False) -> dict:
     """Единое решение по заявке — и из админки, и из кнопок в Telegram."""
     r = db.approve_registration(req_id) if approve else db.reject_registration(req_id)
@@ -750,11 +890,10 @@ def reg_decide(req_id: int, approve: bool, auto: bool = False) -> dict:
     if req.get("tg_id"):
         lang = req.get("language") or "ru"
         if approve:
-            link = (PUBLIC_URL.rstrip("/") + "/login") if PUBLIC_URL else "/login"
-            if lang == "uz":
-                link += "?lang=uz"
+            # ссылка входа одним нажатием (на GO_LINK_DAYS дней); пароль ниже — для других устройств
+            link = _go_link(req["id"]) if shop else ((PUBLIC_URL.rstrip("/") if PUBLIC_URL else "") + "/login")
             text = i18n.t("reg_bot_approved", lang, shop=req["shop_name"], date=_fmt_day(shop.get("paid_until")),
-                          login=req["username"], link=link)
+                          days=db.trial_days(), login=req["username"], link=link)
             if req.get("auto_creds") and shop:
                 # короткая форма: пароль в заявке случайный и нигде не сохранён —
                 # задаём новый и отправляем только владельцу в его Telegram
@@ -764,7 +903,8 @@ def reg_decide(req_id: int, approve: bool, auto: bool = False) -> dict:
         else:
             text = i18n.t("reg_bot_rejected", lang, shop=req["shop_name"])
         # убираем кнопку «Поделиться номером», если она ещё висит
-        _tg_api("sendMessage", {"chat_id": req["tg_id"], "text": text,
+        # без предпросмотра: в тексте личная ссылка входа
+        _tg_api("sendMessage", {"chat_id": req["tg_id"], "text": text, "disable_web_page_preview": "true",
                                 "reply_markup": json.dumps({"remove_keyboard": True})})
     return r
 

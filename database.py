@@ -8488,7 +8488,7 @@ def course_progress(shop_id: int, user_key: str) -> dict:
 # напоминания, блокировка и оплата работают так же, как у всех точек.
 
 REG_TRIAL_DAYS = 3
-REG_CODE_TTL_MIN = 120          # сколько ждём подтверждения Telegram
+REG_CODE_TTL_MIN = 24 * 60      # сколько ждём подтверждения Telegram (сутки: после звонка можно закончить)
 REG_MAX_PER_IP_DAY = 3          # защита от массовых заявок
 
 
@@ -8533,7 +8533,15 @@ def _migrate_registration(conn):
         if col not in reg_cols:
             conn.execute(f"ALTER TABLE registration_requests ADD COLUMN {col} "
                          f"{'INTEGER DEFAULT 0' if col == 'auto_creds' else 'TEXT'}")
+    # stall_notified — администратору уже сообщили, что человек застрял на шаге Telegram;
+    # go_hash/go_until — ссылка входа одним нажатием из Telegram (храним только хэш);
+    # site_login_used — сайт, где заполняли форму, уже вошёл в панель сам (один раз)
+    for col, ddl in {"stall_notified": "INTEGER DEFAULT 0", "go_hash": "TEXT", "go_until": "TEXT",
+                     "site_login_used": "INTEGER DEFAULT 0"}.items():
+        if col not in reg_cols:
+            conn.execute(f"ALTER TABLE registration_requests ADD COLUMN {col} {ddl}")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_reg_status ON registration_requests(status, created_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_reg_go ON registration_requests(go_hash)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_reg_code ON registration_requests(code, status)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_reg_tg ON registration_requests(tg_id, status)")
     conn.commit()
@@ -8646,8 +8654,9 @@ def reg_bind_telegram(code: str, tg_id: int, tg_username: str = None, tg_name: s
 
 @_serialized
 def reg_set_contact(tg_id: int, phone: str) -> dict:
-    """Шаг 2 в боте: человек поделился своим номером → дальше бот просит
-    локацию точки. {"ok": True, "req": ...} или
+    """Шаг 2 в боте (последний обязательный): человек поделился своим номером →
+    заявка готова к подключению (status='pending'). Локацию точки бот просит
+    уже после подключения, по желанию. {"ok": True, "req": ...} или
     {"ok": False, "error": "no_request" | "phone_used" | "tg_used"}."""
     digits = _phone_digits(phone)
     with get_conn() as conn:
@@ -8664,7 +8673,8 @@ def reg_set_contact(tg_id: int, phone: str) -> dict:
                                   (row["id"],)).fetchall():
             if _phone_digits(other["tg_phone"]) == digits:
                 return {"ok": False, "error": "phone_used", "req": dict(row)}
-        conn.execute("UPDATE registration_requests SET tg_phone=? WHERE id=?", ("+" + digits, row["id"]))
+        conn.execute("UPDATE registration_requests SET tg_phone=?, status='pending', "
+                     "confirmed_at=datetime('now','localtime') WHERE id=?", ("+" + digits, row["id"]))
         conn.commit()
         return {"ok": True, "req": dict(conn.execute("SELECT * FROM registration_requests WHERE id=?",
                                                      (row["id"],)).fetchone())}
@@ -8696,6 +8706,80 @@ def reg_set_location(tg_id: int, lat: float, lon: float) -> dict:
         conn.commit()
         return {"ok": True, "req": dict(conn.execute("SELECT * FROM registration_requests WHERE id=?",
                                                      (row["id"],)).fetchone())}
+
+
+@_serialized
+def shop_location_from_tg(tg_id: int, lat: float, lon: float):
+    """Локация после подключения: человек прислал её боту по просьбе (или позже
+    сам). Пишется в точку из его последней одобренной заявки, если у точки
+    локации ещё нет. Возвращает точку или None."""
+    try:
+        lat, lon = float(lat), float(lon)
+    except (TypeError, ValueError):
+        return None
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return None
+    with get_conn() as conn:
+        row = conn.execute("SELECT shop_id FROM registration_requests WHERE tg_id=? AND status='approved' "
+                           "AND shop_id IS NOT NULL ORDER BY id DESC LIMIT 1", (tg_id,)).fetchone()
+        if not row:
+            return None
+        cur = conn.execute("UPDATE shops SET lat=?, lon=? WHERE id=? AND lat IS NULL", (lat, lon, row["shop_id"]))
+        conn.execute("UPDATE registration_requests SET lat=?, lon=? WHERE tg_id=? AND shop_id=? AND lat IS NULL",
+                     (lat, lon, tg_id, row["shop_id"]))
+        conn.commit()
+        if not cur.rowcount:
+            return None
+        shop = conn.execute("SELECT * FROM shops WHERE id=?", (row["shop_id"],)).fetchone()
+        return dict(shop) if shop else None
+
+
+def set_registration_go(req_id: int, go_hash: str, days: int = 7):
+    with get_conn() as conn:
+        conn.execute("UPDATE registration_requests SET go_hash=?, go_until=datetime('now','localtime',?) "
+                     "WHERE id=?", (go_hash, f"+{int(days)} days", req_id))
+        conn.commit()
+
+
+def get_registration_by_go(go_hash: str):
+    """Заявка по ссылке входа из Telegram — только одобренная и пока ссылка не истекла."""
+    if not go_hash:
+        return None
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM registration_requests WHERE go_hash=? AND status='approved' "
+                           "AND shop_id IS NOT NULL AND go_until > datetime('now','localtime')",
+                           (go_hash,)).fetchone()
+        return dict(row) if row else None
+
+
+@_serialized
+def take_site_login(req_id: int, hours: int = 24) -> bool:
+    """Сайт, на котором заполняли форму, входит в панель сам — один раз и не
+    позже чем через сутки после подключения."""
+    with get_conn() as conn:
+        cur = conn.execute("UPDATE registration_requests SET site_login_used=1 WHERE id=? AND status='approved' "
+                           "AND shop_id IS NOT NULL AND COALESCE(site_login_used, 0)=0 "
+                           "AND decided_at > datetime('now','localtime',?)", (req_id, f"-{int(hours)} hours"))
+        conn.commit()
+        return cur.rowcount == 1
+
+
+def stalled_registrations(min_age_min: int = 10) -> list:
+    """Заявки, где форму заполнили, а Telegram так и не подтвердили — о них
+    администратору приходит сообщение с номером, чтобы позвонить."""
+    with get_conn() as conn:
+        _expire_old_registrations(conn)
+        conn.commit()
+        return [dict(r) for r in conn.execute(
+            "SELECT * FROM registration_requests WHERE status='new' AND COALESCE(stall_notified, 0)=0 "
+            "AND created_at < datetime('now','localtime',?) ORDER BY id",
+            (f"-{int(min_age_min)} minutes",)).fetchall()]
+
+
+def mark_registration_stall_notified(req_id: int):
+    with get_conn() as conn:
+        conn.execute("UPDATE registration_requests SET stall_notified=1 WHERE id=?", (req_id,))
+        conn.commit()
 
 
 def reg_location_in_uz(lat, lon) -> bool:

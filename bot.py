@@ -1351,21 +1351,52 @@ async def registration_contact(update: Update, context: ContextTypes.DEFAULT_TYP
         key = "reg_bot_phone_used" if r["error"] == "phone_used" else "reg_bot_tg_used"
         await update.message.reply_text(i18n.t(key, lang), reply_markup=ReplyKeyboardRemove())
         return
+    # Номер подтверждён — это последний обязательный шаг: точка подключается
+    # сразу (форма + Telegram + свой номер). Локацию просим уже после, по желанию.
+    if not await _reg_auto_connect(update, r["req"], lang):
+        return
     kb = ReplyKeyboardMarkup([[KeyboardButton(i18n.t("reg_bot_location_btn", lang), request_location=True)]],
                              resize_keyboard=True, one_time_keyboard=True)
-    await update.message.reply_text(i18n.t("reg_bot_location", lang), reply_markup=kb)
+    await update.message.reply_text(i18n.t("reg_bot_location_later", lang), reply_markup=kb)
+
+
+async def _reg_auto_connect(update: Update, req: dict, lang: str) -> bool:
+    """Создаёт точку по подтверждённой заявке; логин, пароль и ссылку входа
+    reg_decide присылает человеку сам. False — не вышло, заявка ждёт администратора."""
+    try:
+        await asyncio.to_thread(webapp.reg_notify_admin, req, True)
+    except Exception as e:
+        logger.error(f"Не удалось уведомить администратора о заявке {req['id']}: {e}")
+    dec = await asyncio.to_thread(webapp.reg_decide, req["id"], True, True)
+    if not dec.get("ok"):
+        # например, логин успел занять кто-то другой — заявка остаётся на ручное решение
+        await update.message.reply_text(i18n.t("reg_bot_sent", lang), reply_markup=ReplyKeyboardRemove())
+        logger.error(f"Автоподключение заявки {req['id']} не удалось: {dec.get('error')}")
+        return False
+    return True
 
 
 async def registration_location(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Локация точки — кнопкой (где человек сейчас) или через 📎 → Геопозиция."""
+    """Локация точки — кнопкой (где человек сейчас) или через 📎 → Геопозиция.
+    Обычно приходит уже после подключения (по желанию) и пишется в точку."""
     msg = update.message
     loc = msg.location if msg else None
     if not loc:
         return
     user = update.effective_user
     r = await asyncio.to_thread(db.reg_set_location, user.id, loc.latitude, loc.longitude)
-    if not r["ok"] and r["error"] in ("no_request", "bad_location"):
-        return  # локацию прислали не в рамках регистрации — молча пропускаем
+    if not r["ok"] and r["error"] == "no_request":
+        shop = await asyncio.to_thread(db.shop_location_from_tg, user.id, loc.latitude, loc.longitude)
+        if shop:
+            lang = shop.get("language") or "ru"
+            await msg.reply_text(i18n.t("reg_bot_location_saved", lang), reply_markup=ReplyKeyboardRemove())
+            try:
+                await asyncio.to_thread(webapp.reg_notify_location, shop, loc.latitude, loc.longitude)
+            except Exception as e:
+                logger.warning(f"Не удалось сообщить администратору о локации точки {shop['id']}: {e}")
+        return  # иначе локацию прислали не в рамках регистрации — молча пропускаем
+    if not r["ok"] and r["error"] == "bad_location":
+        return
     lang = ((r.get("req") or {}).get("language")) or "ru"
     if not r["ok"]:
         if r["error"] == "need_phone":
@@ -1375,18 +1406,16 @@ async def registration_location(update: Update, context: ContextTypes.DEFAULT_TY
         else:
             await msg.reply_text(i18n.t("reg_bot_tg_used", lang), reply_markup=ReplyKeyboardRemove())
         return
-    # Автоподключение: все проверки пройдены (форма, Telegram, номер, локация) —
-    # создаём точку сразу, без ожидания решения администратора.
-    req = r["req"]
+    # старая заявка (номер прислан до обновления, ждала локацию) — подключаем
+    await _reg_auto_connect(update, r["req"], lang)
+
+
+async def check_stalled_registrations(context: ContextTypes.DEFAULT_TYPE):
+    """Каждые 5 минут: кто заполнил форму, но не подтвердил Telegram — администратору."""
     try:
-        await asyncio.to_thread(webapp.reg_notify_admin, req, True)
+        await asyncio.to_thread(webapp.reg_notify_stalled)
     except Exception as e:
-        logger.error(f"Не удалось уведомить администратора о заявке {req['id']}: {e}")
-    dec = await asyncio.to_thread(webapp.reg_decide, req["id"], True, True)
-    if not dec.get("ok"):
-        # например, логин успел занять кто-то другой — заявка остаётся на ручное решение
-        await msg.reply_text(i18n.t("reg_bot_sent", lang), reply_markup=ReplyKeyboardRemove())
-        logger.error(f"Автоподключение заявки {req['id']} не удалось: {dec.get('error')}")
+        logger.warning(f"Незаконченные регистрации: {e}")
 
 
 async def registration_decide_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1655,6 +1684,7 @@ def main():
     job_queue.run_repeating(check_supplier_debts, interval=3600, first=120)
     job_queue.run_repeating(check_subscription_notices, interval=3600, first=150)
     job_queue.run_repeating(check_document_reminders, interval=3600, first=180)
+    job_queue.run_repeating(check_stalled_registrations, interval=300, first=200)
     # 1:00 по времени сервера (обычно UTC) — около 6 утра в Узбекистане, тихий час
     job_queue.run_daily(send_daily_backup, time=dtime(hour=1, minute=0))
     # 4:00 UTC = 9:00 по Ташкенту; внутри проверяется, что сегодня понедельник
