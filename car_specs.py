@@ -1,6 +1,10 @@
 """Справочник масел и жидкостей для подбора по модели (сгенерирован из
 Spravochnik_masel_i_zhidkostey-11.xlsx). Не редактировать вручную —
 править справочник и пересобрать файл.
+
+ВНИМАНИЕ: карточки 4, 26-30, 32, 37-39 и 44 исправлены прямо здесь
+2026-12-19, в основном по руководствам производителей. В Excel этих правок
+нет: до пересборки их нужно перенести туда, иначе они пропадут.
 """
 
 CAR_SPECS = [
@@ -80,8 +84,8 @@ CAR_SPECS = [
   "brand": "Chevrolet",
   "model": "Spark / Ravon R2",
   "engine": "B10D1 (1.0L) / B12D1 (1.25L)",
-  "oil_vol": "3.2 л",
-  "liters": 3.2,
+  "oil_vol": "3.75 л (1.25L B12D1)\n≈3.2 л (1.0L B10D1; не подтверждено — сверять по щупу)",
+  "liters": 3.75,
   "approval": "API SN / SP; GM dexos2 или dexos1 — строго по руководству Spark / Ravon R2",
   "visc": "5W-30",
   "visc_list": [
@@ -582,8 +586,8 @@ CAR_SPECS = [
   "brand": "Kia",
   "model": "Kia K5 / Hyundai Sonata",
   "engine": "G4KN (2.5L Smartstream) / G4NA / G4KM (2.0L MPI/GDI)",
-  "oil_vol": "≈5.0–5.8 л (2.5L Smartstream; источники расходятся — сверять по щупу)\n4.0–4.3 л (2.0L)",
-  "liters": 5.3,
+  "oil_vol": "5.8 л (2.5L Smartstream; K5 2020 г. — 5.6 л)\n4.0 л (2.0L)",
+  "liters": 5.8,
   "approval": "API SP / ILSAC GF-6 (Для 2.5 Smartstream) API SN / SP (Для 2.0)",
   "visc": "0W-20 (2.5 Smartstream)\n5W-30 (2.0L)",
   "visc_list": [
@@ -591,8 +595,8 @@ CAR_SPECS = [
    "5W-30"
   ],
   "visc_hot": [],
-  "trans": "АКПП (6/8-ст): 4.0–4.5 л (частичная) / 8.0 л (полная)",
-  "trans_spec": "АКПП (6-ст): Hyundai ATF SP-IV\nАКПП (8-ст): Hyundai ATF SP-IV-RR",
+  "trans": "АКПП (6/8-ст): 4.0–4.5 л (частичная) / 6.5 л (2.5L, полная) / 6.7 л (2.0L, полная)",
+  "trans_spec": "АКПП: Hyundai ATF SP4M-1 или SP-IV — по году выпуска, сверять с мануалом",
   "brake": "DOT 4 / DOT 4 LV (0.8 л)",
   "coolant": "G12+ / Pink LLC (~7.5 л)",
   "approx": False,
@@ -603,8 +607,8 @@ CAR_SPECS = [
   "cat": "Японские и корейские",
   "brand": "Kia",
   "model": "Kia Sportage / Hyundai Tucson",
-  "engine": "G4NA / G4NL (2.0L) / G4FP (1.6 Turbo)",
-  "oil_vol": "4.0–4.3 л (2.0L)\n4.8 л (1.6T)",
+  "engine": "G4NA / G4NL (2.0L) / G4FJ / G4FP (1.6 Turbo) / 2.5L Smartstream",
+  "oil_vol": "4.0–4.3 л (2.0L)\n4.0 л (1.6T до 2021 г.)\n4.8 л (1.6T с 2022 г.)\n5.8 л (2.5L)",
   "liters": 4.0,
   "approval": "API SP / ILSAC GF-6 / ACEA C5 (1.6T)",
   "visc": "0W-20 / 5W-30",
@@ -613,8 +617,8 @@ CAR_SPECS = [
    "5W-30"
   ],
   "visc_hot": [],
-  "trans": "АКПП (6-ст): 4.0 л\nРобот\n7DCT: 2.0 л\nРаздатка /\nЗадний мост: по 0.6 л",
-  "trans_spec": "АКПП: ATF SP-IV\n7DCT: DCTF 70W\nПолный привод: 75W-90 GL-5",
+  "trans": "АКПП: 4.0 л (частичная) / 6.5–6.7 л (полная, Tucson NX4)\nРобот\n7DCT: 2.0 л\nРаздатка /\nЗадний мост: по 0.6 л",
+  "trans_spec": "АКПП: ATF SP-IV (NX4: SP4M-1)\n7DCT: DCTF 70W\nПолный привод: 75W-90 GL-5",
   "brake": "DOT 4 (0.8 л)",
   "coolant": "G12+ (~7.0 л)",
   "approx": False,
@@ -625,8 +629,8 @@ CAR_SPECS = [
   "cat": "Японские и корейские",
   "brand": "Toyota",
   "model": "Toyota Camry 50 / 55 / 70 / 80",
-  "engine": "2AR-FE (2.5L) / A25A-FKS (2.5L) / 2GR-FE (3.5L V6)",
-  "oil_vol": "4.4 л (2.5L 2AR)\n4.5 л (2.5L A25A)\n6.1 л (3.5L V6)",
+  "engine": "2AR-FE (2.5L) / A25A-FKS (2.5L) / 2GR-FE (3.5L V6 Camry 50) / 2GR-FKS (3.5L V6 Camry 70)",
+  "oil_vol": "4.4 л (2.5L 2AR)\n4.5 л (2.5L A25A)\n6.1 л (3.5L V6 Camry 50)\n5.5 л (3.5L V6 Camry 70)",
   "liters": 4.4,
   "approval": "API SP / ILSAC GF-6A",
   "visc": "0W-20 (Camry 70/80; допускается 0W-16 для A25A-FKS)\n5W-30 (Camry 50/55)",
@@ -636,10 +640,10 @@ CAR_SPECS = [
    "5W-30"
   ],
   "visc_hot": [],
-  "trans": "АКПП (6/8-ст): 3.5–4.5 л (частичная) / 7.5–9.5 л (полная)",
+  "trans": "АКПП (6/8-ст): 3.5–4.5 л (частичная) / 6.5–7.5 л (полная)",
   "trans_spec": "АКПП: Toyota ATF WS",
   "brake": "DOT 4 / Toyota DOT 4 (0.8 л)",
-  "coolant": "Toyota Super Long Life Coolant (Pink) (~8.0 л)",
+  "coolant": "Toyota Super Long Life Coolant (Pink) (~6.6–7.3 л; V6 ~8.6–8.8 л)",
   "approx": False,
   "aliases": "camry,камри"
  },
@@ -648,9 +652,9 @@ CAR_SPECS = [
   "cat": "Японские и корейские",
   "brand": "Toyota",
   "model": "Toyota Prado (120 / 150)",
-  "engine": "2TR-FE (2.7L) / 1GR-FE (4.0L V6) / 1KD-FTV (3.0L Diesel)",
-  "oil_vol": "5.8 л (2.7L)\n6.2 л (4.0L V6)\n7.5 л (3.0L Diesel)",
-  "liters": 5.8,
+  "engine": "2TR-FE (2.7L) / 1GR-FE (4.0L V6) / 1KD-FTV (3.0L Diesel) / 1GD-FTV (2.8L Diesel)",
+  "oil_vol": "5.7 л (2.7L Prado 120)\n5.6 л (2.7L Prado 150)\n5.2 л (4.0L V6 Prado 120)\n6.2 л (4.0L V6 Prado 150)\n7.4 л (3.0L Diesel Prado 120)\n7.0 л (3.0L Diesel Prado 150)\n7.7 л (2.8L Diesel Prado 150)",
+  "liters": 5.6,
   "approval": "Бензин: API SP / ILSAC GF-6A\nДизель 1KD-FTV: ACEA C2 (версии с сажевым фильтром DPF); без DPF — API CF-4 / ACEA B1 (по мануалу)",
   "visc": "5W-30 / 0W-20 (2.7L/4.0L)\n5W-30 (Дизель)",
   "visc_list": [
@@ -660,20 +664,20 @@ CAR_SPECS = [
   "visc_hot": [
    "5W-40"
   ],
-  "trans": "АКПП (4/5/6-ст): 4.0–5.0 л (частичная)\nРаздатка: 1.4 л\nПередний/Задний мост: 1.5 л / 2.7 л",
+  "trans": "АКПП (4/5/6-ст): 4.0–5.0 л (частичная) / 8.5–10.6 л (полная)\nРаздатка: 1.4 л\nПередний/Задний мост: 1.5 л / 2.7 л",
   "trans_spec": "АКПП: Toyota ATF WS (или T-IV на старых 4-ст)\nРаздатка/Мосты: 75W-85 / 80W-90 GL-5",
   "brake": "DOT 4 (1.0 л)",
   "coolant": "Toyota SLLC Pink (~10–12 л)",
   "approx": False,
-  "aliases": "prado,прадо"
+  "aliases": "prado,прадо,land cruiser prado,ленд крузер прадо"
  },
  {
   "id": 30,
   "cat": "Японские и корейские",
   "brand": "Toyota",
   "model": "Toyota Land Cruiser 200 / 300",
-  "engine": "1UR-FE (4.6L V8) / 1VD-FTV (4.5L V8 Diesel) / V35A-FTS (3.5L V6 Twin-Turbo LC300)",
-  "oil_vol": "7.5 л (4.6L V8)\n9.2 л (4.5L V8 D)\n7.3 л (3.5L TT LC300)",
+  "engine": "1UR-FE (4.6L V8) / 1VD-FTV (4.5L V8 Diesel) / 1GR-FE (4.0L V6) / V35A-FTS (3.5L V6 Twin-Turbo LC300) / F33A-FTV (3.3L Diesel LC300)",
+  "oil_vol": "7.5 л (4.6L V8 до 2020 г.)\n8.0 л (4.6L V8 с 2020 г.)\n9.2 л (4.5L V8 D)\n6.1 л (4.0L V6)\n7.3 л (3.5L TT LC300)\n6.6 л (3.3L Diesel LC300)",
   "liters": 7.5,
   "approval": "LC300 (V35A): API SP / ILSAC GF-6A\nLC200 4.6 V8: API SN / SP, ILSAC\nLC200 дизель 1VD-FTV: ACEA C2 (версии с сажевым фильтром DPF); без DPF — API CF-4 / ACEA B1 (по мануалу)",
   "visc": "0W-20 (LC300)\n5W-30 (LC200 Бензин/Дизель)",
@@ -684,7 +688,7 @@ CAR_SPECS = [
   "visc_hot": [
    "5W-40"
   ],
-  "trans": "АКПП (6/10-ст): 5.0–6.0 л (частичная) / 10–12 л (полная)\nРаздатка/Мосты: по 1.5–2.5 л",
+  "trans": "АКПП (6/10-ст): 5.0–6.0 л (частичная) / 10–12 л (полная)\nРаздатка: 1.45 л (LC200) / 1.79 л (LC300)\nПередний мост: 1.9 л (LC200) / 1.2–1.3 л (LC300)\nЗадний мост: 4.15–4.2 л (LC200) / 4.9–5.5 л (LC300)",
   "trans_spec": "АКПП: Toyota ATF WS (LC200/300)\nМосты/Раздатка: 75W / 75W-85 GL-5",
   "brake": "DOT 4 / DOT 4 LV (1.2 л)",
   "coolant": "Toyota SLLC Pink (~13–16 л)",
@@ -719,8 +723,8 @@ CAR_SPECS = [
   "cat": "Японские и корейские",
   "brand": "Hyundai",
   "model": "Hyundai Elantra (AD / CN7)",
-  "engine": "1.6L Gamma (G4FG) / 1.6L Smartstream (G4FL) / 2.0L Nu (G4NA)",
-  "oil_vol": "3.6 л (1.6)\n4.0 л (2.0)",
+  "engine": "1.6L Gamma (G4FG) / 1.6L Smartstream (G4FL) / 2.0L Nu (G4NA) / 1.6 Turbo",
+  "oil_vol": "3.6 л (1.6 Gamma)\n3.8 л (1.6 Smartstream)\n4.0 л (2.0 AD)\n4.3 л (2.0 CN7)\n4.8 л (1.6T CN7)",
   "liters": 3.6,
   "approval": "API SN / SP, ILSAC GF-5/GF-6",
   "visc": "5W-30 (0W-20 для Smartstream)",
@@ -731,8 +735,8 @@ CAR_SPECS = [
   "visc_hot": [
    "5W-40"
   ],
-  "trans": "МКПП (6-ст): ≈1.9 л\nАКПП (6-ст): 4.0 л (частичная) / 7.3 л (полная)",
-  "trans_spec": "МКПП: 75W-85 GL-4\nАКПП: Hyundai ATF SP-IV\nIVT (вариатор CN7 1.6): спец. жидкость Hyundai — по мануалу",
+  "trans": "МКПП (6-ст): 1.5–1.6 л (CN7)\nАКПП (6-ст): 4.0 л (частичная) / 7.3–7.5 л (полная)\nIVT (CN7): 6.5 л (полная)",
+  "trans_spec": "МКПП: CN7 — 70W GL-4; AD — 75W-85 GL-4\nАКПП: Hyundai ATF SP-IV (CN7: SP4M-1)\nIVT (вариатор CN7): Hyundai SP-CVT1",
   "brake": "DOT 4 (0.8 л)",
   "coolant": "G12+ / Crown LLC A-110 (~6.0 л)",
   "approx": False,
@@ -835,8 +839,8 @@ CAR_SPECS = [
   "brand": "Toyota",
   "model": "Toyota Corolla (E150 / E170 / E210)",
   "engine": "1.6L (1ZR-FE) / 1.8L (2ZR-FE) / 2.0L (M20A-FKS)",
-  "oil_vol": "≈4.0 л (1.6/1.8)\n≈4.5 л (2.0)",
-  "liters": 4.0,
+  "oil_vol": "4.2 л (1.6/1.8)\n4.6 л (2.0)",
+  "liters": 4.2,
   "approval": "API SN / SP, ILSAC GF-5/GF-6A",
   "visc": "0W-20 / 5W-30 (0W-16 допускается для M20A-FKS)",
   "visc_list": [
@@ -845,8 +849,8 @@ CAR_SPECS = [
    "5W-30"
   ],
   "visc_hot": [],
-  "trans": "CVT (K120 / K313): частичная замена ≈3.5–4.0 л\nМКПП: по мануалу",
-  "trans_spec": "CVT: Toyota\nCVT Fluid TC / FE\nМКПП: 75W-80 GL-4",
+  "trans": "CVT (K120 / K313): частичная замена ≈3.5–4.0 л / 7.5–8.5 л (полная)\nМКПП: 2.4 л",
+  "trans_spec": "CVT: Toyota\nCVT Fluid FE\nМКПП: 75W GL-4",
   "brake": "DOT 4 (≈0.8 л)",
   "coolant": "Toyota SLLC Pink (~6–7 л)",
   "approx": False,
@@ -858,8 +862,8 @@ CAR_SPECS = [
   "brand": "Toyota",
   "model": "Toyota RAV4 (XA40 / XA50)",
   "engine": "2.0L 3ZR-FE (XA40) / 2.0L M20A-FKS (XA50) / 2.5L 2AR-FE / 2.5L A25A-FKS",
-  "oil_vol": "≈4.4 л (2.0 3ZR / 2.5 2AR)\n≈4.5 л (2.0 M20A / 2.5 A25A)",
-  "liters": 4.4,
+  "oil_vol": "4.2 л (2.0 3ZR)\n4.4 л (2.5 2AR)\n4.3 л (2.0 M20A)\n4.5 л (2.5 A25A)",
+  "liters": 4.2,
   "approval": "API SN / SP, ILSAC GF-5/GF-6A",
   "visc": "0W-20 (допускается 0W-16 для Dynamic Force)\n5W-30 (3ZR-FE / 2AR-FE)",
   "visc_list": [
@@ -868,7 +872,7 @@ CAR_SPECS = [
    "5W-30"
   ],
   "visc_hot": [],
-  "trans": "АКПП /\nCVT: частичная замена ≈3.5–4.5 л\nЗадний мост (AWD): ≈0.5–1.0 л",
+  "trans": "АКПП /\nCVT: частичная замена ≈3.5–4.5 л\nАКПП полная: 6.5–7.4 л; CVT полная: 7.1–8.9 л\nЗадний мост (AWD): ≈0.5 л",
   "trans_spec": "АКПП: Toyota ATF WS\nCVT: Toyota\nCVT Fluid TC / FE\nМост: 75W-85 GL-5",
   "brake": "DOT 4 (≈0.8 л)",
   "coolant": "Toyota SLLC Pink (~7–9 л)",
@@ -881,8 +885,8 @@ CAR_SPECS = [
   "brand": "Toyota",
   "model": "Toyota Hilux / Fortuner",
   "engine": "2.7L (2TR-FE) / 2.4D (2GD-FTV) / 2.8D (1GD-FTV)",
-  "oil_vol": "5.8 л (2.7L)\n≈6.3–7.0 л (дизели)",
-  "liters": 5.8,
+  "oil_vol": "5.6 л (2.7L)\n7.5 л (2.4D / 2.8D; часть Hilux — 7.1 л)",
+  "liters": 5.6,
   "approval": "Бензин 2TR-FE: API SN / SP, ILSAC\nДизели GD: ACEA C2 (версии с сажевым фильтром DPF); без DPF — API CF-4 / ACEA B1 (по мануалу)",
   "visc": "5W-30 / 0W-20",
   "visc_list": [
@@ -892,7 +896,7 @@ CAR_SPECS = [
   "visc_hot": [
    "5W-40"
   ],
-  "trans": "АКПП (6-ст): частичная замена ≈4–5 л\nРаздатка / мосты: по мануалу",
+  "trans": "АКПП (6-ст): частичная замена ≈4–5 л / 8.5 л (2.7L, полная) / 9.5 л (дизель, полная)\nРаздатка / мосты: по мануалу",
   "trans_spec": "АКПП: Toyota ATF WS\nМосты / раздатка: 75W-85 / 80W-90 GL-5",
   "brake": "DOT 4 (≈1.0 л)",
   "coolant": "Toyota SLLC Pink (~8–10 л)",
@@ -1001,7 +1005,7 @@ CAR_SPECS = [
   "brand": "BMW",
   "model": "BMW 3 / 5 Series (F30 / G20 / F10 / G30)",
   "engine": "B48 / N20 (2.0 Turbo бензин) B47 (2.0 Diesel)",
-  "oil_vol": "5.25 л (B48)\n5.0 л (N20)\n5.2 л (B47)",
+  "oil_vol": "5.25 л (B48)\n5.0 л (N20 задний привод)\n4.8 л (N20 xDrive)\n5.2 л (B47)",
   "liters": 5.2,
   "approval": "Бензин B48 / N20: BMW Longlife-01 / LL-01 FE; LL-17 FE+ (0W-20) — только если указан в мануале\nДизель B47 (с DPF): BMW Longlife-04 / LL-12 FE / LL-19 FE",
   "visc": "0W-20 / 5W-30",
