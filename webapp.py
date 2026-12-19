@@ -2392,7 +2392,7 @@ def api_usd_setup_save():
 # ---- Подбор масла по модели машины ----
 # Справочник лежит в car_specs.py (сгенерирован из Excel-справочника).
 # Поиск по тексту модели: «Cobalt», «кобальт», «Nexia 3», «R4»… Марка из
-# списка только помогает при равенстве. Отдаём 1 основной вариант и до 3
+# списка отсекает чужие карточки. Отдаём 1 основной вариант и до 3
 # альтернатив (например «Nexia» → Nexia 1/2, а Nexia 3 — кнопкой).
 from car_specs import CAR_SPECS as _CAR_SPECS
 
@@ -2413,9 +2413,53 @@ def _spec_phrases(spec):
     return out
 
 
-_SPEC_INDEX = [(sp, _spec_phrases(sp)) for sp in _CAR_SPECS]
+def _spec_codes(spec):
+    """Короткие коды моделей из названия карточки («K5», «A7»): слишком
+    общие для обычного поиска, поэтому ищутся, только когда марка совпала."""
+    parts = (_spec_norm(x) for x in re.split(r"[/()]", spec.get("model") or ""))
+    return {x for x in parts if re.fullmatch(r"[a-z]\d", x)}
+
+
+_SPEC_INDEX = [(sp, _spec_phrases(sp), _spec_codes(sp)) for sp in _CAR_SPECS]
+# Одни и те же машины под разными марками (у Jetour VIN начинается как у Chery)
+_SPEC_KIN = ({"chevrolet", "daewoo", "ravon"}, {"chery", "jetour"})
 _SPEC_PUBLIC = ("id", "brand", "model", "engine", "oil_vol", "liters", "approval", "visc",
                 "visc_list", "visc_hot", "trans", "trans_spec", "brake", "coolant", "approx")
+
+
+def _spec_brand_ok(b, spec):
+    """Карточка подходит марке: сама марка, родственная или названная в
+    карточке («Kia K5 / Hyundai Sonata»). Марка не указана — подходит любая."""
+    if not b or b == "другое":
+        return True
+    sb = _spec_norm(spec.get("brand"))
+    if sb.startswith(b) or b.startswith(sb) or any(b in kin and sb in kin for kin in _SPEC_KIN):
+        return True
+    return f" {b} " in f" {sb} {_spec_norm(spec.get('model'))} "
+
+
+def _spec_word_starts(words):
+    """Где начинаются слова, если склеить фразу без пробелов."""
+    out, n = set(), 0
+    for w in words.split():
+        out.add(n)
+        n += len(w)
+    return out, n
+
+
+def _spec_inside(part, words):
+    """part стоит в начале слова фразы: «tang» есть в «tang ev», но не в «mustang»."""
+    starts, _ = _spec_word_starts(words)
+    whole = words.replace(" ", "")
+    return any(whole.startswith(part, i) for i in starts)
+
+
+def _spec_typed(part, words):
+    """Недописанная модель: «cob» — начало «cobalt»; в середине фразы
+    годятся только целые слова («cla» — это не «c class»)."""
+    starts, n = _spec_word_starts(words)
+    whole = words.replace(" ", "")
+    return any(whole.startswith(part, i) and (i == 0 or i + len(part) in starts | {n}) for i in starts)
 
 
 def match_car_specs(brand, model, limit=4):
@@ -2428,17 +2472,21 @@ def match_car_specs(brand, model, limit=4):
     if b == "ravon":
         b = "chevrolet"
     found = []
-    for sp, phrases in _SPEC_INDEX:
+    for sp, phrases, codes in _SPEC_INDEX:
+        if not _spec_brand_ok(b, sp):
+            continue
         best, best_pc = 0, ""
+        if b and b != "другое" and codes & qt:
+            best, best_pc = 100, min(codes & qt)
         for p in phrases:
             pc = p.replace(" ", "")
             if len(pc) <= 3:
                 sc = 100 if (p in qt or pc == qc) else 0
             elif pc == qc:
                 sc = 100
-            elif pc in qc:
+            elif _spec_inside(pc, q):
                 sc = 60 + len(pc)
-            elif len(qc) >= 3 and qc in pc:
+            elif len(qc) >= 3 and _spec_typed(qc, p):
                 sc = 30 + len(qc)
             else:
                 sc = 0
