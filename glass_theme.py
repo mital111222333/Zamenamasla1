@@ -231,6 +231,99 @@ def _split_top(s, sep):
     return out
 
 
+# ---- выбранное состояние не теряет свой цвет ----
+# Правило темы («html.gl .x button») сильнее исходного «.x button.on». Белый
+# текст, var(--blue), border:0 и другие значения, которые тема не меняет, она
+# раньше просто пропускала — и у выбранной кнопки оставались цвета обычной:
+# тёмный текст на синем или вовсе никакого выделения. Поэтому сначала
+# запоминаем, что тема перекрасила у обычных элементов, а потом такие
+# «неизменные» значения выбранных состояний повторяем с тем же префиксом.
+
+_PART_RE = re.compile(r"::?[\w-]+(?:\([^()]*\))?|[.#][\w-]+|\[[^\]]*\]|\*|[a-zA-Z][\w-]*")
+_PSEUDO_EL = ("::", ":before", ":after")
+
+
+def _compounds(sel):
+    """«.a > .b button.on» → [{.a}, {.b}, {button, .on}]"""
+    out, cur, depth = [], "", 0
+    for ch in sel + " ":
+        if ch in "([":
+            depth += 1
+        elif ch in ")]":
+            depth -= 1
+        if depth == 0 and ch in " >+~":
+            if cur:
+                out.append(frozenset(_PART_RE.findall(cur)))
+                cur = ""
+            continue
+        cur += ch
+    return out
+
+
+def _state_group(prop):
+    if prop in ("background", "background-color", "background-image"):
+        return "background"
+    if prop.startswith("border"):
+        return None if prop.endswith(("radius", "width", "collapse", "spacing", "image")) else "border"
+    if prop.startswith("outline"):
+        return None if prop.endswith(("offset", "width")) else "outline"
+    return prop
+
+
+class States:
+    """Какие свойства каких элементов тема перекрасила."""
+
+    def __init__(self):
+        self.idx = {}
+        self.ready = False
+
+    def add(self, prelude, prop):
+        group = _state_group(prop)
+        if group:
+            for s in _split_top(prelude, ","):
+                comps = _compounds(s)
+                if comps:
+                    self.idx.setdefault((group, comps[-1]), []).append(comps[:-1])
+
+    def hides(self, comps, prop):
+        """True — у того же элемента есть более общее правило темы на это свойство."""
+        group = _state_group(prop)
+        if not group or not comps:
+            return False
+        last = sorted(comps[-1])
+        pseudo = frozenset(x for x in last if x.startswith(_PSEUDO_EL))
+        for mask in range(1, 1 << min(len(last), 7)):
+            part = frozenset(x for i, x in enumerate(last[:7]) if mask >> i & 1)
+            if frozenset(x for x in part if x.startswith(_PSEUDO_EL)) != pseudo:
+                continue
+            for before in self.idx.get((group, part), ()):
+                if len(before) == len(comps) - 1 and part == comps[-1] and before == comps[:-1]:
+                    continue  # это само правило
+                it = iter(comps[:-1])
+                if all(any(b <= c for c in it) for b in before):
+                    return True
+        return False
+
+
+def themed_rules(prelude, body, prefixed, decls, states):
+    """Правила темы для одного блока. decls(keep) — объявления блока; keep(prop)
+    говорит, какие неизменённые значения всё-таки повторить."""
+    if states is None:
+        d = decls(None)
+        sel = prefixed(prelude)
+        return "%s{%s}" % (sel, d) if sel and d else ""
+    groups = {}
+    for s in _split_top(prelude, ","):
+        comps = _compounds(s)
+        groups.setdefault(decls(lambda p: states.hides(comps, p)), []).append(s)
+    out = []
+    for d, sels in groups.items():
+        sel = prefixed(",".join(sels))
+        if sel and d:
+            out.append("%s{%s}" % (sel, d))
+    return "".join(out)
+
+
 def _prefix_selector(sel):
     out = []
     for s in _split_top(sel, ","):
@@ -245,7 +338,7 @@ def _prefix_selector(sel):
     return ",".join(out)
 
 
-def _decls_to_dark(body):
+def _decls_to_dark(body, keep=None, changed=None):
     res = []
     for d in _split_top(body, ";"):
         if ":" not in d:
@@ -260,6 +353,10 @@ def _decls_to_dark(body):
         new = _map_value(prop, val)
         if new is not None:
             res.append("%s:%s%s" % (prop, new, imp))
+            if changed is not None:
+                changed.append(prop)
+        elif keep is not None and not imp and _role(prop) and keep(prop):
+            res.append("%s:%s" % (prop, val))
     return ";".join(res)
 
 
@@ -276,7 +373,11 @@ def _match_brace(css, i):
     return len(css) - 1
 
 
-def _convert_css(css):
+def _convert_css(css, states=None):
+    if states is None:
+        states = States()
+        _convert_css(css, states)  # первый проход: что тема перекрасила
+        states.ready = True
     out = []
     i = 0
     n = len(css)
@@ -288,7 +389,7 @@ def _convert_css(css):
         if prelude.startswith("@"):
             end = _match_brace(css, j)
             if prelude.startswith(("@media", "@supports")):
-                inner = _convert_css(css[j + 1:end])
+                inner = _convert_css(css[j + 1:end], states)
                 if inner:
                     out.append("%s{%s}" % (prelude, inner))
             i = end + 1
@@ -300,10 +401,13 @@ def _convert_css(css):
         i = k + 1
         if "${" in prelude or "${" in body or not prelude:
             continue
-        sel = _prefix_selector(prelude)
-        dark = _decls_to_dark(body)
-        if sel and dark:
-            out.append("%s{%s}" % (sel, dark))
+        if not states.ready:
+            changed = []
+            _decls_to_dark(body, None, changed)
+            for p in changed:
+                states.add(prelude, p)
+            continue
+        out.append(themed_rules(prelude, body, _prefix_selector, lambda keep: _decls_to_dark(body, keep), states))
     return "".join(out)
 
 

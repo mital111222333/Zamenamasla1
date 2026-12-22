@@ -336,6 +336,7 @@ def save_review(tg_id: int, oc_id: int, rating, tags=None, comment=None) -> dict
     if not _in_window(visit):
         return {"ok": False, "error": "too_late"}
     tags = _clean_tags(tags, rating)
+    keep = comment is None                 # текст не прислали — прежний остаётся; пустой — стирает его
     comment = " ".join(str(comment or "").split())[:COMMENT_MAX] or None
     author = mask_name(visit.get("full_name"))
     car_label = " ".join(x for x in (visit.get("car_brand"), visit.get("car_model")) if x) or None
@@ -345,9 +346,9 @@ def save_review(tg_id: int, oc_id: int, rating, tags=None, comment=None) -> dict
         if ex and int(ex["tg_id"]) != int(tg_id):
             return {"ok": False, "error": "not_yours"}
         if ex:
-            conn.execute("""UPDATE reviews SET rating=?, tags=?, comment=COALESCE(?, comment), author=?,
+            conn.execute("""UPDATE reviews SET rating=?, tags=?, comment=CASE WHEN ? THEN comment ELSE ? END, author=?,
                             car_label=?, updated_at=? WHERE id=?""",
-                         (rating, json.dumps(tags), comment, author, car_label, now, ex["id"]))
+                         (rating, json.dumps(tags), keep, comment, author, car_label, now, ex["id"]))
             rid = ex["id"]
             low_alert = rating <= 3 and ex["rating"] > 3
         else:

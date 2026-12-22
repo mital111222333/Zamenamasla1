@@ -47,7 +47,7 @@ body.gi .wallet { padding-bottom: 22px; margin-bottom: -10px; }
 .gi-accent .gi-ic { background: rgba(255,255,255,.22) !important; }
 .gi-done { background: linear-gradient(150deg, #30D158, #1FA347); box-shadow: 0 10px 22px rgba(48,209,88,.25); cursor: default; }
 .gi-alert { box-shadow: 0 0 0 2px #FF453A, 0 6px 18px rgba(255,69,58,.15); }
-.gi-alert .gi-w-v { color: #FF453A; }
+.gi-alert .gi-w-v { color: #FF453A; -webkit-line-clamp: 3; }
 .gi-rate { display: inline-flex; align-items: center; gap: 3px; font-size: 13px; font-weight: 800; color: #FF9F0A; }
 .gi-dot { width: 7px; height: 7px; border-radius: 50%; background: #30D158; flex: none; display: inline-block; }
 .gi-dot.w { background: #FF9F0A; }

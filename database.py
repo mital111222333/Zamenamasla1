@@ -325,6 +325,9 @@ def init_db():
         _migrate_carhist(conn)
         _migrate_points(conn)
         _migrate_wh_hub(conn)
+        _migrate_noncash_expenses(conn)
+        _repair_writeoff_cash(conn)
+        _migrate_plate_letters(conn)
         _oc_cols = {r[1] for r in conn.execute("PRAGMA table_info(oil_changes)").fetchall()}
         if "offline_saved" not in _oc_cols:
             # 1 — замену внесли без интернета, на сервер она пришла позже
@@ -753,6 +756,8 @@ def _migrate(conn):
     bc_cols = {row["name"] for row in conn.execute("PRAGMA table_info(broadcasts)").fetchall()}
     if "shop_id" not in bc_cols:
         conn.execute("ALTER TABLE broadcasts ADD COLUMN shop_id INTEGER NOT NULL DEFAULT 1")
+    if "last_client_id" not in bc_cols:
+        conn.execute("ALTER TABLE broadcasts ADD COLUMN last_client_id INTEGER NOT NULL DEFAULT 0")
 
     # --- cars: старая схема имела UNIQUE(plate_number) без shop_id — номер
     # мог принадлежать только одной точке во всей системе, что для
@@ -939,6 +944,10 @@ def save_add_token_result(shop_id, token, result):
         conn.commit()
 
 
+def _ulower(v):
+    return v.lower() if isinstance(v, str) else v
+
+
 @contextmanager
 def get_conn():
     # timeout/busy_timeout: если база на мгновение занята (резервная копия,
@@ -947,14 +956,111 @@ def get_conn():
     conn = sqlite3.connect(DB_PATH, timeout=30)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA busy_timeout=30000")
+    # lower() в SQLite понимает только латиницу: «НЕКСИЯ» и «Нексия» для него разные
+    conn.create_function("ulower", 1, _ulower, deterministic=True)
     try:
         yield conn
     finally:
         conn.close()
 
 
-def normalize_plate(plate: str) -> str:
-    return plate.strip().upper().replace(" ", "")
+# Буквы, одинаковые на вид в кириллице и латинице. «01А123ВС», набранный русской
+# клавиатурой, — та же машина, что «01A123BC»: раньше это были две разные
+# карточки, и история, напоминания, очередь и камера у входа друг друга не видели.
+_PLATE_LOOKALIKE = str.maketrans("АВЕКМНОРСТУХ", "ABEKMHOPCTYX")
+# настоящие номера UZ (частные и юрлица), RU, KZ, KG, TJ — в них убираем и тире
+_PLATE_REAL = re.compile(r"\d{2}[A-Z]\d{3}[A-Z]{2}|\d{5}[A-Z]{3}|[A-Z]\d{3}[A-Z]{2}\d{2,3}"
+                         r"|\d{3}[A-Z]{2,3}\d{2}|\d{2}KG\d{3}[A-Z]{2,3}|\d{4}[A-Z]{2}\d{2}")
+
+
+def plate_raw(plate) -> str:
+    """Номер как набран: заглавные буквы, без пробелов."""
+    return "".join(str(plate or "").upper().split())
+
+
+def normalize_plate(plate) -> str:
+    """Один вид для одного и того же номера, как бы его ни набрали. Пометки
+    словами вместо номера («БЕЗ НОМЕРА», «ТРАКТОР-1») остаются как есть."""
+    raw = plate_raw(plate)
+    lat = raw.translate(_PLATE_LOOKALIKE)
+    if not lat.isascii() or sum(ch.isdigit() for ch in lat) < 2:
+        return raw
+    solid = re.sub(r"[-._/|]", "", lat)
+    return solid if _PLATE_REAL.fullmatch(solid) else lat
+
+
+def _stored_plate(conn, shop_id: int, plate) -> str:
+    """Под каким номером машина записана в этой точке. Обычно это общий вид, но
+    если есть и старая карточка с русскими буквами (у другого владельца, сама не
+    объединилась) — обращение к ней попадает в неё, а не в соседнюю."""
+    raw, norm = plate_raw(plate), normalize_plate(plate)
+    if raw != norm and conn.execute("SELECT 1 FROM cars WHERE shop_id=? AND plate_number=?",
+                                    (shop_id, raw)).fetchone():
+        return raw
+    return norm
+
+
+def _merge_same_car(conn, keep_id: int, dup_id: int) -> None:
+    """Две карточки одной машины одного владельца → одна: вся история, долги,
+    звонки и отзывы переходят в keep; напоминания остаются у последней записи."""
+    for t in ("oil_changes", "installment_plans", "call_log", "nudge_log", "reviews"):
+        conn.execute(f"UPDATE {t} SET car_id=? WHERE car_id=?", (keep_id, dup_id))
+    dup = dict(conn.execute("SELECT * FROM cars WHERE id=?", (dup_id,)).fetchone())
+    conn.execute("""UPDATE cars SET car_brand=COALESCE(NULLIF(car_brand, ''), ?), car_model=COALESCE(NULLIF(car_model, ''), ?),
+                    vin=COALESCE(NULLIF(vin, ''), ?), passport_alias=COALESCE(passport_alias, ?) WHERE id=?""",
+                 (dup["car_brand"], dup["car_model"], dup.get("vin"), dup["passport_token"], keep_id))
+    conn.execute("DELETE FROM cars WHERE id=?", (dup_id,))
+    rows = [dict(r) for r in conn.execute(
+        "SELECT * FROM oil_changes WHERE car_id=? ORDER BY change_date DESC, id DESC", (keep_id,)).fetchall()]
+    if not rows:
+        return
+    last, sets = rows[0], {}
+    for key, cols, probe in (("fluid_0", OIL_REMINDER_FIELDS, "next_change_date"), ("fluid_1", ATF_FIELDS, "atf_next_date")):
+        # масло меняли в записи другой карточки — срок замены берём оттуда
+        if key not in _record_keys(last):
+            src = next((r for r in rows if key in _record_keys(r)), None)
+            if src and src.get(probe):
+                sets.update({c: src.get(c) for c in cols})
+    if last["status"] == "done" and any(r["status"] in ("active", "booked") for r in rows):
+        sets["status"] = "active"
+    conn.execute("UPDATE oil_changes SET status='done' WHERE car_id=? AND id<>? AND status IN ('active', 'booked')",
+                 (keep_id, last["id"]))
+    if sets:
+        conn.execute(f"UPDATE oil_changes SET {', '.join(k + '=?' for k in sets)} WHERE id=?",
+                     (*sets.values(), last["id"]))
+
+
+def _migrate_plate_letters(conn) -> dict:
+    """Номера, набранные русскими буквами или с тире, — к общему виду. Если в той
+    же точке уже есть карточка с правильным номером: у того же клиента —
+    объединяем, у другого — не трогаем (это решает владелец)."""
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(cars)").fetchall()}
+    if "passport_alias" not in cols:
+        # ссылка на паспорт карточки, которую объединили, — чтобы старый QR работал
+        conn.execute("ALTER TABLE cars ADD COLUMN passport_alias TEXT")
+    out = {"renamed": 0, "merged": 0, "left": 0}
+    odd = "plate_number GLOB '*[^A-Z0-9]*' AND plate_number <> ?"
+    for r in conn.execute(f"SELECT id, shop_id, client_id, plate_number FROM cars WHERE {odd}", (WALKIN_PLATE,)).fetchall():
+        norm = normalize_plate(r["plate_number"])
+        if norm == r["plate_number"]:
+            continue
+        twin = conn.execute("SELECT id, client_id FROM cars WHERE shop_id=? AND plate_number=?",
+                            (r["shop_id"], norm)).fetchone()
+        if not twin:
+            conn.execute("UPDATE cars SET plate_number=? WHERE id=?", (norm, r["id"]))
+            out["renamed"] += 1
+        elif twin["client_id"] == r["client_id"]:
+            _merge_same_car(conn, twin["id"], r["id"])
+            out["merged"] += 1
+        else:
+            out["left"] += 1
+    for table in ("client_documents", "car_queue", "sale_links"):
+        for r in conn.execute(f"SELECT id, plate FROM {table} WHERE plate GLOB '*[^A-Z0-9]*'").fetchall():
+            norm = normalize_plate(r["plate"])
+            if norm != r["plate"]:
+                conn.execute(f"UPDATE {table} SET plate=? WHERE id=?", (norm, r["id"]))
+    conn.commit()
+    return out
 
 
 # Направления точки, кроме масла (масло — без пометки): шиномонтаж и запчасти.
@@ -1047,8 +1153,22 @@ def sanitize_items(items):
                 raise ValueError("бонус — только товар со склада")
             clean.update({"key": "bonus", "bonus": 1, "unit_price": 0, "total": 0})
             clean.pop("list_price", None)
+        elif it.get("own") in (True, 1, "1") and str(clean.get("key") or "").startswith(("fluid_", "filter_")):
+            # клиент привёз своё масло / фильтр: в чеке 0, склад не трогаем, но
+            # замена записана (напоминание, паспорт). В «что продаётся» не входит
+            clean.update({"own": 1, "unit_price": 0, "total": 0})
+            clean.pop("list_price", None)
+            clean.pop("product_id", None)
         out.append(clean)
     return out
+
+
+def check_items(items, shop_id: int) -> None:
+    """Проверка позиций ДО любых изменений в базе (клиент, новый владелец):
+    если что-то не так, не должно остаться наполовину сделанного."""
+    for it in items or []:
+        if it.get("bonus") and not (it.get("product_id") and get_product(it["product_id"], shop_id)):
+            raise ValueError("бонус — только товар со склада этой точки")
 
 
 def _check_bonus_items(items) -> None:
@@ -1154,10 +1274,8 @@ def find_shop_by_username(username: str):
     """Точка (владелец или филиал) по логину, без проверки пароля — для
     восстановления доступа. Сотрудники и платформенные админы сюда не входят."""
     with get_conn() as conn:
-        row = conn.execute(
-            "SELECT * FROM shops WHERE username=? AND role IN ('shop', 'branch')", (username,)
-        ).fetchone()
-        return dict(row) if row else None
+        row = _login_row(conn, "shops", username)
+        return dict(row) if row and row["role"] in ("shop", "branch") else None
 
 
 @_serialized
@@ -1237,9 +1355,20 @@ def reset_password_with_code(username: str, code: str, new_password: str) -> boo
     return True
 
 
+def _login_row(conn, table: str, username: str):
+    """Строка по логину: сначала точное совпадение, потом без учёта больших и
+    маленьких букв — телефон сам ставит заглавную в начале, и «Avtomoy» вместо
+    «avtomoy» не пускал. Если подходят двое — только точное совпадение."""
+    row = conn.execute(f"SELECT * FROM {table} WHERE username=?", (username,)).fetchone()
+    if row:
+        return row
+    rows = conn.execute(f"SELECT * FROM {table} WHERE ulower(username)=? LIMIT 2", (username.lower(),)).fetchall()
+    return rows[0] if len(rows) == 1 else None
+
+
 def authenticate_shop(username: str, password: str):
     with get_conn() as conn:
-        row = conn.execute("SELECT * FROM shops WHERE username=?", (username,)).fetchone()
+        row = _login_row(conn, "shops", username)
         if not row or not row["is_active"]:
             return None
         if not check_password_hash(row["password_hash"], password):
@@ -1251,7 +1380,7 @@ def authenticate_shop_employee(username: str, password: str):
     """Логин сотрудника (ограниченный доступ) — своя таблица shop_users,
     не путать с владельцем точки в shops."""
     with get_conn() as conn:
-        row = conn.execute("SELECT * FROM shop_users WHERE username=?", (username,)).fetchone()
+        row = _login_row(conn, "shop_users", username)
         if not row or not row["is_active"]:
             return None
         if not check_password_hash(row["password_hash"], password):
@@ -1522,16 +1651,16 @@ def set_store_count(product_id: int, shop_id: int, new_qty: float, reason: str =
     existing = get_product(product_id, shop_id)
     if not existing:
         return False, "not_found"
-    if new_qty is None or new_qty < 0:
+    if new_qty is None or not 0 <= new_qty < 10 ** 7:
         return False, "bad_qty"
     old_shop = existing.get("shop_qty") or 0
     diff = new_qty - old_shop
     if abs(diff) < 1e-9:
         return True, None
     old_total = existing["stock_qty"] or 0
-    new_total = old_total + diff
-    if new_total < 0:
-        new_total = 0
+    # в магазине не может лежать больше, чем всего: если основной склад успел уйти
+    # в минус (продали раньше, чем внесли приход), пересчёт магазина его обнуляет
+    new_total = max(old_total + diff, new_qty)
     note = "Магазин: " + ((reason or "").strip() or "пересчёт")
     with get_conn() as conn:
         conn.execute("UPDATE products SET stock_qty=?, shop_qty=? WHERE id=?", (new_total, new_qty, product_id))
@@ -1544,6 +1673,12 @@ def set_store_count(product_id: int, shop_id: int, new_qty: float, reason: str =
 
 
 # ============ СКЛАД: товары и остатки ============
+
+def find_product(shop_id: int, category: str, name: str):
+    """Товар точки с таким же типом и названием (без учёта регистра и лишних пробелов)."""
+    key = _norm_key(category, name)
+    return next((p for p in list_products(shop_id) if _norm_key(p["category"], p["name"]) == key), None)
+
 
 @_serialized
 def create_product(shop_id: int, category: str, name: str, unit: str = "l",
@@ -1669,7 +1804,7 @@ def set_stock_count(product_id: int, shop_id: int, new_qty: float, reason: str =
     existing = get_product(product_id, shop_id)
     if not existing:
         return False, "not_found"
-    if new_qty is None or new_qty < 0:
+    if new_qty is None or not 0 <= new_qty < 10 ** 7:
         return False, "bad_qty"
     old_qty = existing["stock_qty"] or 0
     if abs(old_qty - new_qty) < 1e-9:
@@ -1820,9 +1955,17 @@ def adjust_stock(product_id: int, delta: float):
         conn.commit()
 
 
-def username_taken(username: str) -> bool:
+def username_taken(username: str, except_shop_id: int = None) -> bool:
+    """Занят ли логин точкой, сотрудником или заявкой на регистрацию (без учёта
+    регистра). except_shop_id — сама точка, если ей меняют логин."""
+    low = (username or "").lower()
     with get_conn() as conn:
-        return conn.execute("SELECT 1 FROM shops WHERE username=?", (username,)).fetchone() is not None
+        if conn.execute("SELECT 1 FROM shops WHERE ulower(username)=? AND id IS NOT ?", (low, except_shop_id)).fetchone():
+            return True
+        if conn.execute("SELECT 1 FROM shop_users WHERE ulower(username)=?", (low,)).fetchone():
+            return True
+        return conn.execute("SELECT 1 FROM registration_requests WHERE ulower(username)=? AND status IN ('new', 'pending')",
+                            (low,)).fetchone() is not None
 
 
 @_serialized
@@ -1842,6 +1985,37 @@ def update_shop_identity(shop_id: int, shop_name: str, username: str) -> bool:
 # ---------- Клиенты ----------
 
 @_serialized
+def _same_phone(a, b) -> bool:
+    """«+998 90 123-45-67», «998901234567» и «901234567» — один номер. Разные
+    страны не путаем: +7 999 123-45-67 и +998 99 123-45-67 заканчиваются
+    одинаково, но это разные люди."""
+    x, y = ("".join(ch for ch in str(p or "") if ch.isdigit()) for p in (a, b))
+    if len(x) < 9 or len(y) < 9:
+        return False
+    if x == y:
+        return True
+    if len(x) > len(y):
+        x, y = y, x
+    if len(x) == 9:                       # без кода страны
+        return y == "998" + x
+    if len(x) == 11 and len(y) == 11:     # Россия и Казахстан: 8 999… и +7 999…
+        return x[1:] == y[1:] and {x[0], y[0]} == {"7", "8"}
+    return False
+
+
+def _client_by_phone(conn, shop_id: int, phone: str):
+    """Клиент точки с тем же номером, записанным по-другому (со скобками, без
+    +998). Раньше вторая машина того же человека заводила второго клиента, и
+    его Telegram оставался привязан только к первой."""
+    key = _phone_tail(phone)
+    if not key:
+        return None
+    norm = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(phone,'+',''),' ',''),'-',''),'(',''),')','')"
+    rows = conn.execute(f"SELECT * FROM clients WHERE shop_id=? AND {norm} LIKE ? "
+                        "ORDER BY telegram_id IS NULL, id", (shop_id, "%" + key)).fetchall()
+    return next((r for r in rows if _same_phone(r["phone"], phone)), None)
+
+
 def get_or_create_client(shop_id: int, owner_name: str, phone: str = None):
     """Находит клиента ЭТОЙ ЖЕ точки по телефону (если указан) или создаёт
     нового с новым персональным токеном для ссылки/QR."""
@@ -1850,7 +2024,7 @@ def get_or_create_client(shop_id: int, owner_name: str, phone: str = None):
         if phone:
             existing = conn.execute(
                 "SELECT * FROM clients WHERE shop_id=? AND phone=?", (shop_id, phone)
-            ).fetchone()
+            ).fetchone() or _client_by_phone(conn, shop_id, phone)
             if existing:
                 if owner_name:
                     conn.execute("UPDATE clients SET full_name=? WHERE id=?", (owner_name, existing["id"]))
@@ -1945,8 +2119,8 @@ def get_client_full_history(telegram_id: int):
 # ---------- Машины (всегда со shop_id — это и есть изоляция) ----------
 
 def find_car(shop_id: int, plate_number: str):
-    plate_number = normalize_plate(plate_number)
     with get_conn() as conn:
+        plate_number = _stored_plate(conn, shop_id, plate_number)
         car = conn.execute(
             "SELECT * FROM cars WHERE shop_id=? AND plate_number=?", (shop_id, plate_number)
         ).fetchone()
@@ -2001,7 +2175,7 @@ def change_car_owner(shop_id: int, plate: str, owner_name: str, owner_phone: str
             "SELECT 1 FROM installment_plans WHERE car_id=? AND shop_id=? AND status='active'",
             (car["id"], shop_id)
         ).fetchone()
-    if owner_phone and old and (old["phone"] or "").strip() == owner_phone:
+    if owner_phone and old and ((old["phone"] or "").strip() == owner_phone or _same_phone(old["phone"], owner_phone)):
         return {"ok": False, "error": "same_owner"}
     if debt:
         return {"ok": False, "error": "has_debt"}
@@ -2009,7 +2183,8 @@ def change_car_owner(shop_id: int, plate: str, owner_name: str, owner_phone: str
     with get_conn() as conn:
         conn.execute("UPDATE cars SET client_id=? WHERE id=? AND shop_id=?", (client["id"], car["id"], shop_id))
         # счётчик напоминаний начинаем заново — новому владельцу ещё ничего не слали
-        conn.execute("UPDATE oil_changes SET reminder_count=0, last_reminder_date=NULL "
+        conn.execute("UPDATE oil_changes SET reminder_count=0, last_reminder_date=NULL, "
+                     "atf_reminder_count=0, atf_last_reminder_date=NULL "
                      "WHERE car_id=? AND status='active'", (car["id"],))
         conn.commit()
     return {"ok": True}
@@ -2019,11 +2194,28 @@ def change_car_owner(shop_id: int, plate: str, owner_name: str, owner_phone: str
 def delete_car_completely(shop_id: int, plate: str) -> bool:
     """Полностью удаляет машину этой точки: саму машину, всю её историю
     замен, и связанные с ней планы рассрочки вместе с платежами по ним.
-    Клиент (владелец) не удаляется — у него может быть другая машина."""
+    Клиент (владелец) не удаляется — у него может быть другая машина.
+    Товары возвращаются на склад только из СЕГОДНЯШНИХ записей (внесли по
+    ошибке); масло из старых замен давно залито — его на склад не прибавляем."""
     car = find_car(shop_id, plate)
     if not car:
         return False
     with get_conn() as conn:
+        returns = []
+        for r in conn.execute("SELECT items_json FROM oil_changes WHERE car_id=? AND change_date=? AND items_json IS NOT NULL",
+                              (car["id"], datetime.now().strftime("%Y-%m-%d"))).fetchall():
+            try:
+                items = json.loads(r["items_json"]) or []
+            except (TypeError, ValueError):
+                items = []
+            returns += [(i["product_id"], i.get("qty") or 0, i.get("store_qty"))
+                        for i in items if isinstance(i, dict) and i.get("product_id")]
+        # списанный долг исчезает вместе с машиной — и его расход тоже, иначе
+        # прибыль уменьшалась бы дважды (нет ни выручки, ни товара)
+        conn.execute("""DELETE FROM expense_entries WHERE shop_id=? AND id IN (
+                            SELECT writeoff_expense_id FROM installment_plans
+                            WHERE car_id=? AND shop_id=? AND writeoff_expense_id IS NOT NULL)""",
+                     (shop_id, car["id"], shop_id))
         plan_ids = [r["id"] for r in conn.execute(
             "SELECT id FROM installment_plans WHERE car_id=? AND shop_id=?", (car["id"], shop_id)
         ).fetchall()]
@@ -2031,7 +2223,12 @@ def delete_car_completely(shop_id: int, plate: str) -> bool:
             conn.execute("DELETE FROM installment_payments WHERE plan_id=?", (pid,))
         conn.execute("DELETE FROM installment_plans WHERE car_id=? AND shop_id=?", (car["id"], shop_id))
         conn.execute("DELETE FROM oil_changes WHERE car_id=?", (car["id"],))
+        for table in ("call_log", "nudge_log"):   # отзывы остаются: рейтинг точки не меняется от удаления машины
+            conn.execute(f"DELETE FROM {table} WHERE car_id=? AND shop_id=?", (car["id"], shop_id))
         conn.execute("DELETE FROM cars WHERE id=? AND shop_id=?", (car["id"], shop_id))
+        for pid, qty, store_part in returns:
+            if conn.execute("SELECT 1 FROM products WHERE id=? AND shop_id=?", (pid, shop_id)).fetchone():
+                _sale_return(conn, pid, qty, store_part)
         conn.commit()
     return True
 
@@ -2039,9 +2236,9 @@ def delete_car_completely(shop_id: int, plate: str) -> bool:
 @_serialized
 def create_or_update_car(shop_id: int, plate_number: str, client_id: int, car_brand: str = None, car_model: str = None,
                          vin: str = None):
-    plate_number = normalize_plate(plate_number)
     vin = normalize_vin(vin)
     with get_conn() as conn:
+        plate_number = _stored_plate(conn, shop_id, plate_number)
         existing = conn.execute(
             "SELECT id FROM cars WHERE shop_id=? AND plate_number=?", (shop_id, plate_number)
         ).fetchone()
@@ -2110,9 +2307,9 @@ def get_owner_cars(shop_id: int, plate: str, limit_other: int = 10) -> list:
     телефоном на ДРУГИХ точках OilBook. Для каждой — номер, модель, статус
     «когда менять», последний визит. Без цен, без телефона, без закупки —
     только то, что и так видно в общей истории машины."""
-    plate = normalize_plate(plate)
     today = datetime.now().date()
     with get_conn() as conn:
+        plate = _stored_plate(conn, shop_id, plate)
         cur = conn.execute(
             "SELECT c.client_id, cl.phone FROM cars c JOIN clients cl ON cl.id=c.client_id "
             "WHERE c.shop_id=? AND c.plate_number=?", (shop_id, plate)).fetchone()
@@ -2156,8 +2353,8 @@ def get_owner_cars(shop_id: int, plate: str, limit_other: int = 10) -> list:
 
 
 def get_car_history(shop_id: int, plate_number: str):
-    plate_number = normalize_plate(plate_number)
     with get_conn() as conn:
+        plate_number = _stored_plate(conn, shop_id, plate_number)
         row = conn.execute("""
             SELECT c.*, cl.full_name as owner_name, cl.phone as owner_phone,
                    cl.link_token, cl.telegram_id
@@ -2186,7 +2383,7 @@ def get_popular_item_sets(shop_id: int, car_model: str, limit: int = 3, days: in
         rows = conn.execute("""
             SELECT oc.items_json, oc.change_date, oc.id
             FROM oil_changes oc JOIN cars c ON c.id = oc.car_id
-            WHERE c.shop_id=? AND lower(trim(c.car_model))=? AND oc.change_date>=?
+            WHERE c.shop_id=? AND ulower(trim(c.car_model))=? AND oc.change_date>=?
               AND oc.items_json IS NOT NULL AND oc.items_json<>''
             ORDER BY oc.change_date DESC, oc.id DESC
             LIMIT 400
@@ -2202,7 +2399,7 @@ def get_popular_item_sets(shop_id: int, car_model: str, limit: int = 3, days: in
             if not isinstance(it, dict):
                 continue
             key = str(it.get("key") or "")
-            if not (key.startswith("fluid_") or key.startswith("filter_")):
+            if it.get("own") or not (key.startswith("fluid_") or key.startswith("filter_")):
                 continue
             try:
                 qty = float(it.get("qty") or 0)
@@ -2450,8 +2647,8 @@ def get_car_by_passport_token(token: str):
             FROM cars c
             JOIN clients cl ON cl.id = c.client_id
             JOIN shops s ON s.id = c.shop_id
-            WHERE c.passport_token=?
-        """, (token,)).fetchone()
+            WHERE c.passport_token=? OR c.passport_alias=?
+        """, (token, token)).fetchone()
         if not row:
             return None, []
         history = conn.execute(
@@ -2565,7 +2762,7 @@ def add_oil_change(car_id: int, mileage, service_type: str, oil_brand: str, filt
                     # обычная цена — со склада; продали дороже — это наценка
                     if product.get("sell_price") and not item.get("bonus"):
                         item["list_price"] = product["sell_price"]
-                    if item.get("bonus") and product.get("unit"):
+                    if product.get("unit"):  # литры или штуки — как на складе (для чека и истории)
                         item["unit"] = str(product["unit"])[:20]
                     stock_moves.append((pid, item.get("qty") or 0))
                 else:
@@ -2612,9 +2809,9 @@ def add_oil_change(car_id: int, mileage, service_type: str, oil_brand: str, filt
         prev = dict(prev) if prev else {}
         rem_count, rem_last = 0, None
         if "fluid_0" not in keys:
-            # моторное масло не меняли — его напоминание остаётся прежним
-            # (если оно ещё действовало, а не закрыто «уже поменял»/«записался»)
-            live = prev.get("status") == "active"
+            # моторное масло не меняли — его напоминание остаётся прежним (в том
+            # числе у тех, кто «записался»: приехал за фильтром, а масло ещё впереди)
+            live = prev.get("status") in ("active", "booked")
             next_date = prev.get("next_change_date") if live else None
             next_mileage = prev.get("next_mileage") if live else None
             interval_value = prev.get("interval_months") if live else None
@@ -2631,7 +2828,9 @@ def add_oil_change(car_id: int, mileage, service_type: str, oil_brand: str, filt
         else:
             atf_row = {k: prev.get(k) for k in ATF_FIELDS}
             atf_row["atf_reminder_count"] = atf_row["atf_reminder_count"] or 0
-        conn.execute("UPDATE oil_changes SET status='done' WHERE car_id=? AND status='active'", (car_id,))
+        # «записался» и приехал — старая запись тоже закрыта, иначе машина
+        # так и числилась бы просроченной в «Базе»
+        conn.execute("UPDATE oil_changes SET status='done' WHERE car_id=? AND status IN ('active', 'booked')", (car_id,))
         cur = conn.execute("""
             INSERT INTO oil_changes
                 (car_id, change_date, mileage, service_type, oil_brand, filter_changed, cost,
@@ -2761,6 +2960,118 @@ def get_oil_change_for_shop(oc_id: int, shop_id: int):
         return dict(row) if row else None
 
 
+def _record_keys(record: dict) -> set:
+    """Что было в визите (ключи позиций). Запись без позиций (из бота) — это
+    замена моторного масла."""
+    raw = record.get("items_json")
+    if not raw:
+        return {"fluid_0"}
+    try:
+        return {i.get("key") for i in json.loads(raw) if isinstance(i, dict)}
+    except (TypeError, ValueError):
+        return {"fluid_0"}
+
+
+OIL_REMINDER_FIELDS = ("next_change_date", "next_mileage", "interval_months", "interval_unit",
+                       "reminder_count", "last_reminder_date")
+
+
+def _shift_date(base: str, value, unit) -> str:
+    day = datetime.strptime(str(base)[:10], "%Y-%m-%d")
+    step = timedelta(days=int(value)) if unit == "days" else relativedelta(months=int(value))
+    return (day + step).strftime("%Y-%m-%d")
+
+
+def _edit_reminders(conn, existing: dict, keys: set, fields: dict, interval_value, interval_unit,
+                    next_mileage, atf_next_mileage) -> None:
+    """Напоминания при исправлении записи — дописывает их в fields.
+    • Срок пересчитывается, только если исправили сам срок (или дату визита),
+      либо в запись добавили моторное масло. Раньше он считался заново при
+      ЛЮБОЙ правке (окно всегда присылает срок): исправил марку фильтра —
+      и дата, которую клиент сдвинул кнопкой «уже поменял», пропадала.
+    • Масло добавили — напоминание появляется, убрали — возвращается то,
+      что было до этого визита. Так же для масла АКПП."""
+    car_id, oc_id = existing["car_id"], existing["id"]
+    day = fields.get("change_date") or existing["change_date"]
+    moved = day != existing["change_date"]
+    before = _record_keys(existing)
+    had_oil, has_oil = "fluid_0" in before, "fluid_0" in keys
+    had_atf, has_atf = "fluid_1" in before, "fluid_1" in keys
+    prev = None
+    if (had_oil and not has_oil) or (had_atf and not has_atf):
+        row = conn.execute("SELECT * FROM oil_changes WHERE car_id=? AND id<? ORDER BY id DESC LIMIT 1",
+                           (car_id, oc_id)).fetchone()
+        prev = dict(row) if row else {}
+
+    if had_oil and not has_oil:
+        for k in OIL_REMINDER_FIELDS:
+            fields[k] = prev.get(k)
+        fields["reminder_count"] = fields["reminder_count"] or 0
+        fields["interval_unit"] = fields["interval_unit"] or "months"
+    else:
+        value = interval_value if interval_value is not None else existing.get("interval_months")
+        unit = interval_unit or existing.get("interval_unit") or "months"
+        changed = (value or 0) != (existing.get("interval_months") or 0) \
+            or (bool(value) and unit != (existing.get("interval_unit") or "months"))
+        if changed or (has_oil and (moved or not had_oil)):
+            base = day
+            if not has_oil:
+                # в этом визите масла нет — срок считается от той замены, где оно было
+                for r in conn.execute("SELECT * FROM oil_changes WHERE car_id=? AND id<? ORDER BY id DESC", (car_id, oc_id)):
+                    if "fluid_0" in _record_keys(dict(r)):
+                        base = r["change_date"]
+                        break
+            next_date = _shift_date(base, value, unit) if value else None
+            fields["interval_months"], fields["interval_unit"] = value, unit
+            fields["next_change_date"] = next_date
+            if next_date != existing.get("next_change_date"):
+                # срок исправили — напоминания по этой записи начинаем заново
+                # (раньше повтор мог прийти раньше нового срока, а если все 6
+                # напоминаний уже ушли — не приходило ничего)
+                fields["reminder_count"], fields["last_reminder_date"] = 0, None
+                if existing.get("status") in ("booked", "changed_elsewhere") and conn.execute(
+                        "SELECT MAX(id) FROM oil_changes WHERE car_id=?", (car_id,)).fetchone()[0] == oc_id:
+                    fields["status"] = "active"
+        if next_mileage is not None:
+            fields["next_mileage"] = next_mileage
+
+    if had_atf and not has_atf:
+        for k in ATF_FIELDS:
+            fields[k] = prev.get(k)
+        fields["atf_reminder_count"] = fields["atf_reminder_count"] or 0
+    elif has_atf and (moved or not had_atf):
+        months = (existing.get("atf_interval_months") if had_atf else None) or ATF_DEFAULT_MONTHS
+        fields["atf_interval_months"] = months
+        fields["atf_next_date"] = _shift_date(day, months, "months")
+        fields["atf_reminder_count"], fields["atf_last_reminder_date"] = 0, None
+        if not had_atf:
+            km = fields.get("mileage") or existing.get("mileage")
+            fields["atf_next_mileage"] = atf_next_mileage or (
+                int(km) + ATF_DEFAULT_KM if str(km or "").isdigit() else None)
+    if has_atf and had_atf and atf_next_mileage is not None and atf_next_mileage != existing.get("atf_next_mileage"):
+        # срок АКПП исправили — напоминания по нему начинаем заново
+        fields["atf_next_mileage"] = atf_next_mileage
+        fields["atf_reminder_count"], fields["atf_last_reminder_date"] = 0, None
+
+
+def _carry_reminders_forward(conn, existing: dict, fields: dict) -> None:
+    """Срок исправили в прошлой записи, а после неё машина приезжала без масла
+    (например, за фильтром): новые записи держат КОПИЮ срока, и напоминание
+    уходило бы по старой. Обновляем копии, пока они совпадают с прежним сроком."""
+    for key, marks, group in (("fluid_0", ("next_change_date", "next_mileage"), OIL_REMINDER_FIELDS),
+                              ("fluid_1", ("atf_next_date", "atf_next_mileage"), ATF_FIELDS)):
+        changes = {k: fields[k] for k in group if k in fields and fields[k] != existing.get(k)}
+        if not changes:
+            continue
+        old = [existing.get(k) for k in marks]
+        for r in conn.execute("SELECT * FROM oil_changes WHERE car_id=? AND id>? ORDER BY id",
+                              (existing["car_id"], existing["id"])).fetchall():
+            if key in _record_keys(dict(r)) or [r[k] for k in marks] != old:
+                break
+            conn.execute(f"UPDATE oil_changes SET {', '.join(f'{k}=?' for k in changes)} WHERE id=?",
+                         (*changes.values(), r["id"]))
+
+
 @_serialized
 def update_oil_change(oc_id: int, shop_id: int, change_date=None, mileage=None, next_mileage=None,
                        cost=None, interval_value=None, interval_unit=None, notes=None, items=None,
@@ -2786,13 +3097,6 @@ def update_oil_change(oc_id: int, shop_id: int, change_date=None, mileage=None, 
         fields["change_date"] = change_date
     if mileage is not None:
         fields["mileage"] = mileage
-    if next_mileage is not None:
-        fields["next_mileage"] = next_mileage
-    if atf_next_mileage is not None and atf_next_mileage != existing.get("atf_next_mileage"):
-        fields["atf_next_mileage"] = atf_next_mileage
-        # срок АКПП исправили — напоминания по нему начинаем заново
-        fields["atf_reminder_count"] = 0
-        fields["atf_last_reminder_date"] = None
     if notes is not None:
         fields["notes"] = notes
 
@@ -2833,10 +3137,10 @@ def update_oil_change(oc_id: int, shop_id: int, change_date=None, mileage=None, 
                     # обычная цена — та, что была при продаже (или текущая на складе)
                     old_list = next((o.get("list_price") for o in old_items
                                      if o.get("product_id") == pid and o.get("list_price") is not None), None)
+                    if product.get("unit"):
+                        item["unit"] = str(product["unit"])[:20]
                     if item.get("bonus"):
                         item.pop("list_price", None)
-                        if product.get("unit"):
-                            item["unit"] = str(product["unit"])[:20]
                     elif old_list is not None or product.get("sell_price"):
                         item["list_price"] = old_list if old_list is not None else product["sell_price"]
                     new_moves.append(item)
@@ -2873,41 +3177,22 @@ def update_oil_change(oc_id: int, shop_id: int, change_date=None, mileage=None, 
     if card_amount is not None:
         fields["card_amount"] = card_amount
 
-    if interval_value is not None or interval_unit is not None:
-        final_value = interval_value if interval_value is not None else existing["interval_months"]
-        final_unit = interval_unit if interval_unit is not None else existing["interval_unit"]
-        base_date_str = fields.get("change_date", existing["change_date"])
-        base_date = datetime.strptime(base_date_str, "%Y-%m-%d")
-        if final_value:
-            if final_unit == "days":
-                next_date = (base_date + timedelta(days=final_value)).strftime("%Y-%m-%d")
-            else:
-                next_date = (base_date + relativedelta(months=final_value)).strftime("%Y-%m-%d")
-        else:
-            next_date = None
-        fields["interval_months"] = final_value
-        fields["interval_unit"] = final_unit
-        fields["next_change_date"] = next_date
-        if next_date != existing.get("next_change_date"):
-            # срок исправили — напоминания по этой записи начинаем заново
-            # (раньше повтор мог прийти раньше нового срока, а если все 6
-            # напоминаний уже ушли — не приходило ничего)
-            fields["reminder_count"] = 0
-            fields["last_reminder_date"] = None
-            if existing.get("status") in ("booked", "changed_elsewhere"):
-                with get_conn() as _c:
-                    if _c.execute("SELECT MAX(id) FROM oil_changes WHERE car_id=?",
-                                  (existing["car_id"],)).fetchone()[0] == oc_id:
-                        fields["status"] = "active"
+    if existing.get("plate_number") != WALKIN_PLATE:
+        keys = {i.get("key") for i in items} if items else _record_keys(existing)
+        with get_conn() as _c:
+            _edit_reminders(_c, existing, keys, fields, interval_value, interval_unit, next_mileage, atf_next_mileage)
 
     if not fields:
         return True
 
     if "cost" in fields or "cash_amount" in fields or "card_amount" in fields:
-        # нал + карта не могут быть больше суммы; без долга — ровно сумма
+        # нал + карта не могут быть больше суммы; без долга — ровно сумма.
+        # Списанный долг — тоже долг: раньше после любой правки такой записи
+        # списанная сумма превращалась в «наличные», которых никто не платил
         with get_conn() as _c:
             has_plan = _c.execute("""SELECT 1 FROM installment_plans WHERE oil_change_id=? AND shop_id=?
-                                     AND status IN ('active','completed')""", (oc_id, shop_id)).fetchone() is not None
+                                     AND status IN ('active','completed','written_off')""",
+                                  (oc_id, shop_id)).fetchone() is not None
         new_cash, new_card, _d = reconcile_payment(
             fields.get("cost", existing.get("cost")),
             fields.get("cash_amount", existing.get("cash_amount")),
@@ -2930,24 +3215,41 @@ def update_oil_change(oc_id: int, shop_id: int, change_date=None, mileage=None, 
             fields["items_json"] = json.dumps(items, ensure_ascii=False)
         set_clause = ", ".join(f"{k}=?" for k in fields)
         conn.execute(f"UPDATE oil_changes SET {set_clause} WHERE id=?", (*fields.values(), oc_id))
+        if existing.get("plate_number") != WALKIN_PLATE:
+            _carry_reminders_forward(conn, existing, fields)
         if new_debt != old_debt:
-            _sync_debt_after_edit(conn, oc_id, shop_id, new_debt - old_debt)
+            _sync_debt_after_edit(conn, oc_id, shop_id, old_debt, new_debt)
         conn.commit()
     return True
 
 
-def _sync_debt_after_edit(conn, oc_id: int, shop_id: int, delta: int):
+def _sync_debt_after_edit(conn, oc_id: int, shop_id: int, old_debt: int, new_debt: int):
     """Сумму замены (или оплату при ней) исправили — долг по этой замене
     меняется на ту же разницу. Например, цену исправили с 500 000 на 450 000
-    при оплате 200 000 — долг станет 250 000 вместо 300 000. Списанные долги
-    не трогаем: их сумма уже ушла в расходы."""
+    при оплате 200 000 — долг станет 250 000 вместо 300 000. Списанный долг —
+    так же: вместе с ним меняется и сумма списания в расходах (раньше она
+    оставалась прежней, и касса, долг и расход расходились)."""
     plan = conn.execute("""SELECT * FROM installment_plans WHERE oil_change_id=? AND shop_id=?
-                            AND status IN ('active', 'completed') ORDER BY id DESC LIMIT 1""",
+                            AND status IN ('active', 'completed', 'written_off') ORDER BY id DESC LIMIT 1""",
                         (oc_id, shop_id)).fetchone()
     if not plan:
         return
-    new_total = plan["total_amount"] + delta
+    # обычно меняем на разницу; если в записи долга «не было» (старая ошибка с
+    # наличными, см. _repair_writeoff_cash) — берём то, что стало
+    new_total = plan["total_amount"] + (new_debt - old_debt) if old_debt else max(new_debt, plan["total_amount"])
     paid = plan["paid_amount"]
+    if plan["status"] == "written_off":
+        written = max(new_total - paid, 0)
+        if written:
+            conn.execute("UPDATE installment_plans SET total_amount=?, written_off_amount=? WHERE id=?",
+                         (paid + written, written, plan["id"]))
+            conn.execute("UPDATE expense_entries SET amount=? WHERE id=? AND shop_id=?",
+                         (written, plan["writeoff_expense_id"], shop_id))
+            return
+        # списывать больше нечего (клиент, оказалось, заплатил всё) — списания нет
+        conn.execute("DELETE FROM expense_entries WHERE id=? AND shop_id=?", (plan["writeoff_expense_id"], shop_id))
+        conn.execute("UPDATE installment_plans SET written_off_amount=NULL, writeoff_reason=NULL, "
+                     "writeoff_expense_id=NULL WHERE id=?", (plan["id"],))
     if new_total <= 0 and paid == 0:
         conn.execute("DELETE FROM installment_payments WHERE plan_id=?", (plan["id"],))
         conn.execute("DELETE FROM installment_plans WHERE id=?", (plan["id"],))
@@ -2996,13 +3298,12 @@ def delete_oil_change(oc_id: int, shop_id: int):
             conn.execute("DELETE FROM installment_plans WHERE id=?", (p["id"],))
         for pid, qty, store_part in returns:
             _sale_return(conn, pid, qty, store_part)
-        if existing["status"] == "active":
-            next_row = conn.execute(
-                "SELECT id FROM oil_changes WHERE car_id=? ORDER BY change_date DESC, id DESC LIMIT 1",
-                (existing["car_id"],)
-            ).fetchone()
-            if next_row:
-                conn.execute("UPDATE oil_changes SET status='active' WHERE id=?", (next_row["id"],))
+        # удалили последнюю запись машины (в том числе «записался») —
+        # напоминать снова начинаем по предыдущей
+        next_row = conn.execute("SELECT id, status FROM oil_changes WHERE car_id=? ORDER BY id DESC LIMIT 1",
+                                (existing["car_id"],)).fetchone()
+        if next_row and next_row["id"] < oc_id and next_row["status"] == "done":
+            conn.execute("UPDATE oil_changes SET status='active' WHERE id=?", (next_row["id"],))
         conn.commit()
     return True
 
@@ -3042,7 +3343,8 @@ def get_active_debts(shop_id: int):
             SELECT ip.*, c.plate_number, c.car_brand, c.car_model,
                    COALESCE(NULLIF(ip.debtor_name, ''), cl.full_name) as owner_name, COALESCE(NULLIF(ip.debtor_phone, ''), cl.phone) as owner_phone, cl.telegram_id,
                    oc.change_date as sale_date,
-                   (SELECT COUNT(*) FROM installment_payments p WHERE p.plan_id = ip.id) as payments_count
+                   (SELECT COUNT(*) FROM installment_payments p WHERE p.plan_id = ip.id AND p.status='active') as payments_count,
+                   (SELECT COUNT(*) FROM installment_payments p WHERE p.plan_id = ip.id) as payments_all
             FROM installment_plans ip
             JOIN cars c ON c.id = ip.car_id
             JOIN clients cl ON cl.id = c.client_id
@@ -3121,9 +3423,11 @@ def get_top_products_by_qty_range(shop_id: int, date_from: str, date_to: str, li
         except (TypeError, ValueError):
             continue
         for item in items:
+            if not isinstance(item, dict) or item.get("bonus") or item.get("own") or item.get("key") == USED_OIL_KEY:
+                continue  # бонус и своё масло клиента — не продажа, отработка — не товар
             name = item.get("name")
-            if not name or (isinstance(item, dict) and item.get("bonus")):
-                continue  # бонус клиенту — не продажа
+            if not name:
+                continue
             qty = item.get("qty") or 0
             totals[name] = totals.get(name, 0) + qty
     ranked = sorted(totals.items(), key=lambda kv: kv[1], reverse=True)[:limit]
@@ -3152,7 +3456,7 @@ def get_frequent_items(shop_id: int, days: int = 90, limit: int = 6) -> dict:
             if not isinstance(it, dict):
                 continue
             key = str(it.get("key") or "")
-            if not key:
+            if not key or it.get("own"):
                 continue
             pid = it.get("product_id")
             label = (it.get("brand") or it.get("name") or "").strip()
@@ -3202,7 +3506,7 @@ def get_top_brands_for_category_range(shop_id: int, category_name: str, date_fro
         except (TypeError, ValueError):
             continue
         for item in items:
-            if item.get("name") != category_name:
+            if item.get("name") != category_name or item.get("own"):
                 continue
             brand = item.get("brand") or "без марки"
             qty = item.get("qty") or 0
@@ -3262,8 +3566,8 @@ def get_brand_breakdown(shop_id, date_from: str, date_to: str, limit: int = 10) 
         except (TypeError, ValueError):
             continue
         for item in items or []:
-            if not isinstance(item, dict) or item.get("key") == USED_OIL_KEY or item.get("bonus"):
-                continue  # бонус — не продажа
+            if not isinstance(item, dict) or item.get("key") == USED_OIL_KEY or item.get("bonus") or item.get("own"):
+                continue  # бонус и «клиент привёз своё» — не продажа
             cat = _item_category_key(item, name_to_key)
             if cat == "other":
                 label = (item.get("name") or "").strip()
@@ -3331,17 +3635,24 @@ def get_top_brands_for_category(shop_id: int, category_name: str, days: int = 30
     return get_top_brands_for_category_range(shop_id, category_name, date_from, date_to, limit=limit)
 
 
-def get_low_stock_products(shop_id: int, threshold: float = 50):
-    """Все товары, чей остаток меньше `threshold` (по умолчанию 50 — что в
-    литрах, что в штуках), а не только 3-5 самых малых — чтобы не пропустить
-    никого, кто реально заканчивается. Отсортировано по возрастанию остатка,
-    чтобы самое срочное было сверху."""
-    products = list_products(shop_id)
-    low = [p for p in products if p["stock_qty"] < threshold]
-    return sorted(low, key=lambda p: p["stock_qty"])
+def get_low_stock_products(shop_id: int):
+    """Товары, которые заканчиваются, — по той же логике, что вкладка «Склад»
+    (по скорости продаж). Раньше здесь был свой порог «меньше 50», и почти все
+    фильтры числились заканчивающимися, хотя склад показывал «в порядке».
+    Сверху — то, чего при нынешних продажах не хватит раньше всего."""
+    low = [p for p in get_warehouse_overview(shop_id)["products"] if p["status"] in ("out", "low")]
+    return sorted(({k: p.get(k) for k in ("id", "name", "category", "unit", "stock_qty", "days_left")} for p in low),
+                  key=_low_stock_order)
+
+
+def _low_stock_order(p):
+    # days_left пуст — товара нет и за месяц его не продавали: такие в конце
+    return p["days_left"] is None, p["days_left"] or 0, p["stock_qty"] or 0, p["name"] or ""
 
 
 DEBT_WRITEOFF_CATEGORY = "Списанные долги"
+# категории списания товара (как их пишет «Склад → Списать» на двух языках)
+STOCK_WRITEOFF_CATEGORIES = ("Списание товара", "Mahsulotni hisobdan chiqarish")
 DEBT_WRITEOFF_REASONS = ("not_paying", "discount", "input_error", "other")
 
 
@@ -3353,6 +3664,10 @@ def _migrate_debts(conn):
         conn.execute("ALTER TABLE installment_payments ADD COLUMN status TEXT NOT NULL DEFAULT 'active'")
     if "cancelled_at" not in pay_cols:
         conn.execute("ALTER TABLE installment_payments ADD COLUMN cancelled_at TEXT")
+    if "method" not in pay_cols:
+        # чем погасили долг: cash | card. Раньше всё считалось наличными, и перевод
+        # на карту давал «недостачу» в кассе дня и у сотрудника
+        conn.execute("ALTER TABLE installment_payments ADD COLUMN method TEXT NOT NULL DEFAULT 'cash'")
     plan_cols = {r[1] for r in conn.execute("PRAGMA table_info(installment_plans)").fetchall()}
     for col, ddl in (("closed_at", "TEXT"), ("written_off_amount", "INTEGER"),
                      ("writeoff_reason", "TEXT"), ("writeoff_expense_id", "INTEGER"),
@@ -3362,6 +3677,41 @@ def _migrate_debts(conn):
             conn.execute(f"ALTER TABLE installment_plans ADD COLUMN {col} {ddl}")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_installment_payments_date ON installment_payments(paid_date)")
     conn.commit()
+
+
+def _migrate_noncash_expenses(conn):
+    """Списания (безнадёжный долг, пролитый или просроченный товар) уменьшают
+    прибыль, но деньги из кассы при этом не уходят. non_cash=1 — такая запись:
+    в «Ушло денег», «Закрытии дня» и сводке за день она не участвует."""
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(expense_entries)").fetchall()}
+    if "non_cash" in cols:
+        return
+    conn.execute("ALTER TABLE expense_entries ADD COLUMN non_cash INTEGER NOT NULL DEFAULT 0")
+    conn.execute("""UPDATE expense_entries SET non_cash=1
+                    WHERE id IN (SELECT writeoff_expense_id FROM installment_plans WHERE writeoff_expense_id IS NOT NULL)
+                       OR (recurring_expense_id IS NULL AND category IN (?, ?))""", STOCK_WRITEOFF_CATEGORIES)
+    conn.commit()
+
+
+def _repair_writeoff_cash(conn) -> int:
+    """Чинит записи, испорченные старой ошибкой: после любой правки замены со
+    СПИСАННЫМ долгом вся списанная сумма превращалась в «наличные», которых
+    никто не платил, — в кассе и у сотрудника появлялись лишние деньги.
+    Признак точный: долг списан, а в самой записи неоплаченной части нет.
+    Повторный запуск ничего не меняет."""
+    cur = conn.execute("""
+        UPDATE oil_changes SET cash_amount = cash_amount - (
+            SELECT ip.total_amount FROM installment_plans ip
+            WHERE ip.oil_change_id = oil_changes.id AND ip.status = 'written_off' ORDER BY ip.id DESC LIMIT 1)
+        WHERE id IN (
+            SELECT oc.id FROM oil_changes oc JOIN installment_plans ip ON ip.oil_change_id = oc.id
+            WHERE ip.status = 'written_off' AND ip.total_amount > 0
+              AND COALESCE(oc.cost, 0) = COALESCE(oc.cash_amount, 0) + COALESCE(oc.card_amount, 0)
+              AND COALESCE(oc.cash_amount, 0) >= ip.total_amount
+            GROUP BY oc.id HAVING COUNT(*) = 1)
+    """)
+    conn.commit()
+    return cur.rowcount
 
 
 def _debt_flow(conn, shop_id: int, date_from: str, date_to: str) -> dict:
@@ -3386,7 +3736,8 @@ def _debt_flow(conn, shop_id: int, date_from: str, date_to: str) -> dict:
 
 
 @_serialized
-def log_installment_payment(plan_id: int, shop_id: int, amount: int, paid_date: str = None, employee_id=None):
+def log_installment_payment(plan_id: int, shop_id: int, amount: int, paid_date: str = None, employee_id=None,
+                            method: str = "cash"):
     """Отмечает поступивший платёж по долгу — увеличивает paid_amount,
     сдвигает следующую дату на interval_days вперёд, и закрывает план,
     если долг полностью погашен. Возвращает обновлённый план, None — если
@@ -3406,8 +3757,8 @@ def log_installment_payment(plan_id: int, shop_id: int, amount: int, paid_date: 
     next_due = (datetime.strptime(plan["next_due_date"], "%Y-%m-%d") + timedelta(days=plan["interval_days"])).strftime("%Y-%m-%d")
     with get_conn() as conn:
         conn.execute(
-            "INSERT INTO installment_payments (plan_id, amount, paid_date, employee_id) VALUES (?, ?, ?, ?)",
-            (plan_id, amount, paid_date, employee_id)
+            "INSERT INTO installment_payments (plan_id, amount, paid_date, employee_id, method) VALUES (?, ?, ?, ?, ?)",
+            (plan_id, amount, paid_date, employee_id, "card" if method == "card" else "cash")
         )
         conn.execute(
             "UPDATE installment_plans SET paid_amount=paid_amount+?, next_due_date=?, status=?, closed_at=? "
@@ -3462,10 +3813,12 @@ def write_off_installment(plan_id: int, shop_id: int, reason: str = None):
     with get_conn() as conn:
         car = conn.execute("""SELECT c.plate_number, cl.full_name FROM cars c JOIN clients cl ON cl.id = c.client_id
                               WHERE c.id=?""", (plan["car_id"],)).fetchone()
-        name = " · ".join(x for x in ((car["full_name"] if car else None), (car["plate_number"] if car else None)) if x)
+        walkin = bool(car) and car["plate_number"] == WALKIN_PLATE
+        who = plan.get("debtor_name") or (None if walkin or not car else car["full_name"])
+        name = " · ".join(x for x in (who, None if walkin or not car else car["plate_number"]) if x)
         cur = conn.execute("""
-            INSERT INTO expense_entries (shop_id, recurring_expense_id, category, name, amount, expense_date)
-            VALUES (?, NULL, ?, ?, ?, ?)
+            INSERT INTO expense_entries (shop_id, recurring_expense_id, category, name, amount, expense_date, non_cash)
+            VALUES (?, NULL, ?, ?, ?, ?, 1)
         """, (shop_id, DEBT_WRITEOFF_CATEGORY, name or "—", remaining, datetime.now().strftime("%Y-%m-%d")))
         conn.execute("""UPDATE installment_plans SET status='written_off', written_off_amount=?, writeoff_reason=?,
                         writeoff_expense_id=?, closed_at=? WHERE id=? AND shop_id=? AND status='active'""",
@@ -3537,7 +3890,7 @@ def get_due_installment_reminders():
             JOIN cars c ON c.id = ip.car_id
             JOIN clients cl ON cl.id = c.client_id
             JOIN shops s ON s.id = ip.shop_id
-            WHERE ip.status='active' AND ip.next_due_date <= ?
+            WHERE ip.status='active' AND s.is_active=1 AND ip.next_due_date <= ?
               AND (ip.last_reminder_date IS NULL
                    OR ip.last_reminder_date < ip.next_due_date
                    OR ip.last_reminder_date <= ?)
@@ -3696,10 +4049,11 @@ def get_expense_summary(shop_id: int, days: int = 30) -> dict:
     """Сумма расходов за последние `days` дней — итого и разбивка по
     категориям, для dashboard."""
     start_date = (datetime.now() - timedelta(days=days - 1)).strftime("%Y-%m-%d")
+    today = datetime.now().strftime("%Y-%m-%d")
     with get_conn() as conn:
         rows = conn.execute(
-            "SELECT category, amount FROM expense_entries WHERE shop_id=? AND expense_date >= ?",
-            (shop_id, start_date)
+            "SELECT category, amount FROM expense_entries WHERE shop_id=? AND expense_date >= ? AND expense_date <= ?",
+            (shop_id, start_date, today)
         ).fetchall()
     by_category = {}
     total = 0
@@ -3723,7 +4077,7 @@ def get_due_recurring_expenses():
         rows = conn.execute("""
             SELECT re.*, s.notify_telegram_id, s.shop_name, s.language
             FROM recurring_expenses re JOIN shops s ON s.id = re.shop_id
-            WHERE re.status='active' AND re.next_due_date <= ?
+            WHERE re.status='active' AND s.is_active=1 AND re.next_due_date <= ?
               AND (re.last_reminder_date IS NULL OR re.last_reminder_date != ?)
         """, (today, today)).fetchall()
         return [dict(r) for r in rows]
@@ -3780,7 +4134,7 @@ def get_due_reminders():
     """
     with get_conn() as conn:
         oil = conn.execute(base + """
-            WHERE c.plate_number <> '#SALE' AND oc.next_change_date IS NOT NULL
+            WHERE c.plate_number <> '#SALE' AND s.is_active=1 AND oc.next_change_date IS NOT NULL
               AND oc.next_change_date <= ? AND (
                 (oc.status='active' AND COALESCE(oc.reminder_count, 0) = 0)
                 OR
@@ -3794,7 +4148,7 @@ def get_due_reminders():
         # масло АКПП — по последней записи машины, каким бы ни был её статус
         # («уже поменял»/«записался» по моторному маслу его не отменяют)
         atf = conn.execute(base + """
-            WHERE c.plate_number <> '#SALE' AND oc.atf_next_date IS NOT NULL
+            WHERE c.plate_number <> '#SALE' AND s.is_active=1 AND oc.atf_next_date IS NOT NULL
               AND oc.atf_next_date <= ?
               AND oc.id = (SELECT MAX(o2.id) FROM oil_changes o2 WHERE o2.car_id = oc.car_id)
               AND ((COALESCE(oc.atf_reminder_count, 0) = 0 AND oc.atf_next_date <= ?)
@@ -3804,7 +4158,7 @@ def get_due_reminders():
         # по ПРОБЕГУ: машина могла доехать до нужного пробега раньше даты.
         # Пробег сейчас — оценка по пробегу в день (из истории машины)
         km_rows = conn.execute(base + """
-            WHERE c.plate_number <> '#SALE'
+            WHERE c.plate_number <> '#SALE' AND s.is_active=1
               AND oc.id = (SELECT MAX(o2.id) FROM oil_changes o2 WHERE o2.car_id = oc.car_id)
               AND (COALESCE(oc.next_mileage, 0) > 0 OR COALESCE(oc.atf_next_mileage, 0) > 0)
         """).fetchall()
@@ -3858,19 +4212,39 @@ def mark_reminder_sent(oil_change_id: int, oil: bool = True, atf: bool = False):
 
 
 @_serialized
-def close_atf_reminder(oil_change_id: int):
-    """Клиент ответил на напоминание об АКПП («уже поменял» или «записался») —
-    больше о нём не напоминаем; моторное масло не трогаем."""
+def mark_atf_changed_elsewhere(oil_change_id: int):
+    """Клиент ответил «уже поменял» на напоминание об АКПП: срок переносится
+    на тот же интервал от сегодня (раньше об АКПП больше не напоминали
+    никогда). Моторное масло не трогаем."""
     with get_conn() as conn:
-        conn.execute("UPDATE oil_changes SET atf_reminder_count=? WHERE id=?",
-                     (MAX_FOLLOWUP_REMINDERS, oil_change_id))
+        row = conn.execute("SELECT car_id, mileage, atf_next_mileage, atf_interval_months FROM oil_changes WHERE id=?",
+                           (oil_change_id,)).fetchone()
+        if not row:
+            return
+        months = row["atf_interval_months"] or ATF_DEFAULT_MONTHS
+        next_km = row["atf_next_mileage"]
+        if next_km:
+            # пробег сейчас — оценка; без неё напоминаем только по дате (иначе
+            # напоминание по старому пробегу пришло бы снова сразу же)
+            est = estimate_km_now([dict(h) for h in conn.execute(
+                "SELECT id, change_date, mileage, daily_km FROM oil_changes WHERE car_id=?", (row["car_id"],))])
+            next_km = est + ATF_DEFAULT_KM if est is not None else None
+        conn.execute("UPDATE oil_changes SET atf_next_date=?, atf_next_mileage=?, atf_reminder_count=0, "
+                     "atf_last_reminder_date=NULL WHERE id=?",
+                     ((datetime.now() + relativedelta(months=months)).strftime("%Y-%m-%d"), next_km, oil_change_id))
         conn.commit()
 
 
 @_serialized
 def mark_booked(oil_change_id: int):
+    """Клиент нажал «Записаться». Не приедет — напомним снова через
+    FOLLOWUP_INTERVAL_DAYS: счётчик обязан быть не нулевым, иначе запись
+    «записался» без прежних напоминаний выпадала из них навсегда (первое
+    напоминание уходит только по status='active')."""
     with get_conn() as conn:
-        conn.execute("UPDATE oil_changes SET status='booked' WHERE id=?", (oil_change_id,))
+        conn.execute("UPDATE oil_changes SET status='booked', last_reminder_date=?, "
+                     "reminder_count=MAX(COALESCE(reminder_count, 0), 1) WHERE id=?",
+                     (datetime.now().strftime("%Y-%m-%d"), oil_change_id))
         # «Записался» в боте — для воронки «Возврат клиентов» (winback.py)
         conn.execute("INSERT INTO nudge_log (shop_id, car_id, oil_change_id, kind, created_at) "
                      "SELECT c.shop_id, oc.car_id, oc.id, 'booked', ? FROM oil_changes oc JOIN cars c ON c.id = oc.car_id "
@@ -3896,7 +4270,7 @@ def mark_already_changed_elsewhere(oil_change_id: int):
             return
         value = (row["interval_months"] if row else None) or 3
         now = datetime.now()
-        if row and row["interval_unit"] == "days":
+        if row and row["interval_months"] and row["interval_unit"] == "days":
             nxt = now + timedelta(days=value)
         else:
             nxt = now + relativedelta(months=value)
@@ -3937,8 +4311,9 @@ def get_oil_change_with_context(oil_change_id: int):
 
 def get_all_linked_clients(shop_id: int):
     with get_conn() as conn:
+        # порядок важен: прерванная рассылка продолжается с места остановки
         rows = conn.execute(
-            "SELECT id, telegram_id, full_name FROM clients WHERE shop_id=? AND telegram_id IS NOT NULL",
+            "SELECT id, telegram_id, full_name FROM clients WHERE shop_id=? AND telegram_id IS NOT NULL ORDER BY id",
             (shop_id,)
         ).fetchall()
         return [dict(r) for r in rows]
@@ -3982,6 +4357,27 @@ def mark_broadcast_sending(broadcast_id: int):
     with get_conn() as conn:
         conn.execute("UPDATE broadcasts SET status='sending' WHERE id=?", (broadcast_id,))
         conn.commit()
+
+
+@_serialized
+def broadcast_progress(broadcast_id: int, last_client_id: int, sent: int, failed: int):
+    """На каком клиенте остановились — чтобы после перезапуска продолжить с
+    него, а не слать первым второй раз."""
+    with get_conn() as conn:
+        conn.execute("UPDATE broadcasts SET last_client_id=?, total_sent=?, total_failed=? WHERE id=?",
+                     (last_client_id, sent, failed, broadcast_id))
+        conn.commit()
+
+
+@_serialized
+def resume_interrupted_broadcasts() -> int:
+    """При запуске: рассылку, которую оборвал перезапуск сервера, возвращаем в
+    очередь. Раньше она навсегда оставалась «отправляется», и точка больше
+    не могла послать ни одной новой."""
+    with get_conn() as conn:
+        cur = conn.execute("UPDATE broadcasts SET status='pending' WHERE status='sending'")
+        conn.commit()
+        return cur.rowcount
 
 
 @_serialized
@@ -4130,7 +4526,10 @@ def get_day_details(shop_id: int, day: str) -> dict:
                 "debt": r["debt"] or 0,
             })
         repaid = [dict(r) for r in conn.execute("""
-            SELECT p.id, p.amount, c.plate_number AS plate, cl.full_name AS owner_name,
+            SELECT p.id, p.amount, p.method, CASE WHEN c.plate_number = '#SALE' THEN '' ELSE c.plate_number END AS plate,
+                   c.plate_number = '#SALE' AS walkin,
+                   COALESCE(NULLIF(ip.debtor_name, ''),
+                            CASE WHEN c.plate_number = '#SALE' THEN NULL ELSE cl.full_name END) AS owner_name,
                    (ip.total_amount - ip.paid_amount - COALESCE(ip.written_off_amount, 0)) AS remaining
             FROM installment_payments p
             JOIN installment_plans ip ON ip.id = p.plan_id
@@ -4139,9 +4538,14 @@ def get_day_details(shop_id: int, day: str) -> dict:
             WHERE ip.shop_id=? AND p.status='active' AND p.paid_date=?
             ORDER BY p.id
         """, (shop_id, day)).fetchall()]
-        expenses = [dict(r) for r in conn.execute(
-            "SELECT id, category, name, amount FROM expense_entries WHERE shop_id=? AND expense_date=? ORDER BY id",
-            (shop_id, day)).fetchall()]
+        # списания (долг, товар) — отдельно: деньги из кассы при них не уходят,
+        # иначе «Закрытие дня» показывало бы «лишние» деньги на сумму списания
+        spent = [dict(r) for r in conn.execute(
+            "SELECT id, category, name, amount, non_cash FROM expense_entries "
+            "WHERE shop_id=? AND expense_date=? ORDER BY id", (shop_id, day)).fetchall()]
+        expenses, writeoffs = [], []
+        for e in spent:
+            (writeoffs if e.pop("non_cash") else expenses).append(e)
         supplier_payments = [dict(r) for r in conn.execute("""
             SELECT sp.id, sp.amount, sp.note, s.name AS supplier
             FROM supplier_payments sp LEFT JOIN suppliers s ON s.id = sp.supplier_id
@@ -4151,7 +4555,9 @@ def get_day_details(shop_id: int, day: str) -> dict:
     cash = sum(s["cash"] for s in services)
     card = sum(s["card"] for s in services)
     repaid_sum = sum(p["amount"] for p in repaid)
+    repaid_card = sum(p["amount"] for p in repaid if p["method"] == "card")
     expenses_sum = sum(e["amount"] for e in expenses)
+    writeoffs_sum = sum(e["amount"] for e in writeoffs)
     suppliers_sum = sum(p["amount"] for p in supplier_payments)
     totals = {
         "revenue": sum(s["cost"] for s in services),
@@ -4159,11 +4565,12 @@ def get_day_details(shop_id: int, day: str) -> dict:
         # «Замен» — только машины (без продажи без машины и мелких услуг за день)
         "cars": sum(1 for s in services if not s["walkin"]),
         "cash": cash, "card": card, "debt_out": sum(s["debt"] for s in services),
-        "repaid": repaid_sum, "income": cash + card + repaid_sum,
+        "repaid": repaid_sum, "repaid_card": repaid_card, "income": cash + card + repaid_sum,
         "expenses": expenses_sum, "suppliers": suppliers_sum, "outcome": expenses_sum + suppliers_sum,
+        "writeoffs": writeoffs_sum,
     }
     totals["balance"] = totals["income"] - totals["outcome"]
-    return {"date": day, "services": services, "repaid": repaid, "expenses": expenses,
+    return {"date": day, "services": services, "repaid": repaid, "expenses": expenses, "writeoffs": writeoffs,
             "supplier_payments": supplier_payments, "totals": totals}
 
 
@@ -4385,13 +4792,16 @@ def get_profit_breakdown(shop_id: int, date_from: str, date_to: str) -> dict:
         bonuses += sum((i.get("qty") or 0) * i["cost_price"] for i in items
                        if isinstance(i, dict) and i.get("bonus") and i.get("cost_price") is not None)
         r_goods, r_services, r_unpriced, r_disc = _row_profit_parts(items, row["discount"])
-        goods += r_goods
-        services += r_services - r_disc
+        # скидка сначала уменьшает работу, остаток — прибыль по товарам: иначе у
+        # точки, которая продаёт только масло, «Работа и услуги» уходила в минус
+        from_work = min(r_disc, max(0, r_services))
+        goods += r_goods - (r_disc - from_work)
+        services += r_services - from_work
         unpriced += r_unpriced
         discounts += row["discount"] or 0
         disc_profit += r_disc
     goods, services, unpriced, disc_profit = round(goods), round(services), round(unpriced), round(disc_profit)
-    # services — уже за вычетом скидок (той их части, что приходится на
+    # обе части — уже за вычетом скидок (той их доли, что приходится на
     # посчитанные продажи); discounts — сколько всего скидок дали за период
     return {"goods_profit": goods, "services": services, "unpriced": unpriced,
             "profit": goods + services,
@@ -4766,10 +5176,8 @@ def get_network_overview(shop_ids) -> dict:
         shop = get_shop(sid)
         shop_name = (shop or {}).get("shop_name") or (shop or {}).get("username")
         if shop and shop.get("warehouse_enabled"):
-            for p in get_low_stock_products(sid):
-                low_stock.append({"name": p["name"], "stock_qty": p["stock_qty"], "unit": p["unit"],
-                                  "shop_name": shop_name})
-    low_stock.sort(key=lambda p: p["stock_qty"])
+            low_stock += [{**p, "shop_name": shop_name} for p in get_low_stock_products(sid)]
+    low_stock.sort(key=_low_stock_order)
 
     return {"stats": stats, "comparison": comparison, "profit": profit, "profit_usd": profit_usd, "net_profit": net,
             "daily_revenue": daily or [], "debt_summary": debt, "low_stock": low_stock}
@@ -4824,10 +5232,10 @@ def get_network_compare(parent_shop_id: int, period: str) -> dict:
 
 # ---------- Склад: сводка, прогноз, склады сети, перемещения ----------
 
-WH_LOW_THRESHOLD = 50       # как в get_low_stock_products: меньше 50 л/шт — «мало», если продаж ещё нет
 WH_LOW_DAYS = 7             # если по скорости продаж хватит меньше чем на неделю — «заканчивается»
 WH_COVER_DAYS = 30          # список закупки: сколько нужно, чтобы хватило на месяц
 WH_DEAD_DAYS = 30           # «не продавался» — ни одной продажи за 30 дней
+WH_MIN_SPAN = 7             # скорость продаж нового товара считаем не меньше чем за неделю
 STORE_LOW_DAYS = 3          # «Склад магазина»: в магазине хватит меньше чем на 3 дня — пора переносить
 STORE_COVER_DAYS = 7        # сколько предложить перенести: чтобы в магазине хватило на неделю
 STORE_LOW_THRESHOLD = 5     # если продаж ещё нет: в магазине меньше 5 л/шт — «мало»
@@ -4874,9 +5282,14 @@ def get_warehouse_overview(shop_id: int, days: int = 30) -> dict:
                "store_low_count": 0, "store_out_count": 0, "store_suggest_count": 0,
                "main_value": 0, "shop_value": 0, "main_margin": 0, "shop_margin": 0,
                "main_items": 0, "shop_items": 0}
+    today = datetime.now().date()
     for p in products:
         sold = round(sales.get(p["id"], {}).get("qty", 0), 2)
-        per_day = sold / days if sold else 0
+        # товар завели 10 дней назад — делим на 10 дней, а не на 30: иначе новый
+        # ходовой товар «хватит на месяц», хотя закончится через неделю
+        born = _day(p.get("created_at"))
+        span = min(days, max(WH_MIN_SPAN, (today - born).days + 1)) if born else days
+        per_day = sold / span if sold else 0
         stock = p["stock_qty"] or 0
         days_left = round(stock / per_day) if per_day and stock > 0 else (0 if per_day and stock <= 0 else None)
         need = per_day * WH_COVER_DAYS
@@ -4885,9 +5298,8 @@ def get_warehouse_overview(shop_id: int, days: int = 30) -> dict:
             status = "out"
         elif per_day and days_left is not None and days_left < WH_LOW_DAYS:
             status = "low"
-        elif not per_day and stock < WH_LOW_THRESHOLD and (p.get("created_at") or "") < old_enough:
-            status = "low"
         else:
+            # продаж за месяц нет — это «лежит без продаж» (dead), а не «заканчивается»
             status = "ok"
         dead = stock > 0 and not sold and (p.get("created_at") or "") < old_enough
         buy, sell = p.get("purchase_price"), p.get("sell_price")
@@ -5379,7 +5791,15 @@ def delete_branch_with_data(branch_id: int) -> bool:
             conn.execute("DELETE FROM add_request_tokens WHERE shop_id=?", (branch_id,))
             conn.execute("DELETE FROM course_progress WHERE shop_id=?", (branch_id,))
             conn.execute("DELETE FROM usd_rate_history WHERE shop_id=?", (branch_id,))
-            conn.execute("DELETE FROM action_log WHERE shop_id=?", (branch_id,))
+            conn.execute("DELETE FROM stock_revision_lines WHERE revision_id IN "
+                         "(SELECT id FROM stock_revisions WHERE shop_id=?)", (branch_id,))
+            conn.execute("DELETE FROM home_layouts WHERE owner_key LIKE ?", (f"{branch_id}:%",))
+            # всё остальное, что привязано к филиалу (очередь машин с телефонами,
+            # обзвон, журнал сообщений, отзывы, отработка, ревизии и новые таблицы)
+            for (table,) in conn.execute("SELECT name FROM sqlite_master WHERE type='table' "
+                                         "AND name NOT IN ('shops', 'sub_payments')").fetchall():
+                if "shop_id" in {c[1] for c in conn.execute(f"PRAGMA table_info({table})").fetchall()}:
+                    conn.execute(f"DELETE FROM {table} WHERE shop_id=?", (branch_id,))
             conn.execute("DELETE FROM shops WHERE id=? AND role='branch'", (branch_id,))
             conn.commit()
         except Exception:
@@ -5568,8 +5988,11 @@ def parse_import_rows(raw_rows: list, category_names: dict) -> list:
             if v in (None, ""):
                 return None
             try:
-                x = float(str(v).replace(" ", "").replace(",", "."))
-                if x < 0:
+                txt = re.sub(r"\s", "", str(v))   # и обычные, и неразрывные пробелы из Excel
+                if integer and isinstance(v, str) and re.fullmatch(r"\d{1,3}([.,]\d{3})+", txt):
+                    txt = re.sub(r"[.,]", "", txt)   # цена текстом «55.000» — это 55 тысяч, а не 55 сум
+                x = float(txt.replace(",", "."))
+                if not 0 <= x < 10 ** 12:
                     raise ValueError
                 return int(round(x)) if integer else x
             except ValueError:
@@ -7486,8 +7909,9 @@ def get_income_overview(date_from=None, date_to=None) -> dict:
         heads = _inc_heads(conn, settings)
         cur = _inc_pays(conn, f, t)
         prev = _inc_pays(conn, pf, pt)
-        year_from = (today.replace(day=1) - relativedelta(months=11))
-        year = _inc_pays(conn, year_from, today)
+        # с запасом в 35 месяцев: оплата за год, внесённая раньше этих 12 месяцев,
+        # «в пересчёте на месяц» ещё приходится на них
+        year = _inc_pays(conn, today.replace(day=1) - relativedelta(months=11 + 35), today)
         pend = conn.execute("SELECT COUNT(*) AS n, COALESCE(SUM(amount), 0) AS s FROM sub_payments "
                             "WHERE status='pending'").fetchone()
         try:
@@ -7697,7 +8121,7 @@ def list_income_payments(date_from=None, date_to=None, method: str = "", kind: s
         q_sql += " AND p.kind=?"
         args.append(kind)
     if q and q.strip():
-        q_sql += " AND (lower(COALESCE(s.shop_name, '')) LIKE ? OR lower(COALESCE(s.username, '')) LIKE ?)"
+        q_sql += " AND (ulower(COALESCE(s.shop_name, '')) LIKE ? OR ulower(COALESCE(s.username, '')) LIKE ?)"
         like = "%" + q.strip().lower() + "%"
         args += [like, like]
     q_sql += " ORDER BY COALESCE(p.decided_at, p.created_at) DESC, p.id DESC"
@@ -7798,6 +8222,7 @@ def get_map_points(days: int = 30) -> dict:
     для совместимости со старым интерфейсом."""
     now = datetime.now()
     today = now.strftime("%Y-%m-%d")
+    grace = grace_days(get_platform_settings())
     with get_conn() as conn:
         shops = conn.execute("""
             SELECT s.id, s.shop_name, s.username, s.role, s.parent_shop_id, s.client_group,
@@ -7845,7 +8270,7 @@ def get_map_points(days: int = 30) -> dict:
             sub_status = "paid"
         elif sub_until is None:
             sub_status = "unset"
-        elif sub_left < 0:
+        elif sub_left < -grace:        # дни отсрочки — как в «Доходах» и у самой точки
             sub_status = "blocked"
         elif sub_left <= 5:
             sub_status = "soon"
@@ -8133,7 +8558,7 @@ def _scan_lines(date_from: str, date_to: str) -> list:
         except (TypeError, ValueError):
             continue
         for item in items:
-            if not isinstance(item, dict):
+            if not isinstance(item, dict) or item.get("own"):
                 continue
             cat = _item_category_key(item, name_to_key)
             pid = item.get("product_id")
@@ -9631,6 +10056,9 @@ def miniapp_garage(telegram_id: int) -> dict:
                     h["_shop_id"] = car["shop_id"]
                     h["_passport"] = car["passport_token"]
                     entry["history"].append(h)
+        # «Вы записаны» — несколько дней после нажатия; не приехал — кнопка снова работает
+        booked_ids = {h["id"] for e in merged.values() for h in e["history"]
+                      if h.get("status") == "booked" and _booked_recently(conn, h["id"])}
     result_cars = []
     for plate, entry in merged.items():
         history = sorted(entry["history"], key=lambda h: (h.get("change_date") or "", h["id"]), reverse=True)
@@ -9676,6 +10104,7 @@ def miniapp_garage(telegram_id: int) -> dict:
             "km_left": km_left, "est_km": health.get("est_km"),
             "oil_ratio": round(health["oil"], 3) if health.get("oil") is not None else None,
             "atf": atf,
+            "booked": bool(last) and last["id"] in booked_ids,
             "history": book,
         })
     # сначала те, кому замена нужна раньше
@@ -9685,26 +10114,41 @@ def miniapp_garage(telegram_id: int) -> dict:
     return {"name": newest["full_name"], "cars": result_cars, "shop": main_shop}
 
 
+BOOKED_DAYS = 3   # столько дней после «Записаться» кнопка в «Моём гараже» — «Вы записаны»
+
+
+def _booked_recently(conn, oil_change_id: int) -> bool:
+    since = (datetime.now() - timedelta(days=BOOKED_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
+    return conn.execute("SELECT 1 FROM nudge_log WHERE oil_change_id=? AND kind='booked' AND created_at >= ? LIMIT 1",
+                        (oil_change_id, since)).fetchone() is not None
+
+
 def miniapp_book(telegram_id: int, plate: str):
     """Клиент нажал «Записаться» в мини-приложении: последняя запись его
     машины (только его — по Telegram ID) помечается «записался». Возвращает
     данные для уведомления точки или None, если машина не его."""
-    plate = normalize_plate(plate or "")
+    plate, raw = normalize_plate(plate), plate_raw(plate)
     if not plate:
         return None
     with get_conn() as conn:
         row = conn.execute("""
-            SELECT oc.id FROM oil_changes oc
+            SELECT oc.id, oc.status, oc.car_id FROM oil_changes oc
             JOIN cars c ON c.id = oc.car_id
             JOIN clients cl ON cl.id = c.client_id
             JOIN shops s ON s.id = c.shop_id
-            WHERE cl.telegram_id=? AND c.plate_number=? AND s.is_active=1
+            WHERE cl.telegram_id=? AND c.plate_number IN (?, ?) AND s.is_active=1
             ORDER BY oc.change_date DESC, oc.id DESC LIMIT 1
-        """, (telegram_id, plate)).fetchone()
+        """, (telegram_id, plate, raw)).fetchone()
+        # уже записан — точка об этом знает, второе уведомление ей не нужно
+        again = bool(row) and row["status"] == "booked" and _booked_recently(conn, row["id"])
     if not row:
         return None
-    mark_booked(row["id"])
-    return get_oil_change_with_context(row["id"])
+    if not again:
+        mark_booked(row["id"])
+    ctx = get_oil_change_with_context(row["id"])
+    if ctx:
+        ctx["already"] = again
+    return ctx
 
 
 @_serialized
@@ -9840,6 +10284,7 @@ def passport_full(token: str):
                        "unit": i.get("unit") or ("l" if str(i.get("key") or "").startswith("fluid") else None),
                        "total": i.get("total")}
                       for i in _service_items(h) if i.get("name")]
+        h["_oil"] = _has_engine_oil(h)
         h.pop("items_json", None)
         dd = str(h.get("change_date") or "")[:10].split("-")
         h["date_fmt"] = f"{dd[2]}.{dd[1]}.{dd[0]}" if len(dd) == 3 else (h.get("change_date") or "")
@@ -9848,7 +10293,9 @@ def passport_full(token: str):
     # или не позже её пробега (+500 км)
     checked = on_time = 0
     chron = list(reversed(history))
-    for prev, cur in zip(chron, chron[1:]):
+    # считаем только замены масла: шиномонтаж или фильтр между ними — не «вовремя»
+    oils = [h for h in chron if h.pop("_oil")]
+    for prev, cur in zip(oils, oils[1:]):
         nd, cd = _day(prev.get("next_change_date")), _day(cur.get("change_date"))
         by_date = bool(nd and cd) and cd <= nd + timedelta(days=7)
         by_km = bool(prev.get("next_mileage") and cur.get("mileage")) and cur["mileage"] <= prev["next_mileage"] + 500
@@ -10017,7 +10464,7 @@ def _cash_state(conn, shop_id: int, employee_id: int) -> dict:
         WHERE oc.employee_id=? AND c.shop_id=?
     """, (employee_id, shop_id)).fetchone()
     pay = conn.execute("""
-        SELECT COALESCE(SUM(CASE WHEN p.status='active' THEN p.amount ELSE 0 END), 0) AS cash,
+        SELECT COALESCE(SUM(CASE WHEN p.status='active' AND p.method <> 'card' THEN p.amount ELSE 0 END), 0) AS cash,
                COALESCE(MAX(p.id), 0) AS max_id
         FROM installment_payments p JOIN installment_plans ip ON ip.id = p.plan_id
         WHERE p.employee_id=? AND ip.shop_id=?
@@ -10041,7 +10488,8 @@ def _cash_state(conn, shop_id: int, employee_id: int) -> dict:
         WHERE oc.employee_id=? AND c.shop_id=? AND oc.id > ?
     """, (employee_id, shop_id, last_oc)).fetchone()
     since_pay = conn.execute("""
-        SELECT COUNT(*) AS n, COALESCE(SUM(p.amount), 0) AS cash, MIN(p.paid_date) AS d_from
+        SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN p.method <> 'card' THEN p.amount ELSE 0 END), 0) AS cash,
+               COALESCE(SUM(CASE WHEN p.method = 'card' THEN p.amount ELSE 0 END), 0) AS card, MIN(p.paid_date) AS d_from
         FROM installment_payments p JOIN installment_plans ip ON ip.id = p.plan_id
         WHERE p.employee_id=? AND ip.shop_id=? AND p.status='active' AND p.id > ?
     """, (employee_id, shop_id, last_pay)).fetchone()
@@ -10058,6 +10506,7 @@ def _cash_state(conn, shop_id: int, employee_id: int) -> dict:
         "services_total": int(since["total"] or 0),
         "debt_payments": since_pay["n"] or 0,
         "debt_cash": int(since_pay["cash"] or 0),
+        "debt_card": int(since_pay["card"] or 0),
         "since": d_from,
         "last_handover": dict(last) if last else None,
         "_max_oc": int(oc["max_id"] or 0),
@@ -10103,7 +10552,8 @@ def employee_cash_entries(shop_id: int, employee_id: int, limit: int = 100) -> l
             WHERE oc.employee_id=? AND c.shop_id=? AND oc.id > ?
             UNION ALL
             SELECT 'debt' AS kind, p.id AS id, p.paid_date AS d, c.plate_number AS plate,
-                   p.amount AS total, p.amount AS cash, 0 AS card
+                   p.amount AS total, CASE WHEN p.method = 'card' THEN 0 ELSE p.amount END AS cash,
+                   CASE WHEN p.method = 'card' THEN p.amount ELSE 0 END AS card
             FROM installment_payments p JOIN installment_plans ip ON ip.id = p.plan_id
             LEFT JOIN cars c ON c.id = ip.car_id
             WHERE p.employee_id=? AND ip.shop_id=? AND p.status='active' AND p.id > ?
@@ -10870,14 +11320,16 @@ def digest_staff_day(shop_id: int, day: str) -> list:
 
 
 def digest_due(shop_id: int, date_from: str, date_to: str, limit: int = 30) -> list:
-    """Машины, которым по плану пора на замену в эти дни (последняя замена
-    каждой машины — status='active')."""
+    """Машины, которым по плану пора на замену в эти дни, — по последней
+    записи каждой машины («записался», но ещё не приехал — тоже в списке)."""
     with get_conn() as conn:
         rows = conn.execute("""
             SELECT c.plate_number AS plate, cl.full_name AS owner_name, oc.next_change_date AS due
             FROM oil_changes oc JOIN cars c ON c.id = oc.car_id LEFT JOIN clients cl ON cl.id = c.client_id
-            WHERE c.shop_id=? AND oc.status='active' AND oc.next_change_date >= ? AND oc.next_change_date <= ?
+            WHERE c.shop_id=? AND oc.status IN ('active', 'booked')
+              AND oc.next_change_date >= ? AND oc.next_change_date <= ?
               AND c.plate_number <> '#SALE'
+              AND oc.id = (SELECT MAX(o2.id) FROM oil_changes o2 WHERE o2.car_id = oc.car_id)
             ORDER BY oc.next_change_date, c.plate_number LIMIT ?
         """, (shop_id, date_from, date_to, limit)).fetchall()
     return [dict(r) for r in rows]
@@ -10994,20 +11446,22 @@ def base_due(shop_id: int, today=None) -> dict:
         WHERE c.shop_id=? AND c.plate_number <> '#SALE'
     """
     with get_conn() as conn:
-        oil = conn.execute(base_sql + " AND oc.status IN ('active', 'booked') "
+        last_only = " AND oc.id = (SELECT MAX(o2.id) FROM oil_changes o2 WHERE o2.car_id = oc.car_id) "
+        oil = conn.execute(base_sql + last_only + "AND oc.status IN ('active', 'booked') "
                            "AND oc.next_change_date >= ? AND oc.next_change_date <= ?", (shop_id, lo, hi)).fetchall()
         atf = conn.execute(base_sql + " AND oc.atf_next_date >= ? AND oc.atf_next_date <= ? "
-                           "AND COALESCE(oc.atf_reminder_count, 0) < ? "
-                           "AND oc.id = (SELECT MAX(o2.id) FROM oil_changes o2 WHERE o2.car_id = oc.car_id)",
+                           "AND COALESCE(oc.atf_reminder_count, 0) < ?" + last_only,
                            (shop_id, lo, hi, MAX_FOLLOWUP_REMINDERS)).fetchall()
         calls = _latest_calls(conn, shop_id)
         totals = conn.execute("""SELECT COUNT(*) AS cars, COUNT(DISTINCT client_id) AS clients
                                  FROM cars WHERE shop_id=? AND plate_number <> '#SALE'""", (shop_id,)).fetchone()
-        # давно не были: последний визит машины старше полугода
-        lost = conn.execute(base_sql + " AND oc.change_date <= ? "
-                            "AND oc.id = (SELECT MAX(o2.id) FROM oil_changes o2 WHERE o2.car_id = oc.car_id) "
+        # давно не были: последний визит старше полугода ИЛИ срок замены прошёл
+        # больше BASE_OVERDUE_DAYS назад (раньше такие машины — срок 3 месяца,
+        # опоздали на 2 — не попадали ни в «просрочили», ни сюда)
+        lost = conn.execute(base_sql + last_only +
+                            "AND (oc.change_date <= ? OR (oc.status IN ('active', 'booked') AND oc.next_change_date < ?)) "
                             "ORDER BY oc.change_date DESC LIMIT 200",
-                            (shop_id, (today - timedelta(days=BASE_LOST_DAYS)).strftime("%Y-%m-%d"))).fetchall()
+                            (shop_id, (today - timedelta(days=BASE_LOST_DAYS)).strftime("%Y-%m-%d"), lo)).fetchall()
     cars = {}
     for kind, rows in (("oil", oil), ("atf", atf)):
         for r in rows:
@@ -11161,6 +11615,8 @@ def _migrate_day_close(conn):
         UNIQUE(shop_id, day)
     )
     """)
+    if "repaid_card" not in {r[1] for r in conn.execute("PRAGMA table_info(day_closings)").fetchall()}:
+        conn.execute("ALTER TABLE day_closings ADD COLUMN repaid_card INTEGER NOT NULL DEFAULT 0")
     conn.commit()
 
 
@@ -11174,8 +11630,9 @@ def _day_close_ok(day: str) -> bool:
 
 
 def day_close_expected(t: dict, float_start: int, exp_from_cash: bool, sup_from_cash: bool) -> int:
-    """Сколько наличных должно лежать в кассе в конце дня."""
-    return int(float_start + t["cash"] + t["repaid"]
+    """Сколько наличных должно лежать в кассе в конце дня. Долги, которые
+    погасили переводом на карту, в кассу не попадают."""
+    return int(float_start + t["cash"] + t["repaid"] - t.get("repaid_card", 0)
                - (t["expenses"] if exp_from_cash else 0)
                - (t["suppliers"] if sup_from_cash else 0))
 
@@ -11202,6 +11659,7 @@ def day_close_summary(shop_id: int, day: str) -> dict:
             SELECT COALESCE(SUM(p.amount), 0) FROM installment_payments p
             JOIN installment_plans ip ON ip.id = p.plan_id
             WHERE ip.shop_id=? AND p.paid_date=? AND p.status='active' AND p.employee_id IS NOT NULL
+              AND p.method <> 'card'
         """, (shop_id, day)).fetchone()[0] or 0
     src = done or (dict(prev) if prev else None)
     settings = {
@@ -11234,22 +11692,23 @@ def close_day(shop_id: int, day: str, counted: int, float_start: int = 0, exp_fr
         return {"error": "changed", "expected": expected}
     now = _now_str()
     note = (note or "").strip()[:300] or None
-    vals = (float_start, t["cash"], t["card"], t["repaid"], t["expenses"], 1 if exp_from_cash else 0,
+    vals = (float_start, t["cash"], t["card"], t["repaid"], t["repaid_card"], t["expenses"],
+            1 if exp_from_cash else 0,
             t["suppliers"], 1 if sup_from_cash else 0, expected, counted, counted - expected,
             t["revenue"], t["count"], t["debt_out"], note, (closed_by or "")[:80] or None,
             1 if by_employee else 0)
     with get_conn() as conn:
         old = conn.execute("SELECT id FROM day_closings WHERE shop_id=? AND day=?", (shop_id, day)).fetchone()
         if old:
-            conn.execute("""UPDATE day_closings SET float_start=?, cash=?, card=?, repaid=?, expenses=?,
+            conn.execute("""UPDATE day_closings SET float_start=?, cash=?, card=?, repaid=?, repaid_card=?, expenses=?,
                 expenses_from_cash=?, suppliers=?, suppliers_from_cash=?, expected=?, counted=?, diff=?,
                 revenue=?, services=?, debt_out=?, note=?, closed_by=?, by_employee=?,
                 times_closed=times_closed+1, updated_at=? WHERE id=?""", vals + (now, old["id"]))
         else:
-            conn.execute("""INSERT INTO day_closings (float_start, cash, card, repaid, expenses,
+            conn.execute("""INSERT INTO day_closings (float_start, cash, card, repaid, repaid_card, expenses,
                 expenses_from_cash, suppliers, suppliers_from_cash, expected, counted, diff,
                 revenue, services, debt_out, note, closed_by, by_employee, shop_id, day, created_at, updated_at)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", vals + (shop_id, day, now, now))
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", vals + (shop_id, day, now, now))
         conn.commit()
     return {"ok": True, "closing": get_day_closing(shop_id, day), "reclosed": bool(old)}
 
@@ -11317,7 +11776,7 @@ def queue_add(shop_id: int, plate: str, what: str = "", employee_id=None) -> dic
         car = conn.execute("""
             SELECT c.car_brand, c.car_model, cl.full_name, cl.phone, cl.telegram_id
             FROM cars c JOIN clients cl ON cl.id = c.client_id WHERE c.shop_id=? AND c.plate_number=?
-        """, (shop_id, plate)).fetchone()
+        """, (shop_id, _stored_plate(conn, shop_id, plate))).fetchone()
         car = dict(car) if car else {}
         label = " ".join(x for x in (car.get("car_brand"), car.get("car_model")) if x) or None
         cur = conn.execute("""
@@ -11350,9 +11809,9 @@ def queue_set_status(shop_id: int, qid: int, status: str):
     if status == "work" and not row.get("started_at"):
         sets["started_at"] = now
     if status == "done" and row["status"] != "done":
+        # «В работу» не нажимали — начало работы неизвестно. Раньше сюда писали
+        # время приезда, и ожидание в очереди завышало среднее время замены
         sets["done_at"] = now
-        if not row.get("started_at"):
-            sets["started_at"] = row["created_at"]
     if status == "gone":
         sets["gone_at"] = now
     if status in ("wait", "work"):
@@ -11559,17 +12018,23 @@ def stats_analytics(shop_id: int, today=None) -> dict:
             visc[v] = visc.get(v, 0) + q
     returning = sum(1 for c in clients30 if (first_visit.get(c) or "9999") < d(t30))
     due = base_due(shop_id, today=today)
-    days_passed = today.day
-    per_day = month / days_passed if days_passed else 0
-    forecast = int(round(per_day * dim))
+    # Темп — по ПОЛНЫМ дням месяца: сегодняшний ещё не кончился, и утром он
+    # занижал бы прогноз (2-го числа — почти вдвое). 1-го числа темп берём
+    # по предыдущим 29 дням.
+    today_rev = cur.get(d(today), 0)
+    full_days = today.day - 1
+    per_day = (month - today_rev) / full_days if full_days else (sum(cur.values()) - today_rev) / 29
+    left_days = dim - full_days                       # сколько дней осталось, считая сегодня
+    forecast = int(round(month - today_rev + max(today_rev, per_day) + per_day * (left_days - 1)))
+    need = max(0, (plan or 0) - (month - today_rev)) / left_days
     return {
         "daily": [{"date": d(t30 + timedelta(days=i)), "total": cur.get(d(t30 + timedelta(days=i)), 0),
                    "prev": prev.get(d(t60 + timedelta(days=i)), 0)} for i in range(30)],
         "sum30": sum(cur.values()), "sum_prev30": sum(prev.values()),
         "month": month, "prev_month_same": pmonth,
-        "plan": {"amount": plan, "days_in_month": dim, "days_passed": days_passed,
+        "plan": {"amount": plan, "days_in_month": dim, "days_passed": today.day,
                  "per_day": int(round(per_day)), "forecast": forecast,
-                 "need_per_day": int(round(max(0, (plan or 0) - month) / max(1, dim - days_passed))) if plan else None},
+                 "need_per_day": int(round(need)) if plan else None},
         "viscosity": sorted(({"name": k, "liters": round(v, 1)} for k, v in visc.items()), key=lambda x: -x["liters"])[:6],
         "liters": round(liters, 1),
         "clients": {"visits": visits30, "unique": len(clients30), "returning": returning,
@@ -11926,6 +12391,8 @@ def dir_analytics(shop_id: int, dr: str, today=None, with_profit: bool = False) 
             continue
         cars30.add(r["car_id"])
         for i in mine:
+            if i.get("own"):
+                continue
             name = str(i.get("brand") or i.get("name") or "—").strip()[:60] or "—"
             key = name.lower()
             t = top.setdefault(key, {"name": name, "qty": 0, "total": 0})
@@ -12298,6 +12765,9 @@ def apply_offline_time(oc_id: int, shop_id: int, when: datetime) -> None:
                         offline_saved=1 WHERE id=?""",
                      (day, when.strftime("%Y-%m-%d %H:%M:%S"), shift(rec.get("next_change_date")),
                       shift(rec.get("atf_next_date")), oc_id))
+        for p in conn.execute("SELECT id, next_due_date FROM installment_plans WHERE oil_change_id=? AND paid_amount=0",
+                              (oc_id,)).fetchall():
+            conn.execute("UPDATE installment_plans SET next_due_date=? WHERE id=?", (shift(p["next_due_date"]), p["id"]))
         conn.commit()
 
 
@@ -12371,6 +12841,9 @@ def _migrate_winback(conn):
         created_at TEXT NOT NULL
     )
     """)
+    # скидка, которую авто-возврат пообещал клиенту в этом сообщении
+    if "discount" not in {r[1] for r in conn.execute("PRAGMA table_info(nudge_log)").fetchall()}:
+        conn.execute("ALTER TABLE nudge_log ADD COLUMN discount INTEGER")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_nudge_car ON nudge_log(car_id, created_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_nudge_shop ON nudge_log(shop_id, created_at)")
     cols = {r[1] for r in conn.execute("PRAGMA table_info(shops)").fetchall()}

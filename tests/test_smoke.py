@@ -70,7 +70,7 @@ GUARDS = {
         r"^import display\b", r"^import registration\b", r"^import subscription\b",
         r"^import admin_routes\b",
     ],
-    "panel_template.py": [r"escapeHtml\(it\.qty\)"],
+    "panel_template.py": [r"escapeHtml\(csQty\(it\.qty\)\)"],
     "subscription.py": [r"own_ext and ext == own_ext"],
     "database.py": [r"def sanitize_items", r"def split_backup", r"def log_action"],
     "bot.py": [r"backup_store\.to_gdrive", r"db\.split_backup",

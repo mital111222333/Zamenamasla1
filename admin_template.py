@@ -28,7 +28,7 @@ if ('serviceWorker' in navigator) {
 <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"></noscript>
 <style>
   :root {
-    --bg:#F1F5F9; --text:#1E293B; --hint:#94A3B8; --btn:#E63946; --btn-text:#FFFFFF; --blue:#0F52BA; --darkblue:#0A2540; --cyan:#00A8E8;
+    --bg:#F1F5F9; --text:#1E293B; --hint:#64748B; --btn:#E63946; --btn-text:#FFFFFF; --blue:#0F52BA; --darkblue:#0A2540; --cyan:#00A8E8;
     --card:#FFFFFF; --border:#E2E8F0; --field-bg:#F4F7FA; --ok:#059669; --ok-bg:#ECFDF5; --danger:#B3241C; --danger-bg:#FDECEA;
     --font-display:'Space Grotesk', sans-serif; --font-body:'Plus Jakarta Sans', -apple-system, sans-serif; --font-mono:'IBM Plex Mono', monospace;
   }
@@ -79,7 +79,7 @@ if ('serviceWorker' in navigator) {
   details.adm-sec > summary::-webkit-details-marker { display:none; }
   details.adm-sec > summary .ic { width:34px; height:34px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:15px; flex:none; }
   details.adm-sec > summary .sub { display:block; font-size:12px; font-weight:500; color:#64748B; margin-top:1px; }
-  details.adm-sec > summary .chev { margin-left:auto; color:#94A3B8; transition:transform .2s; }
+  details.adm-sec > summary .chev { margin-left:auto; color:#64748B; transition:transform .2s; }
   details.adm-sec[open] > summary .chev { transform:rotate(180deg); }
   details.adm-sec[open] > summary { border-bottom:1px solid #F1F5F9; }
   details.adm-sec .sec-body { padding:14px 16px 16px; }
@@ -87,7 +87,7 @@ if ('serviceWorker' in navigator) {
   .list-head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:22px 0 10px; }
   .list-head h2 { font-family:var(--font-display); font-size:18px; margin:0; color:var(--darkblue); }
   .adm-filters { display:flex; gap:6px; flex-wrap:wrap; margin:8px 0 12px; }
-  .adm-filters button { border:1px solid var(--border); background:#fff; border-radius:999px; padding:6px 12px; font-size:12.5px; font-weight:600; color:#475569; cursor:pointer; font-family:inherit; }
+  .adm-filters button { border:1px solid var(--border); background:#fff; border-radius:999px; min-height:34px; padding:6px 12px; font-size:12.5px; font-weight:600; color:#475569; cursor:pointer; font-family:inherit; }
   .adm-filters button.on { background:var(--blue); border-color:var(--blue); color:#fff; }
   .grp-title { font-weight:800; color:var(--blue); font-size:13px; margin:16px 2px 8px; }
   .shop-card { background:#fff; border:1px solid var(--border); border-radius:16px; padding:14px; margin-bottom:10px; }
@@ -104,7 +104,7 @@ if ('serviceWorker' in navigator) {
   .acc-link.ph { color:#15803D; border-color:#BBF7D0; background:#F0FDF4; }
   .acc-link.tg { color:#0284C7; border-color:#BAE6FD; background:#F0F9FF; max-width:140px; overflow:hidden; text-overflow:ellipsis; }
   .acc-link.none { color:#CBD5E1; border-style:dashed; }
-  .acc-chev { flex:none; color:#94A3B8; font-size:13px; transition:transform .2s; }
+  .acc-chev { flex:none; color:#64748B; font-size:13px; transition:transform .2s; }
   .shop-card.acc.open .acc-chev { transform:rotate(180deg); }
   .acc-body { display:none; padding:4px 14px 14px; border-top:1px solid var(--border); }
   .shop-card.acc.open .acc-body { display:block; }
@@ -121,7 +121,7 @@ if ('serviceWorker' in navigator) {
   .sc-meta .ok { color:#15803D; font-weight:700; }
   .sc-meta .no { color:#B3241C; font-weight:700; }
   .sc-row { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:6px; }
-  .sc-row .lbl { font-size:11.5px; color:#94A3B8; margin-right:2px; }
+  .sc-row .lbl { font-size:11.5px; color:#64748B; margin-right:2px; }
   .sc-btn { border:1px solid var(--border); background:#fff; border-radius:10px; padding:6px 10px; font-size:12.5px; font-weight:600; color:#334155; cursor:pointer; font-family:inherit; }
   .sc-btn:hover { background:#F8FAFC; }
   .sc-panel { margin-top:10px; padding:12px; background:var(--field-bg); border-radius:12px; }
@@ -174,7 +174,7 @@ if ('serviceWorker' in navigator) {
   .map-kpi span { font-size:11.5px; color:#64748B; }
   .map-bar { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:8px; }
   .map-seg { display:inline-flex; background:#E2E8F0; border-radius:10px; padding:3px; }
-  .map-seg button { border:0; background:transparent; border-radius:8px; padding:6px 10px; font-size:12.5px; font-weight:700; color:#475569; cursor:pointer; font-family:inherit; }
+  .map-seg button { border:0; background:transparent; border-radius:8px; min-height:34px; padding:6px 10px; font-size:12.5px; font-weight:700; color:#475569; cursor:pointer; font-family:inherit; }
   .map-seg button.on { background:#fff; color:var(--blue); box-shadow:0 1px 2px rgba(15,23,42,.12); }
   .map-bar select { border:1px solid var(--border); border-radius:10px; padding:7px 10px; font-size:12.5px; font-family:inherit; background:#fff; color:var(--text); }
   .map-bar label.chk { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:600; color:#475569; text-transform:none; letter-spacing:0; margin:0; cursor:pointer; }
@@ -204,7 +204,7 @@ if ('serviceWorker' in navigator) {
   .map-list h3 { margin:0; padding:12px 14px; font-size:14.5px; font-family:var(--font-display); color:var(--darkblue); border-bottom:1px solid #F1F5F9; }
   .map-row { display:flex; align-items:center; gap:10px; padding:10px 14px; border-bottom:1px solid #F1F5F9; cursor:pointer; }
   .map-row:last-child { border-bottom:0; }
-  .map-row .mr-n { font-weight:800; color:#94A3B8; width:20px; font-size:12px; flex:none; }
+  .map-row .mr-n { font-weight:800; color:#64748B; width:20px; font-size:12px; flex:none; }
   .map-row .mr-dot { width:10px; height:10px; border-radius:50%; flex:none; }
   .map-row .mr-name { flex:1; min-width:0; font-size:13.5px; font-weight:700; }
   .map-row .mr-name small { display:block; font-weight:500; color:#64748B; font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -216,11 +216,11 @@ if ('serviceWorker' in navigator) {
   .ana-sel { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
   .ana-sel select { flex:1; min-width:140px; border:1px solid var(--border); border-radius:10px; padding:8px 10px; font-size:13px; font-family:inherit; background:#fff; color:var(--text); }
   .ana-chips { display:flex; gap:6px; overflow-x:auto; padding-bottom:4px; margin-bottom:10px; -webkit-overflow-scrolling:touch; }
-  .ana-chips button { flex:none; border:1px solid var(--border); background:#fff; border-radius:999px; padding:6px 12px; font-size:12.5px; font-weight:600; color:#475569; cursor:pointer; font-family:inherit; white-space:nowrap; }
+  .ana-chips button { flex:none; border:1px solid var(--border); background:#fff; border-radius:999px; min-height:34px; padding:6px 12px; font-size:12.5px; font-weight:600; color:#475569; cursor:pointer; font-family:inherit; white-space:nowrap; }
   .ana-chips button.on { background:var(--blue); border-color:var(--blue); color:#fff; }
   .ana-card { background:#fff; border:1px solid var(--border); border-radius:16px; margin-bottom:12px; overflow:hidden; }
   .ana-card > h3 { margin:0; padding:12px 14px; font-size:14.5px; font-family:var(--font-display); color:var(--darkblue); border-bottom:1px solid #F1F5F9; display:flex; align-items:center; gap:8px; }
-  .ana-card > h3 small { margin-left:auto; font-family:var(--font-body); font-weight:500; font-size:11.5px; color:#94A3B8; }
+  .ana-card > h3 small { margin-left:auto; font-family:var(--font-body); font-weight:500; font-size:11.5px; color:#64748B; }
   .ana-card .ana-note { padding:8px 14px; font-size:12px; color:#64748B; background:#F8FAFC; border-bottom:1px solid #F1F5F9; }
   .ana-row { display:flex; align-items:center; gap:10px; padding:9px 14px; border-bottom:1px solid #F1F5F9; }
   .ana-row:last-child { border-bottom:0; }
@@ -280,7 +280,7 @@ if ('serviceWorker' in navigator) {
   .snap-wh-row .sw-price small { display:block; font-family:var(--font-body); font-size:11px; color:#64748B; }
   .snap-wh-row .sw-m { display:inline-block; margin-top:3px; padding:1px 7px; border-radius:7px; font-size:11.5px; font-weight:700; background:#ECFDF5; color:#047857; font-family:var(--font-body); }
   .snap-wh-row .sw-m.low { background:#FEF2F2; color:#B91C1C; }
-  .snap-wh-row .sw-m.none { background:#F1F5F9; color:#94A3B8; }
+  .snap-wh-row .sw-m.none { background:#F1F5F9; color:#64748B; }
   details.sup-card > summary { list-style:none; display:flex; align-items:center; gap:10px; padding:12px 14px; cursor:pointer; -webkit-tap-highlight-color:transparent; }
   details.sup-card > summary::-webkit-details-marker { display:none; }
   details.sup-card > summary .ar-main { flex:1; min-width:0; }
@@ -288,14 +288,14 @@ if ('serviceWorker' in navigator) {
   details.sup-card > summary .ar-sub { font-size:11.5px; color:#64748B; margin-top:2px; }
   details.sup-card > summary .ar-val { text-align:right; font-family:var(--font-mono); font-size:14px; font-weight:700; white-space:nowrap; }
   details.sup-card > summary .ar-val small { display:block; font-family:var(--font-body); font-size:11px; font-weight:500; color:#64748B; }
-  details.sup-card .sup-chev { color:#94A3B8; transition:transform .2s; }
+  details.sup-card .sup-chev { color:#64748B; transition:transform .2s; }
   details.sup-card[open] .sup-chev { transform:rotate(180deg); }
   details.sup-card[open] > summary { border-bottom:1px solid #F1F5F9; }
   .sup-contacts { display:flex; flex-wrap:wrap; gap:8px; padding:10px 14px 0; font-size:12.5px; }
   .sup-contacts > * { background:#EFF6FF; color:var(--blue); border-radius:8px; padding:5px 9px; text-decoration:none; font-weight:600; }
   .sup-h { padding:10px 14px 4px; font-size:11px; font-weight:800; color:#64748B; text-transform:uppercase; letter-spacing:.4px; }
   .ana-cmp b.ana-bad, .ar-val small.ana-bad { color:#DC2626; } .ana-cmp b.ana-good, .ar-val small.ana-good { color:#16A34A; }
-  .ana-good { color:#16A34A; } .ana-bad { color:#DC2626; } .ana-mute { color:#94A3B8; }
+  .ana-good { color:#16A34A; } .ana-bad { color:#DC2626; } .ana-mute { color:#64748B; }
   .ana-brands { display:flex; flex-wrap:wrap; gap:5px; margin-top:5px; }
   .ana-brands span { background:#F1F5F9; border-radius:7px; padding:2px 7px; font-size:11.5px; color:#334155; }
   .ana-brands span.m { background:#FEF3C7; color:#B45309; font-weight:700; }
@@ -314,7 +314,7 @@ if ('serviceWorker' in navigator) {
   .inc-card { background:#fff; border:1px solid var(--border); border-radius:14px; padding:14px; margin-bottom:12px; }
   .inc-card h3 { margin:0 0 10px; font-size:15px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
   .inc-seg { display:flex; background:#EEF2F7; border-radius:9px; padding:3px; gap:3px; }
-  .inc-seg button { border:0; background:transparent; border-radius:7px; padding:6px 10px; font-size:12px; font-weight:700; color:#475569; cursor:pointer; font-family:inherit; }
+  .inc-seg button { border:0; background:transparent; border-radius:7px; min-height:34px; padding:6px 10px; font-size:12px; font-weight:700; color:#475569; cursor:pointer; font-family:inherit; }
   .inc-seg button.on { background:#fff; color:var(--blue); }
   .inc-bars { display:flex; align-items:flex-end; gap:4px; height:170px; padding-top:18px; }
   .inc-bar { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; }
@@ -457,7 +457,7 @@ if ('serviceWorker' in navigator) {
   .ix-fc span { font-size:12px; color:#64748B; }
   .inc-alert { display:flex; align-items:center; gap:10px; background:#FEF3C7; border:1.5px solid #FCD34D; border-radius:12px; padding:10px 12px; margin-bottom:12px; font-size:13.5px; font-weight:600; cursor:pointer; }
   /* ================= новый каркас: боковое меню + дашборд ================= */
-  :root { --ob-ink:#0F172A; --ob-ink2:#475569; --ob-ink3:#94A3B8; --ob-line:#E2E8F0; --ob-soft:#F8FAFC; --ob-card:#FFFFFF;
+  :root { --ob-ink:#0F172A; --ob-ink2:#475569; --ob-ink3:#64748B; --ob-line:#E2E8F0; --ob-soft:#F8FAFC; --ob-card:#FFFFFF;
           --ob-acc:#2563EB; --ob-acc-bg:#EFF6FF; --ob-good:#15803D; --ob-good-bg:#ECFDF5; --ob-bad:#B91C1C; --ob-bad-bg:#FEF2F2;
           --ob-warn:#B45309; --ob-warn-bg:#FFFBEB; --ob-s1:#257DE0; --ob-s2:#F47230; --ob-side:248px; }
   .tnum { font-variant-numeric: tabular-nums; }
@@ -545,7 +545,7 @@ if ('serviceWorker' in navigator) {
   .db-ch { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; margin-bottom:12px; }
   .db-ct { font-size:15px; font-weight:700; color:var(--ob-ink); }
   .db-cs { font-size:12px; color:var(--ob-ink3); margin-top:2px; }
-  .db-link { border:0; background:none; color:var(--ob-acc); font:600 12.5px var(--font-body); cursor:pointer; padding:4px 0; white-space:nowrap; }
+  .db-link { border:0; background:none; color:var(--ob-acc); font:600 12.5px var(--font-body); cursor:pointer; padding:8px 0; white-space:nowrap; }
   .db-legend { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; color:var(--ob-ink2); margin-bottom:8px; }
   .db-legend span { display:inline-flex; align-items:center; gap:6px; }
   .db-legend i { width:10px; height:10px; border-radius:3px; display:inline-block; }
@@ -557,7 +557,7 @@ if ('serviceWorker' in navigator) {
     line-height:1.45; box-shadow:0 8px 24px rgba(15,23,42,.25); opacity:0; transition:opacity .08s; max-width:260px; }
   .db-tip.on { opacity:1; }
   .db-tip b { font-weight:700; }
-  .db-tip .tk { color:#94A3B8; font-size:11.5px; }
+  .db-tip .tk { color:#64748B; font-size:11.5px; }
   .db-stack { display:flex; height:12px; border-radius:6px; overflow:hidden; gap:2px; background:#fff; margin:4px 0 12px; }
   .db-stack span { display:block; min-width:3px; }
   .db-rows { display:flex; flex-direction:column; }
@@ -1351,7 +1351,7 @@ async function decideSub(paymentId, ok) {
   if (!ok && !confirm('Отклонить этот чек? Точке придёт сообщение, что чек не принят.')) return;
   const res = await fetch(`/api/admin/sub/payments/${paymentId}/${ok ? 'confirm' : 'reject'}`, { method: 'POST' });
   const data = await res.json();
-  if (data.ok) showMsg(ok ? `✅ Подтверждено — до ${fmtDay(data.new_until)}` : 'Чек отклонён', true);
+  if (data.ok) showMsg(ok ? '✅ Подтверждено' + (data.new_until ? ' — до ' + fmtDay(data.new_until) : '') : 'Чек отклонён', true);
   else showMsg('Ошибка: ' + data.error, false);
   loadShops(); loadSubPanel();
 }
@@ -1723,19 +1723,23 @@ function ixModal(title, sub, body, small) {
   document.body.style.overflow = 'hidden';
 }
 function ixClose() {
+  ixShopCardSeq++;
   document.getElementById('ixOvl').classList.remove('open');
   document.body.style.overflow = '';
   IX.shop = null;
 }
 
 // ----- Карточка точки -----
+let ixShopCardSeq = 0;
 async function ixOpenShop(id) {
+  const seq = ++ixShopCardSeq;
   ixModal('Загружаю…', '', '<div class="hint-text">…</div>', false);
   try {
     const d = await ixGet('/api/admin/income/shop/' + id);
+    if (seq !== ixShopCardSeq) return;
     IX.shop = d;
     ixRenderShop();
-  } catch (e) { ixModal('Ошибка', escapeHtml(e.message || ''), '', true); }
+  } catch (e) { if (seq === ixShopCardSeq) ixModal('Ошибка', escapeHtml(e.message || ''), '', true); }
 }
 function ixRenderShop() {
   const d = IX.shop;
@@ -1839,7 +1843,7 @@ async function ixBranchPaid(branchId, name) {
 async function ixDecide(id, ok) {
   if (!ok && !confirm('Отклонить этот чек? Точке придёт сообщение, что чек не принят.')) return;
   const d = await ixPost(`/api/admin/sub/payments/${id}/${ok ? 'confirm' : 'reject'}`);
-  if (d.ok) { ixAfterChange(ok ? `✅ Подтверждено — до ${fmtDay(d.new_until)}` : 'Чек отклонён'); loadSubPanel(); }
+  if (d.ok) { ixAfterChange(ok ? '✅ Подтверждено' + (d.new_until ? ' — до ' + fmtDay(d.new_until) : '') : 'Чек отклонён'); loadSubPanel(); }
   else showMsg('Ошибка: ' + escapeHtml(d.error || ''), false);
 }
 async function ixEditAmount(id, cur) {
@@ -2306,7 +2310,7 @@ async function loadBranches(shopId) {
   const list = branches.length ? branches.map(b => `
     <div style="padding:8px 0; border-bottom:1px dashed var(--border); font-size:13px;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-        <span>${escapeHtml(b.shop_name || b.username)} <span class="hint-text">(${b.username})</span></span>
+        <span>${escapeHtml(b.shop_name || b.username)} <span class="hint-text">(${escapeHtml(b.username)})</span></span>
         <span style="display:flex; align-items:center; gap:8px;">
           <span class="hint-text">🔒 скрыт</span>
           <button class="badge" style="background:var(--border);color:var(--hint);" onclick="resetPassword(${b.id}, ${escapeHtml(JSON.stringify(b.username))})">сбросить</button>
@@ -2821,9 +2825,11 @@ function dbSetDays(d) {
   document.querySelectorAll('#dbSeg button').forEach(b => b.classList.toggle('on', Number(b.dataset.d) === d));
   loadDash(true);
 }
+let dbSeq = 0;
 async function loadDash(force) {
-  if (DB.loading) return;
+  if (DB.loading && !force) return;
   if (!force && DB.data && Date.now() - DB.loadedAt < 60000) { dbRender(); return; }
+  const seq = ++dbSeq;
   DB.loading = true;
   const btn = document.querySelector('.db-ref');
   if (btn) btn.classList.add('spin');
@@ -2831,14 +2837,18 @@ async function loadDash(force) {
     const r = await fetch('/api/admin/dashboard?days=' + DB.days);
     const d = await r.json();
     if (!d.ok) throw new Error(d.error || 'ошибка');
+    if (seq !== dbSeq) return;
     DB.data = d; DB.loadedAt = Date.now();
     dbRender();
   } catch (e) {
+    if (seq !== dbSeq) return;
     document.getElementById('dbBody').innerHTML = '<div class="db-card db-empty">Не удалось загрузить данные: ' + escapeHtml(e.message || '') +
       ' <button class="db-link" onclick="loadDash(true)">Повторить</button></div>';
   } finally {
-    DB.loading = false;
-    if (btn) btn.classList.remove('spin');
+    if (seq === dbSeq) {
+      DB.loading = false;
+      if (btn) btn.classList.remove('spin');
+    }
   }
 }
 
@@ -3223,7 +3233,7 @@ function mapSubText(p) {
 }
 const MAP_SUB_COLORS = { paid: '#16A34A', soon: '#EAB308', blocked: '#DC2626', unset: '#94A3B8' };
 function mapPctHtml(pct) {
-  if (pct === null || pct === undefined) return '<span style="color:#94A3B8">—</span>';
+  if (pct === null || pct === undefined) return '<span style="color:#64748B">—</span>';
   const up = pct >= 0;
   return `<span style="color:${up ? '#16A34A' : '#DC2626'}">${up ? '▲' : '▼'} ${Math.abs(pct)}%</span>`;
 }
@@ -3278,7 +3288,7 @@ function renderMap() {
   const all = MAPDATA.points;
 
   document.getElementById('mapKpis').innerHTML = `
-    <div class="map-kpi"><b>${withXY.length} <small style="font-size:13px;color:#94A3B8">из ${all.length}</small></b><span>на карте</span></div>
+    <div class="map-kpi"><b>${withXY.length} <small style="font-size:13px;color:#64748B">из ${all.length}</small></b><span>на карте</span></div>
     <div class="map-kpi"><b style="color:#16A34A">${all.filter(p => p.is_active && p.days_idle === 0).length}</b><span>работали сегодня</span></div>
     <div class="map-kpi"><b style="color:#DC2626">${all.filter(p => mapStatus(p) === 'red').length}</b><span>молчат больше 14 дней</span></div>
     <div class="map-kpi"><b style="color:#DC2626">${all.filter(p => p.sub_status === 'blocked').length}</b><span>не оплачено</span></div>`;
@@ -3441,24 +3451,24 @@ async function mapSaveLocation(id, lat, lon) {
 // ---------- Общая аналитика платформы: без точек, денег и цен ----------
 let ANA_CATLIST = [];
 let anaView = 'main', NAMES = null, nmTab = 'review', nmEdit = null, nmSearch = '';
-let ANA = null, anaDays = 30, anaCat = 'all', anaLoading = false;
+let ANA = null, anaDays = 30, anaCat = 'all';
 const ANA_CATS = [
   ['all', 'Все товары'], ['fluid_0', 'Моторное'], ['fluid_1', 'АКПП/МКПП'], ['fluid_2', 'Антифриз'],
   ['fluid_3', 'Тормозная'], ['fluid_4', 'Редуктор'], ['filters', 'Фильтры'], ['other', 'Прочие товары']
 ];
 
+let anaSeq = 0;
 async function loadAna() {
-  if (anaLoading) return;
-  anaLoading = true;
+  const seq = ++anaSeq;
   if (!ANA) document.getElementById('anaBody').innerHTML = '<div class="hint-text">Загружаю…</div>';
   try {
     const res = await fetch(`/api/admin/analytics?days=${anaDays}`);
     const data = await res.json();
+    if (seq !== anaSeq) return;
     if (data && data.rows) { ANA = data; ANA_CATLIST = data.categories || ANA_CATLIST; }
   } catch (e) {
+    if (seq !== anaSeq) return;
     if (!ANA) document.getElementById('anaBody').innerHTML = '<div class="msg err">Не удалось получить данные — проверь интернет.</div>';
-  } finally {
-    anaLoading = false;
   }
   if (ANA) renderAna();
 }

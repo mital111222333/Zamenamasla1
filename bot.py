@@ -31,7 +31,7 @@ from datetime import datetime, time as dtime, timedelta, timezone
 
 from telegram import (Update, InlineKeyboardMarkup, InlineKeyboardButton, ReplyKeyboardMarkup, KeyboardButton,
                       ReplyKeyboardRemove, MenuButtonWebApp, WebAppInfo)
-from telegram.error import Forbidden
+from telegram.error import Forbidden, RetryAfter
 from telegram.ext import (
     Application, CommandHandler, MessageHandler, ContextTypes,
     ConversationHandler, filters, CallbackQueryHandler, TypeHandler
@@ -203,7 +203,7 @@ async def myid(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Показывает отправителю его собственный numeric Telegram ID — чтобы
     можно было сверить с тем, что настроено в ADMIN_TELEGRAM_ID на сервере,
     если, например, резервные копии или уведомления уходят не в тот чат."""
-    await update.message.reply_text(f"Ваш Telegram ID: {update.effective_user.id}")
+    await update.message.reply_text(f"Telegram ID: {update.effective_user.id}")
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -217,7 +217,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if token == "panel":
         return await panel_command(update, context)
 
-    if is_admin(update):
+    if is_admin(update) and not (token and token.startswith(("sup_", "owner_"))):
         panel_note = f"\n{i18n.t('bot_panel_note', 'ru')} {webapp.PUBLIC_URL}" if webapp.PUBLIC_URL else ""
         await update.message.reply_text(i18n.t("bot_admin_greeting", "ru") + panel_note)
         return ConversationHandler.END
@@ -229,7 +229,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 i18n.t("bot_supplier_linked", sup["language"], shop=sup.get("shop_name") or "")
             )
         else:
-            await update.message.reply_text(i18n.t("bot_supplier_link_invalid", "ru"))
+            await update.message.reply_text(i18n.t("bot_supplier_link_invalid", user_lang(user)))
         return ConversationHandler.END
 
     if token and token.startswith("owner_"):
@@ -241,7 +241,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 i18n.t("bot_owner_linked", lang, shop=shop.get("shop_name") or shop["username"])
             )
         else:
-            await update.message.reply_text(i18n.t("bot_owner_link_invalid", "ru"))
+            await update.message.reply_text(i18n.t("bot_owner_link_invalid", user_lang(user)))
         return ConversationHandler.END
 
     if token:
@@ -267,8 +267,69 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await send_app_intro(update, lang)
         return ConversationHandler.END
 
-    await update.message.reply_text(i18n.t("bot_need_link", "ru"))
+    # человека ещё не знаем: язык — по его Telegram, а если он не русский и не
+    # узбекский — на обоих сразу
+    code = (user.language_code or "").lower()
+    langs = ("uz",) if code.startswith("uz") else ("ru",) if code.startswith("ru") else ("uz", "ru")
+    await update.message.reply_text("\n\n".join(i18n.t("bot_need_link", x) for x in langs))
     return ConversationHandler.END
+
+
+HISTORY_PER_CAR = 15      # сколько последних записей показываем в чате
+TG_TEXT_MAX = 3900        # Telegram не принимает сообщения длиннее 4096 знаков
+
+
+def _dmy(day) -> str:
+    """2026-12-05 → 05.12.2026; пусто, если даты нет."""
+    p = str(day or "")[:10].split("-")
+    return f"{p[2]}.{p[1]}.{p[0]}" if len(p) == 3 else ""
+
+
+def _num(v) -> str:
+    return f"{int(v):,}".replace(",", " ")
+
+
+def user_lang(user) -> str:
+    """Язык незнакомого человека — по языку его Telegram."""
+    return "uz" if (getattr(user, "language_code", None) or "").lower().startswith("uz") else "ru"
+
+
+def history_entry(h: dict, lang: str) -> str:
+    """Одна запись истории для клиента: только то, что известно (раньше пустые
+    поля печатались как «None»)."""
+    t = lambda k: i18n.t(k, lang)
+    title = h.get("service_type") or t("bot_service_default")
+    line = f"📅 {_dmy(h.get('change_date'))} — {title}{t('bot_filter_suffix') if h.get('filter_changed') else ''}\n"
+    facts = []
+    if h.get("oil_brand"):
+        facts.append(f"{t('bot_oil_label')} {h['oil_brand']}")
+    if h.get("mileage"):
+        facts.append(f"{t('bot_mileage_label')} {_num(h['mileage'])} {t('km_unit')}")
+    if h.get("cost"):
+        facts.append(f"{_num(h['cost'])} {t('currency')}")
+    if facts:
+        line += "   " + ", ".join(facts) + "\n"
+    nxt = " · ".join(x for x in (_dmy(h.get("next_change_date")),
+                                 f"{_num(h['next_mileage'])} {t('km_unit')}" if h.get("next_mileage") else "") if x)
+    if nxt:
+        line += f"   {t('bot_next_change_label')} {nxt}\n"
+    if h.get("notes"):
+        line += f"   {t('bot_notes_label')} {h['notes']}\n"
+    return line
+
+
+def split_text(head: str, parts: list, limit: int = TG_TEXT_MAX) -> list:
+    """Собирает сообщения не длиннее limit: запись целиком в одном сообщении."""
+    out, cur = [], head
+    for p in parts:
+        p = p[:limit - 10]
+        if len(cur) + len(p) + 1 > limit:
+            out.append(cur)
+            cur = ""
+        cur += ("\n" if cur else "") + p
+    if cur.strip():
+        out.append(cur)
+    return out
 
 
 async def client_history_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -283,27 +344,14 @@ async def client_history_button(update: Update, context: ContextTypes.DEFAULT_TY
 
     for item in data:
         car = item["car"]
-        text = f"🚗 {car['plate_number']} — {(car['car_brand'] or '')} {(car['car_model'] or '')}\n\n"
-        if not item["history"]:
-            text += i18n.t("bot_no_service_records", lang)
-        else:
-            for h in item["history"]:
-                filt = i18n.t("bot_filter_suffix", lang) if h["filter_changed"] else ""
-                currency = i18n.t("currency", lang)
-                km = i18n.t("km_unit", lang)
-                cost = f", {h['cost']:,} {currency}".replace(",", " ") if h.get("cost") else ""
-                next_mil = (f", {i18n.t('bot_next_mileage_label', lang)} {h['next_mileage']:,} {km}"
-                            .replace(",", " ")) if h.get("next_mileage") else ""
-                text += (
-                    f"📅 {h['change_date']} — {h['service_type']}{filt}\n"
-                    f"   {i18n.t('bot_oil_label', lang)} {h['oil_brand'] or '—'}, "
-                    f"{i18n.t('bot_mileage_label', lang)} {h['mileage'] or '—'} {km}{cost}{next_mil}\n"
-                    f"   {i18n.t('bot_next_change_label', lang)} {h['next_change_date']}\n"
-                )
-                if h["notes"]:
-                    text += f"   {i18n.t('bot_notes_label', lang)} {h['notes']}\n"
-                text += "\n"
-        await update.message.reply_text(text)
+        model = " ".join(x for x in (car["car_brand"], car["car_model"]) if x)
+        head = f"🚗 {car['plate_number']}" + (f" — {model}" if model else "") + "\n"
+        history = item["history"]
+        parts = [history_entry(h, lang) for h in history[:HISTORY_PER_CAR]] or [i18n.t("bot_no_service_records", lang)]
+        if len(history) > HISTORY_PER_CAR:
+            parts.append(i18n.t("bot_history_more", lang, n=len(history) - HISTORY_PER_CAR))
+        for text in split_text(head, parts):
+            await update.message.reply_text(text)
 
 
 async def shop_info_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -367,8 +415,13 @@ async def reminder_button_callback(update: Update, context: ContextTypes.DEFAULT
             await send_shop_info(query.message, shop, lang)
         return
 
-    if action in ("changed", "book") and "a" in kinds:
-        db.close_atf_reminder(oil_change_id)  # моторное масло это не трогает
+    if "a" in kinds:
+        # масло АКПП — отдельно от моторного: «уже поменял» переносит срок,
+        # «записался» — если не приедет, напомним снова через 14 дней
+        if action == "changed":
+            db.mark_atf_changed_elsewhere(oil_change_id)
+        elif action == "book":
+            db.snooze_reminder(oil_change_id, "a", days=db.FOLLOWUP_INTERVAL_DAYS)
     if action == "changed":
         if "o" in kinds:
             db.mark_already_changed_elsewhere(oil_change_id)
@@ -601,25 +654,17 @@ async def find_result(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"Клиент: {linked}\n\n"
         "📋 Подробная история:\n"
     )
+    parts = []
     if not history:
-        text += "Пока нет записей."
+        parts.append("Пока нет записей.")
     else:
-        for h in history:
-            filt = " + фильтр" if h["filter_changed"] else ""
-            cost = f", {h['cost']:,} сум".replace(",", " ") if h.get("cost") else ""
-            next_mil = f", менять при {h['next_mileage']:,} км".replace(",", " ") if h.get("next_mileage") else ""
-            text += (
-                f"• {h['change_date']} — {h['service_type']}{filt}, {h['mileage'] or '—'} км{next_mil}, "
-                f"масло: {h['oil_brand'] or '—'}{cost}, след.: {h['next_change_date']}"
-            )
-            if h["notes"]:
-                text += f" (заметка: {h['notes']})"
-            text += "\n"
+        parts += [history_entry(h, "ru") for h in history[:HISTORY_PER_CAR]]
 
     if not car["telegram_id"]:
-        text += f"\n🔗 Ссылка для привязки клиента:\n{client_link(car['link_token'])}"
+        parts.append(f"🔗 Ссылка для привязки клиента:\n{client_link(car['link_token'])}")
 
-    await update.message.reply_text(text)
+    for chunk in split_text(text, parts):
+        await update.message.reply_text(chunk)
     return ConversationHandler.END
 
 
@@ -674,18 +719,31 @@ async def broadcast_confirm_callback(update: Update, context: ContextTypes.DEFAU
     await query.edit_message_text(f"✅ Готово. Доставлено: {sent}, не удалось: {failed}.")
 
 
-async def send_broadcast_to_all(context: ContextTypes.DEFAULT_TYPE, shop_id: int, text: str):
+async def send_broadcast_to_all(context: ContextTypes.DEFAULT_TYPE, shop_id: int, text: str, broadcast: dict = None):
     """Шлёт текст всем привязанным клиентам ОДНОЙ конкретной точки (с небольшой
-    паузой между сообщениями — лимиты Telegram)."""
-    clients = db.get_all_linked_clients(shop_id)
-    sent = failed = 0
+    паузой между сообщениями — лимиты Telegram). broadcast — рассылка с сайта:
+    запоминаем, на ком остановились, чтобы после перезапуска сервера
+    продолжить, а не начинать с начала."""
+    clients = await asyncio.to_thread(db.get_all_linked_clients, shop_id)
+    bc = broadcast or {}
+    last, sent, failed = bc.get("last_client_id") or 0, bc.get("total_sent") or 0, bc.get("total_failed") or 0
     for c in clients:
+        if c["id"] <= last:
+            continue
         try:
-            await context.bot.send_message(chat_id=c["telegram_id"], text=f"📢 {text}")
+            try:
+                await context.bot.send_message(chat_id=c["telegram_id"], text=f"📢 {text}")
+            except RetryAfter as e:
+                # Telegram попросил подождать — ждём и повторяем, а не теряем клиента
+                pause = e.retry_after.total_seconds() if hasattr(e.retry_after, "total_seconds") else float(e.retry_after)
+                await asyncio.sleep(min(pause, 300) + 1)
+                await context.bot.send_message(chat_id=c["telegram_id"], text=f"📢 {text}")
             sent += 1
         except Exception as e:
             failed += 1
             logger.warning(f"Рассылка: не удалось отправить клиенту {c['id']}: {e}")
+        if bc.get("id"):
+            await asyncio.to_thread(db.broadcast_progress, bc["id"], c["id"], sent, failed)
         await asyncio.sleep(0.05)  # ~20 сообщений/сек — с запасом под лимиты Telegram
     return sent, failed
 
@@ -698,7 +756,7 @@ async def process_pending_broadcasts(context: ContextTypes.DEFAULT_TYPE):
     if not pending:
         return
     db.mark_broadcast_sending(pending["id"])
-    sent, failed = await send_broadcast_to_all(context, pending["shop_id"], pending["message"])
+    sent, failed = await send_broadcast_to_all(context, pending["shop_id"], pending["message"], broadcast=pending)
     db.mark_broadcast_done(pending["id"], sent, failed)
 
     shop = db.get_shop(pending["shop_id"])
@@ -707,7 +765,7 @@ async def process_pending_broadcasts(context: ContextTypes.DEFAULT_TYPE):
         try:
             await context.bot.send_message(
                 chat_id=int(notify_id),
-                text=f"📢 Рассылка с сайта завершена.\nДоставлено: {sent}, не удалось: {failed}."
+                text=i18n.t("bot_broadcast_done", shop.get("language") or "ru", sent=sent, failed=failed)
             )
         except Exception:
             pass
@@ -818,13 +876,18 @@ async def _send_one_reminder(context, item, sms_creds):
             await context.bot.send_message(chat_id=item["telegram_id"], text=text, reply_markup=keyboard)
             mark()
             _nudge_sent(item)
+            return
         except Forbidden:
-            # клиент остановил бота — отмечаем, иначе попытка повторялась каждый час
-            mark()
+            # клиент остановил бота: у точки включены SMS — напомним по SMS, иначе
+            # отмечаем, чтобы попытка не повторялась каждый час
+            if not (item.get("sms_enabled") and item.get("owner_phone")):
+                mark()
+                return
         except Exception as e:
             logger.error(f"Не удалось отправить напоминание {item['id']}: {e}")
+            return
 
-    elif item.get("sms_enabled") and item.get("owner_phone"):
+    if item.get("sms_enabled") and item.get("owner_phone"):
         if kinds != "o":
             text = i18n.t("sms_reminder_any", lang, plate=item['plate_number'], what=what, shop=shop_name)
         else:
@@ -874,8 +937,10 @@ async def widget_query_handler(update: Update, context: ContextTypes.DEFAULT_TYP
     lang = item.get("language") or "ru"
     card = db.reminder_card(item)    # карточку собираем ДО изменения сроков
     if not demo:
-        if action in ("changed", "book") and "a" in kinds:
-            db.close_atf_reminder(oc_id)
+        if "a" in kinds and action == "changed":
+            db.mark_atf_changed_elsewhere(oc_id)
+        elif "a" in kinds and action == "book":
+            db.snooze_reminder(oc_id, "a", days=db.FOLLOWUP_INTERVAL_DAYS)
         if action == "changed" and "o" in kinds:
             db.mark_already_changed_elsewhere(oc_id)
         elif action == "book":
@@ -977,6 +1042,8 @@ async def check_and_send_installment_reminders(context: ContextTypes.DEFAULT_TYP
             lang = plan.get("language") or "ru"
             shop_name = plan.get("shop_name") or SHOP_NAME
             remaining = plan["remaining"]
+            # продажа без машины — в базе она лежит на служебной карточке «#SALE»
+            car_name = i18n.t("ws_title", lang) if plan["plate_number"] == db.WALKIN_PLATE else plan["plate_number"]
             # последний платёж бывает меньше обычного — не просим больше остатка
             amount = min(plan["installment_amount"] or remaining, remaining)
             client_ok = False
@@ -994,7 +1061,7 @@ async def check_and_send_installment_reminders(context: ContextTypes.DEFAULT_TYP
 
             if plan.get("notify_telegram_id"):
                 key = "debt_reminder_owner_sent" if client_ok else "debt_reminder_owner"
-                text = i18n.t(key, lang, plate=plan["plate_number"], amount=fmt(amount), remaining=fmt(remaining),
+                text = i18n.t(key, lang, plate=car_name, amount=fmt(amount), remaining=fmt(remaining),
                               owner=plan.get("owner_name") or "—", phone=plan.get("owner_phone") or "—",
                               date="{2}.{1}.{0}".format(*plan["next_due_date"].split("-")))
                 try:
@@ -1081,11 +1148,12 @@ async def send_winbacks(context: ContextTypes.DEFAULT_TYPE):
         try:
             await context.bot.send_message(chat_id=it["telegram_id"], text=winback.client_text(it),
                                            reply_markup=InlineKeyboardMarkup(rows))
-            await asyncio.to_thread(winback.log_nudge, it["shop_id"], it["car_id"], f"winback{it['step']}", it["oc_id"])
+            await asyncio.to_thread(winback.log_nudge, it["shop_id"], it["car_id"], f"winback{it['step']}", it["oc_id"],
+                                    it.get("discount"))
             sent += 1
         except Forbidden:
             # клиент остановил бота — шаг больше не повторяем
-            await asyncio.to_thread(winback.log_nudge, it["shop_id"], it["car_id"], f"winback{it['step']}", it["oc_id"])
+            await asyncio.to_thread(winback.log_nudge, it["shop_id"], it["car_id"], f"failed{it['step']}", it["oc_id"])
         except Exception as e:
             logger.warning(f"Авто-возврат {it['oc_id']} не отправлен: {e}")
         await asyncio.sleep(0.05)
@@ -1584,6 +1652,9 @@ async def setup_menu_button(application):
 
 def main():
     db.init_db()
+    n = db.resume_interrupted_broadcasts()
+    if n:
+        logger.info(f"Продолжаем рассылки, прерванные перезапуском: {n}")
     webapp.run_webapp_in_thread()  # веб-панель поднимается в этом же процессе
 
     app = Application.builder().token(BOT_TOKEN).post_init(setup_menu_button).build()
