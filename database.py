@@ -5371,6 +5371,8 @@ def delete_branch_with_data(branch_id: int) -> bool:
             conn.execute("DELETE FROM password_reset_codes WHERE shop_id=?", (branch_id,))
             # раньше эти данные филиала оставались в базе после удаления
             conn.execute("DELETE FROM store_moves WHERE shop_id=?", (branch_id,))
+            conn.execute("DELETE FROM stock_request_lines WHERE shop_id=?", (branch_id,))
+            conn.execute("DELETE FROM stock_requests WHERE shop_id=?", (branch_id,))
             conn.execute("DELETE FROM supplier_order_lines WHERE order_id IN "
                          "(SELECT id FROM supplier_orders WHERE shop_id=?)", (branch_id,))
             conn.execute("DELETE FROM supplier_orders WHERE shop_id=?", (branch_id,))
