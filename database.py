@@ -5425,23 +5425,35 @@ def copy_catalog_to_branch(parent_shop_id: int, branch_id: int, categories=None)
     return {"ok": True, "created": created, "skipped": skipped}
 
 
-def get_ship_plan(parent_shop_id: int, from_shop_id: int, to_shop_id: int) -> dict:
+def spare_qty(p: dict, store_on: bool = False) -> float:
+    """Сколько товара точка может отдать, не оставив себя без товара: остаток
+    минус её собственные продажи на WH_COVER_DAYS дней. Если включён «Склад
+    магазина», отдаём только с основного склада. p — из get_warehouse_overview."""
+    have = p.get("main_qty") if store_on else p.get("stock_qty")
+    return max(0.0, max(have or 0, 0) - math.ceil((p.get("per_day") or 0) * WH_COVER_DAYS))
+
+
+def get_ship_plan(parent_shop_id: int, from_shop_id: int, to_shop_id: int, keep_reserve: bool = False) -> dict:
     """Для окна «Отправить товары»: все товары склада-отправителя с остатком,
     сколько такого товара у получателя, скорость его продаж там и сколько
-    предложить отправить, чтобы получателю хватило ~на месяц (не больше,
-    чем есть у отправителя)."""
+    предложить отправить, чтобы получателю хватило ~на месяц (не больше остатка
+    отправителя). keep_reserve (новый «Склад») — предлагаем только лишнее у отправителя (сверх его собственных продаж на месяц) — иначе
+    «Заполнить по потребности» забирало у него весь товар. Вручную можно
+    отправить и больше, до полного остатка."""
     if not (_in_network(parent_shop_id, from_shop_id) and _in_network(parent_shop_id, to_shop_id)):
         return {"ok": False, "error": "not_your_shop"}
     dst = {_norm_key(p["category"], p["name"]): p for p in get_warehouse_overview(to_shop_id)["products"]}
+    store_on = _store_on_shop(get_shop(from_shop_id))
     rows = []
-    for p in list_products(from_shop_id):
+    for p in get_warehouse_overview(from_shop_id)["products"]:
         d = dst.get(_norm_key(p["category"], p["name"]))
         need = 0
         if d:
             need = d["reorder_qty"] or 0
             if not need and d["status"] == "out" and not d["per_day"]:
                 need = 0
-        suggested = min(need, max(0, p["stock_qty"] or 0))
+        suggested = (math.floor(min(need, spare_qty(p, store_on))) if keep_reserve
+                     else min(need, max(0, p["stock_qty"] or 0)))
         rows.append({
             "id": p["id"], "name": p["name"], "category": p["category"], "unit": p["unit"],
             "stock": p["stock_qty"] or 0, "sell_price": p["sell_price"],
@@ -5536,6 +5548,88 @@ def _transfer_lines(conn, parent_shop_id: int, from_shop_id: int, to_shop_id: in
         tr_ids.append(cur_tr_id(conn))
     _attach_receipt(conn, parent_shop_id, from_shop_id, to_shop_id, tr_ids, batch)
     return backfills
+
+
+@_serialized
+def multi_transfer(parent_shop_id: int, moves: list, request_id: int = None) -> dict:
+    """Сразу несколько рейсов («Главный → Чиланзар», «Юнусабад → Сергели») одной
+    транзакцией: либо уходит всё, либо ничего. moves: [{from_shop_id,
+    to_shop_id, lines: [{product_id, quantity}]}]. На каждую точку-получателя —
+    своя приёмка («Принял»). request_id — заявка филиала, которую закрывает эта
+    отправка: второй раз по той же заявке товар не уйдёт."""
+    routes = {}
+    for m in moves if isinstance(moves, list) else []:
+        try:
+            src, dst = int(m["from_shop_id"]), int(m["to_shop_id"])
+            for ln in m.get("lines") or []:
+                pid, q = int(ln["product_id"]), round(float(ln["quantity"]), 3)
+                if not math.isfinite(q):
+                    raise ValueError
+                if q > 0:
+                    r = routes.setdefault((src, dst), {})
+                    r[pid] = r.get(pid, 0) + q
+        except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
+            return {"ok": False, "error": "bad_request"}
+    if not routes:
+        return {"ok": False, "error": "empty"}
+    for src, dst in routes:
+        if src == dst:
+            return {"ok": False, "error": "same_shop"}
+        if not (_in_network(parent_shop_id, src) and _in_network(parent_shop_id, dst)):
+            return {"ok": False, "error": "not_your_shop"}
+        if not (get_shop(dst) or {}).get("warehouse_enabled"):
+            return {"ok": False, "error": "warehouse_off"}
+    products = {src: {p["id"]: p for p in list_products(src)} for src in {s for s, _ in routes}}
+    taken, problems = {}, []
+    for (src, _), lines in routes.items():
+        for pid, q in lines.items():
+            taken[(src, pid)] = taken.get((src, pid), 0) + q
+    for (src, pid), q in taken.items():
+        p = products[src].get(pid)
+        if not p:
+            problems.append({"product_id": pid, "error": "no_product"})
+        elif q > (p["stock_qty"] or 0) + 1e-9:
+            problems.append({"product_id": pid, "name": p["name"], "error": "not_enough", "available": p["stock_qty"]})
+    if problems:
+        return {"ok": False, "error": "problems", "problems": problems}
+    now = datetime.now()
+    today, stamp = now.strftime("%Y-%m-%d"), now.strftime("%y%m%d-%H%M%S")
+    backfills, sent = [], 0
+    with get_conn() as conn:
+        try:
+            if request_id is not None:
+                req = conn.execute("SELECT * FROM stock_requests WHERE id=? AND parent_shop_id=? AND status='new'",
+                                   (request_id, parent_shop_id)).fetchone()
+                if not req:
+                    return {"ok": False, "error": "request_closed"}
+                if any(dst != req["shop_id"] for _, dst in routes):
+                    return {"ok": False, "error": "bad_request"}
+                closed = conn.execute("UPDATE stock_requests SET status='done', closed_at=?, closed_by=? "
+                                      "WHERE id=? AND status='new'",
+                                      (now.strftime("%Y-%m-%d %H:%M:%S"), current_actor(), request_id))
+                if closed.rowcount != 1:
+                    conn.rollback()
+                    return {"ok": False, "error": "request_closed"}
+                by_key = {}
+                for (src, _), lines in routes.items():
+                    for pid, q in lines.items():
+                        k = _norm_product_key(products[src][pid])
+                        by_key[k] = by_key.get(k, 0) + q
+                for ln in conn.execute("SELECT * FROM stock_request_lines WHERE request_id=?", (request_id,)).fetchall():
+                    conn.execute("UPDATE stock_request_lines SET sent_qty=? WHERE id=?",
+                                 (by_key.get(_norm_product_key(ln), 0), ln["id"]))
+            for i, ((src, dst), lines) in enumerate(routes.items(), 1):
+                batch = stamp if len(routes) == 1 else f"{stamp}-{i}"
+                backfills += [(dst, pid, price) for pid, price in
+                              _transfer_lines(conn, parent_shop_id, src, dst, lines, products[src], today, batch)]
+                sent += len(lines)
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+    for dst, pid, price in backfills:
+        backfill_cost_price(dst, pid, price)
+    return {"ok": True, "lines": sent, "routes": len(routes)}
 
 
 # --- импорт склада из Excel ---
@@ -12564,4 +12658,35 @@ def _migrate_wh_hub(conn):
         PRIMARY KEY (revision_id, product_id)
     )
     """)
+    # заявки филиалов: «пришлите нам товар». shop_id есть и в строках — чтобы
+    # удаление филиала и выгрузка данных видели их сами
+    conn.execute("""
+    CREATE TABLE IF NOT EXISTS stock_requests (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        shop_id INTEGER NOT NULL,
+        parent_shop_id INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'new',
+        note TEXT,
+        created_at TEXT NOT NULL,
+        created_by TEXT,
+        closed_at TEXT,
+        closed_by TEXT
+    )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_stock_requests_parent ON stock_requests(parent_shop_id, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_stock_requests_shop ON stock_requests(shop_id, status)")
+    conn.execute("""
+    CREATE TABLE IF NOT EXISTS stock_request_lines (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        request_id INTEGER NOT NULL,
+        shop_id INTEGER NOT NULL,
+        product_id INTEGER,
+        category TEXT NOT NULL,
+        name TEXT NOT NULL,
+        unit TEXT,
+        qty REAL NOT NULL,
+        sent_qty REAL
+    )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_stock_request_lines ON stock_request_lines(request_id)")
     conn.commit()

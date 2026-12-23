@@ -1,8 +1,9 @@
 """
 Бета-тест новых функций OilBook.
 
-Каждая новая функция получает переключатель в админке с тремя положениями:
+Каждая новая функция получает переключатель в админке с положениями:
   off  — выключена у всех (откат одним нажатием, без перезагрузки сайта);
+  demo — только у демо-точек (is_demo; филиалы — по главной): настоящие точки не видят;
   beta — только у пробных точек (отмечены «бета» в админке; филиалы — по главной);
   all  — у всех точек.
 
@@ -93,8 +94,14 @@ FEATURES = {
         "desc": "«Отчёты» у главной точки с филиалами: сверху «Вся сеть / Главный / Филиалы» вместо двух подвкладок, период «Сегодня / Неделя / Месяц / Год». У каждого филиала и у всей сети — полный блок «Сегодня» (график по часам против вчера, из чего выручка, мастера дня, «Подробно за день»). Рейтинг точек за период и предупреждение «точка стоит»: 2+ часа без записей, когда обычно в это время есть машины. В таблице сравнения — «Сегодня».",
         "default": "all",
     },
+    "warehouse_v2": {
+        "title": "Новый «Склад»: товары и все точки в одной строке",
+        "desc": "Один экран вместо «Обзор» и «Товары»: сколько товара, на какую сумму и в какой точке лежит, поиск, отборы «Кончается / Можно перекинуть / Лежит / Лучшая прибыль», полная карточка товара, раздача по точкам. Вкладка «Филиалы»: заявки филиалов, готовые перемещения, сравнение точек, приёмки. Филиал видит только свой склад, без денег. Выключить — вернётся прежний вид, данные не меняются.",
+        # 23.12: владелец сначала проверяет на демо, потом включит всем
+        "default": "demo",
+    },
 }
-MODES = ("off", "beta", "all")
+MODES = ("off", "demo", "beta", "all")
 
 
 _MIGRATIONS = (
@@ -156,13 +163,16 @@ def modes() -> dict:
     return {k: (saved.get(k) if saved.get(k) in MODES else v.get("default", "off")) for k, v in FEATURES.items()}
 
 
-def shop_is_beta(shop: dict) -> bool:
+def _head_flag(shop: dict, col: str) -> bool:
     if not shop:
         return False
     if shop.get("role") == "branch" and shop.get("parent_shop_id"):
-        head = db.get_shop(shop["parent_shop_id"]) or {}
-        return bool(head.get("is_beta"))
-    return bool(shop.get("is_beta"))
+        return bool((db.get_shop(shop["parent_shop_id"]) or {}).get(col))
+    return bool(shop.get(col))
+
+
+def shop_is_beta(shop: dict) -> bool:
+    return _head_flag(shop, "is_beta")
 
 
 def enabled(key: str, shop: dict, _modes: dict = None) -> bool:
@@ -171,6 +181,8 @@ def enabled(key: str, shop: dict, _modes: dict = None) -> bool:
         return True
     if m == "beta":
         return shop_is_beta(shop)
+    if m == "demo":
+        return _head_flag(shop, "is_demo")
     return False
 
 
