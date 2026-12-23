@@ -66,6 +66,7 @@ def test_second_car_on_other_phone_links_to_same_telegram(shop):
         c = db.link_client_by_token(tg, _token(shop, p))
         assert c["link_token"] == _token(shop, p)
     assert _plates(tg) == {"01B001BB", "01B002BB", "01B003BB"}
+    assert db.miniapp_garage(tg)["name"] == "Жасур"
     assert len(db.get_client_full_history(tg)) == 3
     assert len(db.get_client_cars(c["id"])) == 3
     assert {c["plate"] for c in db.get_owner_cars(shop, "01B001BB")} == _plates(tg)

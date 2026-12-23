@@ -9877,8 +9877,10 @@ def miniapp_garage(telegram_id: int) -> dict:
     # сначала те, кому замена нужна раньше
     result_cars.sort(key=lambda c: (c["oil_ratio"] is None, -(c["oil_ratio"] or 0)))
     newest = max(clients, key=lambda c: c["id"])
+    # здороваемся именем с самой первой карточки — позже добавляют машины родных
+    first = min(clients, key=lambda c: c["id"])
     main_shop = result_cars[0]["shop"] if result_cars else _public_shop(shops.get(newest["shop_id"]))
-    return {"name": newest["full_name"], "cars": result_cars, "shop": main_shop}
+    return {"name": first["full_name"], "cars": result_cars, "shop": main_shop}
 
 
 def miniapp_book(telegram_id: int, plate: str):
