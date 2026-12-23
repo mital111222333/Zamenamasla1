@@ -139,8 +139,7 @@ def init_db():
             full_name TEXT,
             link_token TEXT UNIQUE NOT NULL,
             linked_at TEXT,
-            created_at TEXT DEFAULT (datetime('now')),
-            UNIQUE (shop_id, telegram_id)
+            created_at TEXT DEFAULT (datetime('now'))
         )
         """)
 
@@ -718,9 +717,9 @@ def _migrate(conn):
     # Это ломается, если один и тот же человек — клиент ДВУХ РАЗНЫХ,
     # независимых точек на этой платформе (обычное дело): второй раз
     # привязать тот же Telegram-аккаунт стало бы невозможно (ошибка базы).
-    # Пересоздаём с UNIQUE(shop_id, telegram_id) — один и тот же Telegram
-    # может быть привязан к разным точкам по отдельности, но не дважды
-    # внутри одной точки. linked_at нужен, чтобы понимать, к какой точке
+    # Пересоздаём без ограничения на telegram_id: один Telegram может быть
+    # привязан к разным точкам и к нескольким карточкам одной точки (своя
+    # машина, жены, отца). linked_at нужен, чтобы понимать, к какой точке
     # клиент привязывался последней (это и показывается по кнопкам бота).
     client_cols = {row["name"] for row in conn.execute("PRAGMA table_info(clients)").fetchall()}
     if "shop_id" not in client_cols:
@@ -738,8 +737,7 @@ def _migrate(conn):
             full_name TEXT,
             link_token TEXT UNIQUE NOT NULL,
             linked_at TEXT,
-            created_at TEXT DEFAULT (datetime('now')),
-            UNIQUE (shop_id, telegram_id)
+            created_at TEXT DEFAULT (datetime('now'))
         )
         """)
         old_client_cols = {row["name"] for row in conn.execute("PRAGMA table_info(clients_old)").fetchall()}
@@ -749,6 +747,9 @@ def _migrate(conn):
         # У кого telegram_id уже был проставлен раньше — считаем, что он и был "последней" привязкой
         conn.execute("UPDATE clients SET linked_at=created_at WHERE telegram_id IS NOT NULL")
         conn.execute("DROP TABLE clients_old")
+
+    _migrate_family_garage(conn)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_clients_tg ON clients(telegram_id)")
 
     bc_cols = {row["name"] for row in conn.execute("PRAGMA table_info(broadcasts)").fetchall()}
     if "shop_id" not in bc_cols:
@@ -1841,21 +1842,107 @@ def update_shop_identity(shop_id: int, shop_name: str, username: str) -> bool:
 
 # ---------- Клиенты ----------
 
+def _migrate_family_garage(conn):
+    """Семейный гараж: раньше на clients стояло UNIQUE(shop_id, telegram_id) —
+    один Telegram нельзя было привязать ко второй карточке той же точки, и
+    вторая машина клиента (записанная на другой телефон) не появлялась в
+    «Моём гараже». Снимаем ограничение: пересобираем таблицу одной транзакцией
+    (все строки, id и токены те же) и один раз подключаем карточки с тем же
+    телефоном. Когда ограничения уже нет — ничего не делает."""
+    row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='clients'").fetchone()
+    pattern = r",\s*UNIQUE\s*\(\s*shop_id\s*,\s*telegram_id\s*\)"
+    if not row or not re.search(pattern, row["sql"], re.I):
+        return
+    body = re.sub(pattern, "", row["sql"], flags=re.I)
+    body = body[body.index("("):]
+    conn.commit()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        cols = ", ".join('"%s"' % r["name"] for r in conn.execute("PRAGMA table_info(clients)").fetchall())
+        indexes = [r["sql"] for r in conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='index' AND tbl_name='clients' AND sql IS NOT NULL").fetchall()]
+        seq = conn.execute("SELECT seq FROM sqlite_sequence WHERE name='clients'").fetchone()
+        before = conn.execute("SELECT COUNT(*) FROM clients").fetchone()[0]
+        conn.execute("CREATE TABLE clients_new " + body)
+        conn.execute(f"INSERT INTO clients_new ({cols}) SELECT {cols} FROM clients")
+        if conn.execute("SELECT COUNT(*) FROM clients_new").fetchone()[0] != before:
+            raise RuntimeError("clients: число строк после переноса не совпало")
+        conn.execute("DROP TABLE clients")
+        conn.execute("ALTER TABLE clients_new RENAME TO clients")
+        if seq:
+            conn.execute("UPDATE sqlite_sequence SET seq=? WHERE name='clients'", (seq["seq"],))
+        for sql in indexes:
+            conn.execute(sql)
+        groups = {}
+        for r in conn.execute("SELECT id, shop_id, phone, telegram_id, linked_at FROM clients "
+                              "WHERE phone IS NOT NULL ORDER BY id").fetchall():
+            key = _family_key(r["phone"])
+            if key:
+                groups.setdefault((r["shop_id"], key), []).append(r)
+        for rows in groups.values():
+            _share_telegram(conn, rows)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+
+
+def _family_key(phone) -> str:
+    """Ключ «один и тот же телефон» — последние 9 цифр. Номера-заглушки
+    (000000000, 900000000…) ключом не считаются: по ним нельзя объединять
+    машины разных людей."""
+    tail = _phone_tail(phone)
+    return tail if len(set(tail)) > 2 else ""
+
+
+def _clients_same_phone(conn, shop_id: int, phone) -> list:
+    """Карточки ЭТОЙ точки с тем же телефоном, как бы он ни был записан
+    (+998 90 123-45-67 = 901234567). Привязанные к Telegram — первыми."""
+    phone = (phone or "").strip()
+    if not phone:
+        return []
+    key = _family_key(phone)
+    rows = conn.execute("SELECT * FROM clients WHERE shop_id=? AND phone IS NOT NULL AND phone<>'' "
+                        "ORDER BY telegram_id IS NULL, id", (shop_id,)).fetchall()
+    return [r for r in rows if r["phone"].strip() == phone or (key and _family_key(r["phone"]) == key)]
+
+
+def _share_telegram_by_phone(conn, shop_id: int, phone):
+    """Один телефон в точке = один гараж: если карточка с этим телефоном уже
+    привязана к Telegram, остальные карточки с тем же телефоном подключаются
+    к нему же. Если по телефону нашлись два разных Telegram — ничего не трогаем."""
+    if not _family_key(phone):
+        return
+    _share_telegram(conn, _clients_same_phone(conn, shop_id, phone))
+
+
+def _share_telegram(conn, rows):
+    linked = [r for r in rows if r["telegram_id"] is not None]
+    if len({r["telegram_id"] for r in linked}) != 1:
+        return
+    for r in rows:
+        if r["telegram_id"] is None:
+            conn.execute("UPDATE clients SET telegram_id=?, linked_at=? WHERE id=?",
+                         (linked[0]["telegram_id"], linked[0]["linked_at"], r["id"]))
+
+
 @_serialized
 def get_or_create_client(shop_id: int, owner_name: str, phone: str = None):
-    """Находит клиента ЭТОЙ ЖЕ точки по телефону (если указан) или создаёт
-    нового с новым персональным токеном для ссылки/QR."""
+    """Находит клиента ЭТОЙ ЖЕ точки по телефону (если указан, в любом формате)
+    или создаёт нового с новым персональным токеном для ссылки/QR. На один
+    телефон можно записать сколько угодно машин. Имя уже известного клиента не
+    меняем: иначе, записав на свой номер машину жены, клиент переименовал бы
+    владельца и у всех прежних машин."""
     phone = (phone or "").strip() or None
     with get_conn() as conn:
-        if phone:
-            existing = conn.execute(
-                "SELECT * FROM clients WHERE shop_id=? AND phone=?", (shop_id, phone)
-            ).fetchone()
-            if existing:
-                if owner_name:
-                    conn.execute("UPDATE clients SET full_name=? WHERE id=?", (owner_name, existing["id"]))
-                    conn.commit()
-                return dict(existing)
+        same = _clients_same_phone(conn, shop_id, phone)
+        if same:
+            existing = dict(same[0])
+            if owner_name and not (existing["full_name"] or "").strip():
+                conn.execute("UPDATE clients SET full_name=? WHERE id=?", (owner_name, existing["id"]))
+                conn.commit()
+                existing["full_name"] = owner_name
+            return existing
 
         token = generate_token()
         cur = conn.execute(
@@ -1878,27 +1965,20 @@ def link_client_by_token(telegram_id: int, token: str, tg_full_name: str = None)
     """Привязывает Telegram-аккаунт клиента к его записи по персональному токену.
     Токен уникален глобально, поэтому сам определяет нужную точку (shop_id
     берётся из записи клиента) — участнику не нужно ничего дополнительно указывать.
-    Один и тот же человек может быть отдельно привязан сразу к нескольким
-    независимым точкам (это разные строки clients) — see get_client_by_telegram_id."""
+    Один и тот же человек может быть привязан сразу к нескольким независимым
+    точкам и к нескольким карточкам одной точки (машины записаны на разные
+    телефоны) — все они видны в его «Моём гараже»."""
     with get_conn() as conn:
         client = conn.execute("SELECT * FROM clients WHERE link_token=?", (token,)).fetchone()
         if not client:
             return None
         full_name = client["full_name"] or tg_full_name
-        try:
-            conn.execute(
-                "UPDATE clients SET telegram_id=?, full_name=?, linked_at=datetime('now') WHERE id=?",
-                (telegram_id, full_name, client["id"])
-            )
-            conn.commit()
-        except sqlite3.IntegrityError:
-            # этот Telegram уже привязан к другой карточке клиента этой же точки
-            # (две машины записаны на разные телефоны) — вторую привязку не
-            # делаем, но и бот не должен падать: возвращаем уже привязанную
-            conn.rollback()
-            row = conn.execute("SELECT * FROM clients WHERE shop_id=? AND telegram_id=?",
-                               (client["shop_id"], telegram_id)).fetchone()
-            return dict(row) if row else None
+        conn.execute(
+            "UPDATE clients SET telegram_id=?, full_name=?, linked_at=datetime('now') WHERE id=?",
+            (telegram_id, full_name, client["id"])
+        )
+        _share_telegram_by_phone(conn, client["shop_id"], client["phone"])
+        conn.commit()
         return get_client_by_token(token)
 
 
@@ -1916,8 +1996,16 @@ def get_client_by_telegram_id(telegram_id: int):
 
 
 def get_client_cars(client_id: int):
+    """Машины клиента в его точке — со всех его карточек (один Telegram может
+    быть привязан к нескольким: своя машина, жены, отца)."""
     with get_conn() as conn:
-        rows = conn.execute("SELECT * FROM cars WHERE client_id=?", (client_id,)).fetchall()
+        rows = conn.execute("""
+            SELECT c.* FROM cars c JOIN clients cl ON cl.id = c.client_id
+            JOIN clients me ON me.id = ?
+            WHERE c.plate_number <> '#SALE'
+              AND (cl.id = me.id OR (cl.shop_id = me.shop_id AND cl.telegram_id = me.telegram_id))
+            ORDER BY c.id
+        """, (client_id,)).fetchall()
         return [dict(r) for r in rows]
 
 
@@ -1930,15 +2018,15 @@ def get_client_full_history(telegram_id: int):
     client = get_client_by_telegram_id(telegram_id)
     if not client:
         return []
+    cars = get_client_cars(client["id"])
     with get_conn() as conn:
-        cars = conn.execute("SELECT * FROM cars WHERE client_id=?", (client["id"],)).fetchall()
         result = []
         for car in cars:
             history = conn.execute(
                 "SELECT * FROM oil_changes WHERE car_id=? ORDER BY change_date DESC, id DESC",
                 (car["id"],)
             ).fetchall()
-            result.append({"car": dict(car), "history": [dict(h) for h in history]})
+            result.append({"car": car, "history": [dict(h) for h in history]})
         return result
 
 
@@ -1973,6 +2061,7 @@ def update_car_and_client(shop_id: int, plate: str, new_plate: str, owner_name: 
             "UPDATE clients SET full_name=?, phone=? WHERE id=?",
             (owner_name, owner_phone, car["client_id"])
         )
+        _share_telegram_by_phone(conn, shop_id, owner_phone)
         conn.execute(
             "UPDATE cars SET plate_number=?, car_brand=?, car_model=? WHERE id=? AND shop_id=?",
             (new_plate, car_brand, car_model, car["id"], shop_id)
@@ -2001,7 +2090,8 @@ def change_car_owner(shop_id: int, plate: str, owner_name: str, owner_phone: str
             "SELECT 1 FROM installment_plans WHERE car_id=? AND shop_id=? AND status='active'",
             (car["id"], shop_id)
         ).fetchone()
-    if owner_phone and old and (old["phone"] or "").strip() == owner_phone:
+    if owner_phone and old and ((old["phone"] or "").strip() == owner_phone
+                                or (_family_key(owner_phone) and _family_key(old["phone"]) == _family_key(owner_phone))):
         return {"ok": False, "error": "same_owner"}
     if debt:
         return {"ok": False, "error": "has_debt"}
@@ -2114,13 +2204,20 @@ def get_owner_cars(shop_id: int, plate: str, limit_other: int = 10) -> list:
     today = datetime.now().date()
     with get_conn() as conn:
         cur = conn.execute(
-            "SELECT c.client_id, cl.phone FROM cars c JOIN clients cl ON cl.id=c.client_id "
+            "SELECT c.client_id, cl.phone, cl.telegram_id FROM cars c JOIN clients cl ON cl.id=c.client_id "
             "WHERE c.shop_id=? AND c.plate_number=?", (shop_id, plate)).fetchone()
         if not cur:
             return []
+        # карточки этого же человека на точке: та же, тот же телефон, тот же Telegram
+        ids = {cur["client_id"]}
+        if _family_key(cur["phone"]):
+            ids.update(r["id"] for r in _clients_same_phone(conn, shop_id, cur["phone"]))
+        if cur["telegram_id"] is not None:
+            ids.update(r["id"] for r in conn.execute("SELECT id FROM clients WHERE shop_id=? AND telegram_id=?",
+                                                     (shop_id, cur["telegram_id"])).fetchall())
         rows = [(dict(r), None) for r in conn.execute(
-            "SELECT id, plate_number, car_brand, car_model FROM cars WHERE shop_id=? AND client_id=? LIMIT 30",
-            (shop_id, cur["client_id"])).fetchall()]
+            "SELECT id, plate_number, car_brand, car_model FROM cars WHERE shop_id=? AND client_id IN "
+            f"({','.join('?' * len(ids))}) LIMIT 30", (shop_id, *ids)).fetchall()]
         own_plates = {r["plate_number"] for r, _ in rows}
         key = _phone_tail(cur["phone"])
         if key:
@@ -3936,9 +4033,12 @@ def get_oil_change_with_context(oil_change_id: int):
 # ---------- Рассылки ----------
 
 def get_all_linked_clients(shop_id: int):
+    """Получатели рассылки: один Telegram — одно сообщение, даже если у
+    человека в точке несколько карточек (семейный гараж)."""
     with get_conn() as conn:
         rows = conn.execute(
-            "SELECT id, telegram_id, full_name FROM clients WHERE shop_id=? AND telegram_id IS NOT NULL",
+            "SELECT MIN(id) AS id, telegram_id, full_name FROM clients "
+            "WHERE shop_id=? AND telegram_id IS NOT NULL GROUP BY telegram_id",
             (shop_id,)
         ).fetchall()
         return [dict(r) for r in rows]
@@ -9777,8 +9877,10 @@ def miniapp_garage(telegram_id: int) -> dict:
     # сначала те, кому замена нужна раньше
     result_cars.sort(key=lambda c: (c["oil_ratio"] is None, -(c["oil_ratio"] or 0)))
     newest = max(clients, key=lambda c: c["id"])
+    # здороваемся именем с самой первой карточки — позже добавляют машины родных
+    first = min(clients, key=lambda c: c["id"])
     main_shop = result_cars[0]["shop"] if result_cars else _public_shop(shops.get(newest["shop_id"]))
-    return {"name": newest["full_name"], "cars": result_cars, "shop": main_shop}
+    return {"name": first["full_name"], "cars": result_cars, "shop": main_shop}
 
 
 def miniapp_book(telegram_id: int, plate: str):
