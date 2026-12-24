@@ -130,15 +130,7 @@ def test_ship_plan_never_empties_sender(net):
     def plan():
         rows = _client(net, net["hid"]).get(f"/api/warehouse/ship_plan?from={net['hid']}&to={net['a']}").get_json()["rows"]
         return next(x for x in rows if x["id"] == net["h_oil"])["suggested"]
-    assert plan() == 100      # обычная точка: пока всё как раньше
-    with db.get_conn() as conn:
-        conn.execute("UPDATE shops SET is_demo=1 WHERE id=?", (net["hid"],))
-        conn.commit()
-    db.set_feature_mode("warehouse_v2", "demo")
-    try:
-        assert plan() == 40   # новый вид на демо: у отправителя остаётся запас на месяц
-    finally:
-        db.set_feature_mode("warehouse_v2", "off")
+    assert plan() == 40       # у отправителя остаётся запас на месяц
 
 
 def test_request_send_accept_once(net):
@@ -339,3 +331,26 @@ def test_more_menu_closes_only_by_header(net):
     """Телефон: список под «тремя точками» листается вниз и не закрывается сам."""
     html = _client(net, net["hid"]).get("/").get_data(as_text=True)
     assert "sheet.scrollTop <= 0 && e.target.closest('.more-grab, .more-head')" in html
+
+
+def test_supply_cards_keep_reserve_and_urgent_first(net):
+    """«Нужно привезти»: запас главной на месяц не трогаем, чего нет — отдельной строкой."""
+    _sell(net["hid"], net["h_oil"], 60, 60000, 40000)      # главной самой нужно 60 из 100
+    _sell(net["a"], net["a_oil"], 300, 60000, 40000)
+    d = _client(net, net["hid"]).get("/api/wh/net").get_json()
+    s = d["supply"][str(net["a"])]
+    ln = next(x for x in s["lines"] if x["product_id"] == net["h_oil"])
+    assert ln["qty"] == 40 and ln["have"] == 100 and ln["to_qty"] == 2
+    assert d["supply"][str(net["b"])]["lines"] == []
+    r = _client(net, net["hid"]).post("/api/wh/net/send", json={"moves": [
+        {"from_shop_id": net["hid"], "to_shop_id": net["a"], "lines": [{"product_id": ln["product_id"], "quantity": ln["qty"]}]}]})
+    assert r.get_json()["ok"]
+    s = _client(net, net["hid"]).get("/api/wh/net").get_json()["supply"][str(net["a"])]
+    assert s["lines"] == [] and [x["name"] for x in s["short"]] == ["Mobil  5w-30"]
+
+
+def test_network_screen_markup(net):
+    html = _client(net, net["hid"]).get("/").get_data(as_text=True)
+    for x in ('id="mvCards"', 'id="mvWay"', 'id="mvAll"', "shipSwap()"):
+        assert x in html
+    assert 'id="transferModal"' not in html
