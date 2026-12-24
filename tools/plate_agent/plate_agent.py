@@ -541,6 +541,27 @@ def keep_awake(on=True):
         pass
 
 
+HEARTBEAT = 60   # секунды: «я работаю» на сайт — в «Моя точка» видно, что камера на связи
+
+
+def heartbeat(cfg, reader, stop):
+    """Раз в минуту «я работаю» (/api/anpr/<токен>/ping): владелец в «Моя
+    точка» видит «Камера работает» или «программа работает, камера не
+    отвечает» — не выезжая на точку."""
+    import requests
+    for _ in range(30):   # сначала даём камере подключиться, иначе первый сигнал — «не отвечает»
+        if reader.connected or stop.is_set():
+            break
+        time.sleep(1)
+    while not stop.is_set():
+        try:
+            requests.post(f"{cfg['server']}/api/anpr/{cfg['token']}/ping",
+                          json={"source": "ipcam", "camera": bool(reader.connected)}, timeout=10)
+        except Exception:   # noqa: BLE001 — нет интернета: просто попробуем через минуту
+            pass
+        stop.wait(HEARTBEAT)
+
+
 def run(cfg=None, stop=None, on_plate=None, on_frame=None):
     """Основной цикл. stop — threading.Event (окно программы останавливает им
     работу), on_plate(номер, ответ сервера) — после отправки номера на табло,
@@ -558,6 +579,7 @@ def run(cfg=None, stop=None, on_plate=None, on_frame=None):
 
     reader = FrameReader(cfg["rtsp"], stop=stop)
     reader.start()
+    threading.Thread(target=heartbeat, args=(cfg, reader, stop), daemon=True).start()
     log("Жду машину… / Mashina kutilmoqda…")
 
     def deliver(ev):

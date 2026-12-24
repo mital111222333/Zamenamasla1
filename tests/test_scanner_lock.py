@@ -65,6 +65,7 @@ def test_lock_logic_simulation(tmp_path):
     js = js.replace("{{ t_json|safe }}", json.dumps({"scn_locked": "L", "scn_next_btn": "N", "scn_seeing": "S", "scn_nothing": "-"}))
     js = js.replace("{{ anpr_token|tojson }}", '"tok12345"')
     js = js.replace("{{ 'true' if lock_on else 'false' }}", "true")
+    js = js.replace("{{ 'true' if kiosk else 'false' }}", "false")
     js = js.replace("/*__PLATE_DECODE_JS__*/", "")
     js = js[: js.index("(async function init()")]
     harness = """
