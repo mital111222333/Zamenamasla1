@@ -9,17 +9,16 @@ r"""
 # вкладки — сразу под заголовком раздела «Склад»
 TOP_HTML = r"""
 {% if not is_employee %}
+{% if wh_v2 %}
+<div id="wnBackBar" class="wn" style="display:none;"><button type="button" class="wn-back" onclick="whhSeg('net')"><i class="fa-solid fa-arrow-left"></i> {{ T.wn_back }}</button></div>
+{% else %}
 <div class="whh-seg" id="whhSeg">
-  {% if wh_v2 %}
-  <button type="button" data-s="net" onclick="whhSeg('net')"><i class="fa-solid fa-boxes-stacked"></i><span>{{ T.wn_seg_net }}</span></button>
-  {% if not is_branch %}<button type="button" data-s="br" onclick="whhSeg('br')" style="display:none;"><i class="fa-solid fa-code-branch"></i><span>{{ T.wn_seg_br }}</span><b class="wn-n" style="display:none;"></b></button>{% endif %}
-  {% else %}
   {% if not is_branch %}<button type="button" data-s="hub" onclick="whhSeg('hub')"><i class="fa-solid fa-gauge-high"></i><span>{{ T.whh_seg_hub }}</span></button>{% endif %}
   <button type="button" data-s="goods" onclick="whhSeg('goods')"><i class="fa-solid fa-boxes-stacked"></i><span>{{ T.whh_seg_goods }}</span></button>
-  {% endif %}
   <button type="button" data-s="journal" onclick="whhSeg('journal')"><i class="fa-solid fa-clock-rotate-left"></i><span>{{ T.whh_seg_journal }}</span></button>
   <button type="button" data-s="rev" onclick="whhSeg('rev')"><i class="fa-solid fa-clipboard-check"></i><span>{{ T.whh_seg_rev }}</span></button>
 </div>
+{% endif %}
 {% endif %}
 <div class="whh-notice" id="whhNoticeWh"></div>
 """
@@ -244,21 +243,22 @@ function whhClose(id) { const m = document.getElementById(id); if (m) m.classLis
 function whhSeg(s) {
   const view = document.getElementById('view-warehouse');
   const seg = document.getElementById('whhSeg');
-  if (!view || !seg) return;
-  // новый «Склад»: «Обзор» и «Товары» — один экран
-  if (WH_V2 && (s === 'hub' || s === 'goods')) s = 'net';
-  if (!seg.querySelector(`[data-s="${s}"]`)) s = WH_V2 ? 'net' : 'goods';
+  if (!view || (!seg && !WH_V2)) return;
+  // новый «Склад» — без вкладок: свой экран, а «История» и «Ревизия» открываются с него
+  if (WH_V2) s = s === 'journal' || s === 'rev' ? s : 'net';
+  else if (!seg.querySelector(`[data-s="${s}"]`)) s = 'goods';
   WHH.seg = s;
   try { sessionStorage.setItem('whh_seg', s); } catch (e) {}
-  seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
+  if (seg) seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
   view.classList.toggle('whh-x', WH_V2 || s !== 'goods');
-  [['hub', 'whhHubView'], ['journal', 'whhJournalView'], ['rev', 'whhRevView'], ['net', 'wnView'], ['br', 'wnBrView']].forEach(([k, id]) => {
+  [['hub', 'whhHubView'], ['journal', 'whhJournalView'], ['rev', 'whhRevView'], ['net', 'wnView']].forEach(([k, id]) => {
     const el = document.getElementById(id); if (el) el.style.display = s === k ? 'block' : 'none';
   });
+  const bar = document.getElementById('wnBackBar'); if (bar) bar.style.display = s === 'net' ? 'none' : '';
   if (s === 'hub') whhLoadHub();
   if (s === 'journal') whhLoadJournal();
   if (s === 'rev') whhLoadRev();
-  if (s === 'net' || s === 'br') wnShow();
+  if (s === 'net') wnShow();
 }
 function whhGoods(kind, id) {
   if (WH_V2) { wnGoto(kind === 'store' ? 's' : kind === 'branch' && id ? 'b' + id : kind === 'table' ? 'all' : 'm'); return; }
@@ -270,8 +270,7 @@ function whhGoods(kind, id) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 function whhInitSeg() {
-  const seg = document.getElementById('whhSeg');
-  if (!seg) return;
+  if (!WH_V2 && !document.getElementById('whhSeg')) return;
   let s = null;
   try { s = sessionStorage.getItem('whh_seg'); } catch (e) {}
   whhSeg(s || (WHH_OWNER ? 'hub' : 'goods'));
@@ -528,10 +527,10 @@ function whhNoticeRender() {
   let html = n.receipts.map(r => `<div class="whh-nt"><div class="whh-ic a"><i class="fa-solid fa-box-open"></i></div>
     <div class="whh-m"><b>${T.whh_nt_rc.replace('{from}', whhEsc(r.from_name)).replace('{n}', r.positions)}</b><span>${T.whh_nt_rc_sub.replace('{t}', whhDate(r.created_at) + ' ' + whhTime(r.created_at))}</span></div>
     <button class="whh-btn" onclick="whhOpenReceipt(${r.id})">${T.whh_btn_check}</button></div>`).join('');
-  // в самом «Складе» заявка и так видна (значок на «Филиалы» и «Что сделать сейчас»)
+  // в самом «Складе» заявка и так видна («Что нужно сделать»)
   const reqs = (n.requests || []).map(r => `<div class="whh-nt rv"><div class="whh-ic b"><i class="fa-solid fa-hand"></i></div>
-    <div class="whh-m"><b>${T.wn_td_req.replace('{shop}', whhEsc(r.shop))}</b><span>${T.wn_n_goods.replace('{n}', r.n)} · ${whhDate(r.created_at)} ${whhTime(r.created_at)}</span></div>
-    <button class="whh-btn" onclick="showTab('warehouse'); whhSeg('br')">${T.wn_open}</button></div>`).join('');
+    <div class="whh-m"><b>${wnT('td_req', { shop: whhEsc(r.shop), g: wnGoods(r.n) })}</b><span>${whhDate(r.created_at)} ${whhTime(r.created_at)}</span></div>
+    <button class="whh-btn" onclick="wnOpenReq(${r.id})">${T.wn_open}</button></div>`).join('');
   if (n.revision && n.revision.status === 'open') {
     html += `<div class="whh-nt rv"><div class="whh-ic b"><i class="fa-solid fa-clipboard-check"></i></div>
       <div class="whh-m"><b>${T.whh_nt_rev}</b><span>${T.whh_nt_rev_sub.replace('{n}', n.revision.counted).replace('{t}', n.revision.total)}</span></div>
@@ -867,7 +866,9 @@ document.addEventListener('DOMContentLoaded', () => {
   if (typeof showTab === 'function') {
     const _st = showTab;
     showTab = function (t, keepScroll) {
-      const r = _st.apply(this, arguments);
+      const was = CURRENT_TAB, r = _st.apply(this, arguments);
+      // повторное нажатие на «Склад» — на его главную; начатое дело при уходе в другой раздел не теряем
+      if (t === 'warehouse' && WH_V2 && !IS_EMPLOYEE && (was === 'warehouse' || !WN.fl)) { WN.fl = null; WN.st = [{ s: 'home' }]; if (was === 'warehouse') WHH.seg = 'net'; }
       if (t === 'warehouse') { if (!WHH.seg) whhInitSeg(); else if (WHH.seg !== 'goods') whhSeg(WHH.seg); }
       if (t === 'home' || t === 'warehouse') whhNoticeLoad();
       return r;

@@ -48,11 +48,13 @@ def _sales_money(shop_id: int, days: int = 30) -> dict:
 
 def _state(p: dict) -> str:
     """out — кончился и его покупали; none — нет в наличии и не покупали;
-    low — хватит меньше чем на неделю; dead — месяц без продаж; ok."""
+    low — продаётся, и хватит меньше чем на неделю; dead — месяц без продаж; ok."""
     if p["status"] == "out":
         return "out" if p["per_day"] else "none"
-    if p["status"] == "low":
+    if p["status"] == "low" and p["per_day"]:   # мало, но никто не покупает — это не «заканчивается»
         return "low"
+    if (p["stock_qty"] or 0) <= 0:
+        return "none"
     return "dead" if p["dead"] else "ok"
 
 
