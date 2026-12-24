@@ -3766,8 +3766,8 @@ if ('serviceWorker' in navigator) {
       <div class="card" style="margin-top:14px;">
         <div class="wh-toolbar">
           <div class="wh-search"><i class="fa-solid fa-magnifying-glass"></i><input id="whSearch" placeholder="{{ T.whs_search }}" oninput="renderProductCards()" autocomplete="off"></div>
-          <button class="wh-tbtn wh-tbtn-primary" onclick="openAddProductModal()"><i class="fa-solid fa-plus"></i> {{ T.whs_add_short }}</button>
-          <button class="wh-tbtn" title="{{ T.imp_title }}" onclick="openImportModal()"><i class="fa-solid fa-file-excel" style="color:#15803D;"></i> Excel</button>
+          {% if wh_v2 %}<button class="wh-tbtn wh-tbtn-primary" onclick="openAddProductModal()"><i class="fa-solid fa-plus"></i> {{ T.whs_add_short }}</button>
+          <button class="wh-tbtn" title="{{ T.imp_title }}" onclick="openImportModal()"><i class="fa-solid fa-file-excel" style="color:#15803D;"></i> Excel</button>{% endif %}
         </div>
         <div class="brand-chips" id="whCatChips"></div>
         <div id="whCards"></div>
@@ -8811,6 +8811,7 @@ function showWhSubTab(t) {
     if (tab) tab.classList.toggle('active', t === k);
   });
   WH.sub = t;
+  if (typeof whAddBarSync === 'function') whAddBarSync();
   if (STOCK_VALUES) markWhValues();
   if (t === 'network') { WH.net = null; loadNetworkStock(); }
   if (t === 'store') renderStore();

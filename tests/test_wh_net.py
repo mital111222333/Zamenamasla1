@@ -354,3 +354,12 @@ def test_network_screen_markup(net):
     for x in ('id="mvCards"', 'id="mvWay"', 'id="mvAll"', "shipSwap()"):
         assert x in html
     assert 'id="transferModal"' not in html
+
+
+def test_add_goods_is_on_top_of_warehouse(net):
+    """Добавление товара и Excel — над вкладками склада, одним блоком и без повторов."""
+    html = _client(net, net["hid"]).get("/").get_data(as_text=True)
+    bar = html.index('id="whAddBar"')
+    assert html.index('id="whhSeg"') < bar < html.index('id="whOwnView"')
+    assert "/api/products/import_template" in html[bar:bar + 900]
+    assert html.count('<button class="wh-tbtn wh-tbtn-primary" onclick="openAddProductModal()"') == 0
