@@ -253,7 +253,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             cars = db.get_client_cars(client["id"])
             plates = ", ".join(c["plate_number"] for c in cars) or "—"
             await update.message.reply_text(
-                i18n.t("bot_client_linked", lang, name=client['full_name'] or user.first_name,
+                i18n.t("bot_client_linked", lang, name=user.first_name or client['full_name'],
                        shop=shop_name, plates=plates),
                 reply_markup=client_menu(lang),
             )

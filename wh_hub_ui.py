@@ -10,8 +10,13 @@ r"""
 TOP_HTML = r"""
 {% if not is_employee %}
 <div class="whh-seg" id="whhSeg">
+  {% if wh_v2 %}
+  <button type="button" data-s="net" onclick="whhSeg('net')"><i class="fa-solid fa-boxes-stacked"></i><span>{{ T.wn_seg_net }}</span></button>
+  {% if not is_branch %}<button type="button" data-s="br" onclick="whhSeg('br')" style="display:none;"><i class="fa-solid fa-code-branch"></i><span>{{ T.wn_seg_br }}</span><b class="wn-n" style="display:none;"></b></button>{% endif %}
+  {% else %}
   {% if not is_branch %}<button type="button" data-s="hub" onclick="whhSeg('hub')"><i class="fa-solid fa-gauge-high"></i><span>{{ T.whh_seg_hub }}</span></button>{% endif %}
   <button type="button" data-s="goods" onclick="whhSeg('goods')"><i class="fa-solid fa-boxes-stacked"></i><span>{{ T.whh_seg_goods }}</span></button>
+  {% endif %}
   <button type="button" data-s="journal" onclick="whhSeg('journal')"><i class="fa-solid fa-clock-rotate-left"></i><span>{{ T.whh_seg_journal }}</span></button>
   <button type="button" data-s="rev" onclick="whhSeg('rev')"><i class="fa-solid fa-clipboard-check"></i><span>{{ T.whh_seg_rev }}</span></button>
 </div>
@@ -240,19 +245,23 @@ function whhSeg(s) {
   const view = document.getElementById('view-warehouse');
   const seg = document.getElementById('whhSeg');
   if (!view || !seg) return;
-  if (!seg.querySelector(`[data-s="${s}"]`)) s = 'goods';
+  // новый «Склад»: «Обзор» и «Товары» — один экран
+  if (WH_V2 && (s === 'hub' || s === 'goods')) s = 'net';
+  if (!seg.querySelector(`[data-s="${s}"]`)) s = WH_V2 ? 'net' : 'goods';
   WHH.seg = s;
   try { sessionStorage.setItem('whh_seg', s); } catch (e) {}
   seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
-  view.classList.toggle('whh-x', s !== 'goods');
-  [['hub', 'whhHubView'], ['journal', 'whhJournalView'], ['rev', 'whhRevView']].forEach(([k, id]) => {
+  view.classList.toggle('whh-x', WH_V2 || s !== 'goods');
+  [['hub', 'whhHubView'], ['journal', 'whhJournalView'], ['rev', 'whhRevView'], ['net', 'wnView'], ['br', 'wnBrView']].forEach(([k, id]) => {
     const el = document.getElementById(id); if (el) el.style.display = s === k ? 'block' : 'none';
   });
   if (s === 'hub') whhLoadHub();
   if (s === 'journal') whhLoadJournal();
   if (s === 'rev') whhLoadRev();
+  if (s === 'net' || s === 'br') wnShow();
 }
 function whhGoods(kind, id) {
+  if (WH_V2) { wnGoto(kind === 'store' ? 's' : kind === 'branch' && id ? 'b' + id : kind === 'table' ? 'all' : 'm'); return; }
   whhSeg('goods');
   if (kind === 'store' && document.getElementById('subwh-store')) showWhSubTab('store');
   else if (kind === 'branch') { showWhSubTab('branches'); if (id) selectWhBranch(id); }
@@ -388,7 +397,7 @@ function whhOpenDead() {
 function whhOpenOrder() {
   const d = WHH.hub;
   if (!d) { whhLoadHub().then(() => WHH.hub && whhOpenOrder()); return; }
-  const items = d.order.map((o, i) => ({ id: 'n' + i, name: o.name, unit: o.unit, stock_qty: o.stock, per_day: o.per_day,
+  const items = d.order.map((o, i) => ({ id: 'n' + i, pid: o.product_id, name: o.name, unit: o.unit, stock_qty: o.stock, per_day: o.per_day,
     reorder_qty: o.qty, supplier_id: o.supplier_id }));
   document.getElementById('purchaseListBody').innerHTML = (d.has_branches ? `<div class="hint-text" style="margin-bottom:8px;">${T.whh_order_net_hint}</div>` : '') +
     (items.length ? items.map(p => `
@@ -501,7 +510,7 @@ async function whhRcAccept() {
   if (!d.ok) { showMsg(whhErr(d), false); return; }
   try { localStorage.setItem('whh_who', who); } catch (e) {}
   whhClose('whhRcModal');
-  showMsg(d.status === 'ok' ? T.whh_rc_done_ok : T.whh_rc_done_diff, true);
+  showMsg(d.status === 'ok' ? T.whh_rc_done_ok : WH_V2 ? T.wn_rc_diff : T.whh_rc_done_diff, true);
   whhNoticeLoad();
   if (typeof loadWarehouse === 'function' && CURRENT_TAB === 'warehouse') loadWarehouse();
   if (WHH.seg === 'journal') whhLoadJournal();
@@ -511,7 +520,7 @@ async function whhRcAccept() {
 async function whhNoticeLoad() {
   const d = await whhGet('/api/wh/receipts/pending');
   if (!d.ok) return;
-  WHH.notice = { receipts: d.receipts || [], revision: d.revision || null };
+  WHH.notice = { receipts: d.receipts || [], revision: d.revision || null, requests: WH_V2 && d.requests || [] };
   whhNoticeRender();
 }
 function whhNoticeRender() {
@@ -519,12 +528,16 @@ function whhNoticeRender() {
   let html = n.receipts.map(r => `<div class="whh-nt"><div class="whh-ic a"><i class="fa-solid fa-box-open"></i></div>
     <div class="whh-m"><b>${T.whh_nt_rc.replace('{from}', whhEsc(r.from_name)).replace('{n}', r.positions)}</b><span>${T.whh_nt_rc_sub.replace('{t}', whhDate(r.created_at) + ' ' + whhTime(r.created_at))}</span></div>
     <button class="whh-btn" onclick="whhOpenReceipt(${r.id})">${T.whh_btn_check}</button></div>`).join('');
+  // в самом «Складе» заявка и так видна (значок на «Филиалы» и «Что сделать сейчас»)
+  const reqs = (n.requests || []).map(r => `<div class="whh-nt rv"><div class="whh-ic b"><i class="fa-solid fa-hand"></i></div>
+    <div class="whh-m"><b>${T.wn_td_req.replace('{shop}', whhEsc(r.shop))}</b><span>${T.wn_n_goods.replace('{n}', r.n)} · ${whhDate(r.created_at)} ${whhTime(r.created_at)}</span></div>
+    <button class="whh-btn" onclick="showTab('warehouse'); whhSeg('br')">${T.wn_open}</button></div>`).join('');
   if (n.revision && n.revision.status === 'open') {
     html += `<div class="whh-nt rv"><div class="whh-ic b"><i class="fa-solid fa-clipboard-check"></i></div>
       <div class="whh-m"><b>${T.whh_nt_rev}</b><span>${T.whh_nt_rev_sub.replace('{n}', n.revision.counted).replace('{t}', n.revision.total)}</span></div>
       <button class="whh-btn" onclick="whhOpenRev(null, true)">${T.whh_btn_count}</button></div>`;
   }
-  ['whhNoticeHome', 'whhNoticeWh'].forEach(id => { const el = document.getElementById(id); if (el) el.innerHTML = html; });
+  ['whhNoticeHome', 'whhNoticeWh'].forEach(id => { const el = document.getElementById(id); if (el) el.innerHTML = id === 'whhNoticeHome' ? reqs + html : html; });
 }
 
 // ---------- Движение (журнал) ----------

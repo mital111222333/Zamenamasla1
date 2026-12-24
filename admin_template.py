@@ -2535,7 +2535,7 @@ async function toggleSms(id, makeEnabled) {
 }
 
 // ---------- Бета-тест новых функций ----------
-const BETA_MODES = [['off', 'Выкл'], ['beta', 'Пробные'], ['all', 'Все']];
+const BETA_MODES = [['off', 'Выкл'], ['demo', 'Демо'], ['beta', 'Пробные'], ['all', 'Все']];
 async function loadBeta() {
   let d;
   try { d = await (await fetch('/api/admin/beta')).json(); } catch (e) { return; }

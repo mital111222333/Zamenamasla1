@@ -139,8 +139,7 @@ def init_db():
             full_name TEXT,
             link_token TEXT UNIQUE NOT NULL,
             linked_at TEXT,
-            created_at TEXT DEFAULT (datetime('now')),
-            UNIQUE (shop_id, telegram_id)
+            created_at TEXT DEFAULT (datetime('now'))
         )
         """)
 
@@ -721,9 +720,9 @@ def _migrate(conn):
     # Это ломается, если один и тот же человек — клиент ДВУХ РАЗНЫХ,
     # независимых точек на этой платформе (обычное дело): второй раз
     # привязать тот же Telegram-аккаунт стало бы невозможно (ошибка базы).
-    # Пересоздаём с UNIQUE(shop_id, telegram_id) — один и тот же Telegram
-    # может быть привязан к разным точкам по отдельности, но не дважды
-    # внутри одной точки. linked_at нужен, чтобы понимать, к какой точке
+    # Пересоздаём без ограничения на telegram_id: один Telegram может быть
+    # привязан к разным точкам и к нескольким карточкам одной точки (своя
+    # машина, жены, отца). linked_at нужен, чтобы понимать, к какой точке
     # клиент привязывался последней (это и показывается по кнопкам бота).
     client_cols = {row["name"] for row in conn.execute("PRAGMA table_info(clients)").fetchall()}
     if "shop_id" not in client_cols:
@@ -741,8 +740,7 @@ def _migrate(conn):
             full_name TEXT,
             link_token TEXT UNIQUE NOT NULL,
             linked_at TEXT,
-            created_at TEXT DEFAULT (datetime('now')),
-            UNIQUE (shop_id, telegram_id)
+            created_at TEXT DEFAULT (datetime('now'))
         )
         """)
         old_client_cols = {row["name"] for row in conn.execute("PRAGMA table_info(clients_old)").fetchall()}
@@ -752,6 +750,9 @@ def _migrate(conn):
         # У кого telegram_id уже был проставлен раньше — считаем, что он и был "последней" привязкой
         conn.execute("UPDATE clients SET linked_at=created_at WHERE telegram_id IS NOT NULL")
         conn.execute("DROP TABLE clients_old")
+
+    _migrate_family_garage(conn)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_clients_tg ON clients(telegram_id)")
 
     bc_cols = {row["name"] for row in conn.execute("PRAGMA table_info(broadcasts)").fetchall()}
     if "shop_id" not in bc_cols:
@@ -1984,52 +1985,115 @@ def update_shop_identity(shop_id: int, shop_name: str, username: str) -> bool:
 
 # ---------- Клиенты ----------
 
+def _migrate_family_garage(conn):
+    """Семейный гараж: раньше на clients стояло UNIQUE(shop_id, telegram_id) —
+    один Telegram нельзя было привязать ко второй карточке той же точки, и
+    вторая машина клиента (записанная на другой телефон) не появлялась в
+    «Моём гараже». Снимаем ограничение: пересобираем таблицу одной транзакцией
+    (все строки, id и токены те же) и один раз подключаем карточки с тем же
+    телефоном. Когда ограничения уже нет — ничего не делает."""
+    row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='clients'").fetchone()
+    pattern = r",\s*UNIQUE\s*\(\s*shop_id\s*,\s*telegram_id\s*\)"
+    if not row or not re.search(pattern, row["sql"], re.I):
+        return
+    body = re.sub(pattern, "", row["sql"], flags=re.I)
+    body = body[body.index("("):]
+    conn.commit()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        cols = ", ".join('"%s"' % r["name"] for r in conn.execute("PRAGMA table_info(clients)").fetchall())
+        indexes = [r["sql"] for r in conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='index' AND tbl_name='clients' AND sql IS NOT NULL").fetchall()]
+        seq = conn.execute("SELECT seq FROM sqlite_sequence WHERE name='clients'").fetchone()
+        before = conn.execute("SELECT COUNT(*) FROM clients").fetchone()[0]
+        conn.execute("CREATE TABLE clients_new " + body)
+        conn.execute(f"INSERT INTO clients_new ({cols}) SELECT {cols} FROM clients")
+        if conn.execute("SELECT COUNT(*) FROM clients_new").fetchone()[0] != before:
+            raise RuntimeError("clients: число строк после переноса не совпало")
+        conn.execute("DROP TABLE clients")
+        conn.execute("ALTER TABLE clients_new RENAME TO clients")
+        if seq:
+            conn.execute("UPDATE sqlite_sequence SET seq=? WHERE name='clients'", (seq["seq"],))
+        for sql in indexes:
+            conn.execute(sql)
+        groups = {}
+        for r in conn.execute("SELECT id, shop_id, phone, telegram_id, linked_at FROM clients "
+                              "WHERE phone IS NOT NULL ORDER BY id").fetchall():
+            key = _family_key(r["phone"])
+            if key:
+                groups.setdefault((r["shop_id"], key), []).append(r)
+        for rows in groups.values():
+            _share_telegram(conn, rows)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+
+
+def _family_key(phone) -> str:
+    """Ключ «один и тот же телефон»: «+998 90 123-45-67», «998901234567» и
+    «901234567» — один номер. Разные страны не путаем: +7 999 123-45-67 и
+    +998 99 123-45-67 заканчиваются одинаково, но это разные люди. Номера-
+    заглушки (000000000, 900000000…) ключом не считаются: по ним нельзя
+    объединять машины разных людей."""
+    digits = "".join(ch for ch in str(phone or "") if ch.isdigit())
+    if len(digits) < 9 or len(set(digits[-9:])) <= 2:
+        return ""
+    if len(digits) == 12 and digits.startswith("998"):
+        return digits[3:]
+    if len(digits) == 11 and digits[0] in "78":   # Россия и Казахстан: 8 999… и +7 999…
+        return "7" + digits[1:]
+    return digits
+
+
+def _clients_same_phone(conn, shop_id: int, phone) -> list:
+    """Карточки ЭТОЙ точки с тем же телефоном, как бы он ни был записан
+    (+998 90 123-45-67 = 901234567). Привязанные к Telegram — первыми."""
+    phone = (phone or "").strip()
+    if not phone:
+        return []
+    key = _family_key(phone)
+    rows = conn.execute("SELECT * FROM clients WHERE shop_id=? AND phone IS NOT NULL AND phone<>'' "
+                        "ORDER BY telegram_id IS NULL, id", (shop_id,)).fetchall()
+    return [r for r in rows if r["phone"].strip() == phone or (key and _family_key(r["phone"]) == key)]
+
+
+def _share_telegram_by_phone(conn, shop_id: int, phone):
+    """Один телефон в точке = один гараж: если карточка с этим телефоном уже
+    привязана к Telegram, остальные карточки с тем же телефоном подключаются
+    к нему же. Если по телефону нашлись два разных Telegram — ничего не трогаем."""
+    if not _family_key(phone):
+        return
+    _share_telegram(conn, _clients_same_phone(conn, shop_id, phone))
+
+
+def _share_telegram(conn, rows):
+    linked = [r for r in rows if r["telegram_id"] is not None]
+    if len({r["telegram_id"] for r in linked}) != 1:
+        return
+    for r in rows:
+        if r["telegram_id"] is None:
+            conn.execute("UPDATE clients SET telegram_id=?, linked_at=? WHERE id=?",
+                         (linked[0]["telegram_id"], linked[0]["linked_at"], r["id"]))
+
+
 @_serialized
-def _same_phone(a, b) -> bool:
-    """«+998 90 123-45-67», «998901234567» и «901234567» — один номер. Разные
-    страны не путаем: +7 999 123-45-67 и +998 99 123-45-67 заканчиваются
-    одинаково, но это разные люди."""
-    x, y = ("".join(ch for ch in str(p or "") if ch.isdigit()) for p in (a, b))
-    if len(x) < 9 or len(y) < 9:
-        return False
-    if x == y:
-        return True
-    if len(x) > len(y):
-        x, y = y, x
-    if len(x) == 9:                       # без кода страны
-        return y == "998" + x
-    if len(x) == 11 and len(y) == 11:     # Россия и Казахстан: 8 999… и +7 999…
-        return x[1:] == y[1:] and {x[0], y[0]} == {"7", "8"}
-    return False
-
-
-def _client_by_phone(conn, shop_id: int, phone: str):
-    """Клиент точки с тем же номером, записанным по-другому (со скобками, без
-    +998). Раньше вторая машина того же человека заводила второго клиента, и
-    его Telegram оставался привязан только к первой."""
-    key = _phone_tail(phone)
-    if not key:
-        return None
-    norm = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(phone,'+',''),' ',''),'-',''),'(',''),')','')"
-    rows = conn.execute(f"SELECT * FROM clients WHERE shop_id=? AND {norm} LIKE ? "
-                        "ORDER BY telegram_id IS NULL, id", (shop_id, "%" + key)).fetchall()
-    return next((r for r in rows if _same_phone(r["phone"], phone)), None)
-
-
 def get_or_create_client(shop_id: int, owner_name: str, phone: str = None):
-    """Находит клиента ЭТОЙ ЖЕ точки по телефону (если указан) или создаёт
-    нового с новым персональным токеном для ссылки/QR."""
+    """Находит клиента ЭТОЙ ЖЕ точки по телефону (если указан, в любом формате)
+    или создаёт нового с новым персональным токеном для ссылки/QR. На один
+    телефон можно записать сколько угодно машин. Имя уже известного клиента не
+    меняем: иначе, записав на свой номер машину жены, клиент переименовал бы
+    владельца и у всех прежних машин."""
     phone = (phone or "").strip() or None
     with get_conn() as conn:
-        if phone:
-            existing = conn.execute(
-                "SELECT * FROM clients WHERE shop_id=? AND phone=?", (shop_id, phone)
-            ).fetchone() or _client_by_phone(conn, shop_id, phone)
-            if existing:
-                if owner_name:
-                    conn.execute("UPDATE clients SET full_name=? WHERE id=?", (owner_name, existing["id"]))
-                    conn.commit()
-                return dict(existing)
+        same = _clients_same_phone(conn, shop_id, phone)
+        if same:
+            existing = dict(same[0])
+            if owner_name and not (existing["full_name"] or "").strip():
+                conn.execute("UPDATE clients SET full_name=? WHERE id=?", (owner_name, existing["id"]))
+                conn.commit()
+                existing["full_name"] = owner_name
+            return existing
 
         token = generate_token()
         cur = conn.execute(
@@ -2052,27 +2116,20 @@ def link_client_by_token(telegram_id: int, token: str, tg_full_name: str = None)
     """Привязывает Telegram-аккаунт клиента к его записи по персональному токену.
     Токен уникален глобально, поэтому сам определяет нужную точку (shop_id
     берётся из записи клиента) — участнику не нужно ничего дополнительно указывать.
-    Один и тот же человек может быть отдельно привязан сразу к нескольким
-    независимым точкам (это разные строки clients) — see get_client_by_telegram_id."""
+    Один и тот же человек может быть привязан сразу к нескольким независимым
+    точкам и к нескольким карточкам одной точки (машины записаны на разные
+    телефоны) — все они видны в его «Моём гараже»."""
     with get_conn() as conn:
         client = conn.execute("SELECT * FROM clients WHERE link_token=?", (token,)).fetchone()
         if not client:
             return None
         full_name = client["full_name"] or tg_full_name
-        try:
-            conn.execute(
-                "UPDATE clients SET telegram_id=?, full_name=?, linked_at=datetime('now') WHERE id=?",
-                (telegram_id, full_name, client["id"])
-            )
-            conn.commit()
-        except sqlite3.IntegrityError:
-            # этот Telegram уже привязан к другой карточке клиента этой же точки
-            # (две машины записаны на разные телефоны) — вторую привязку не
-            # делаем, но и бот не должен падать: возвращаем уже привязанную
-            conn.rollback()
-            row = conn.execute("SELECT * FROM clients WHERE shop_id=? AND telegram_id=?",
-                               (client["shop_id"], telegram_id)).fetchone()
-            return dict(row) if row else None
+        conn.execute(
+            "UPDATE clients SET telegram_id=?, full_name=?, linked_at=datetime('now') WHERE id=?",
+            (telegram_id, full_name, client["id"])
+        )
+        _share_telegram_by_phone(conn, client["shop_id"], client["phone"])
+        conn.commit()
         return get_client_by_token(token)
 
 
@@ -2090,8 +2147,16 @@ def get_client_by_telegram_id(telegram_id: int):
 
 
 def get_client_cars(client_id: int):
+    """Машины клиента в его точке — со всех его карточек (один Telegram может
+    быть привязан к нескольким: своя машина, жены, отца)."""
     with get_conn() as conn:
-        rows = conn.execute("SELECT * FROM cars WHERE client_id=?", (client_id,)).fetchall()
+        rows = conn.execute("""
+            SELECT c.* FROM cars c JOIN clients cl ON cl.id = c.client_id
+            JOIN clients me ON me.id = ?
+            WHERE c.plate_number <> '#SALE'
+              AND (cl.id = me.id OR (cl.shop_id = me.shop_id AND cl.telegram_id = me.telegram_id))
+            ORDER BY c.id
+        """, (client_id,)).fetchall()
         return [dict(r) for r in rows]
 
 
@@ -2104,15 +2169,15 @@ def get_client_full_history(telegram_id: int):
     client = get_client_by_telegram_id(telegram_id)
     if not client:
         return []
+    cars = get_client_cars(client["id"])
     with get_conn() as conn:
-        cars = conn.execute("SELECT * FROM cars WHERE client_id=?", (client["id"],)).fetchall()
         result = []
         for car in cars:
             history = conn.execute(
                 "SELECT * FROM oil_changes WHERE car_id=? ORDER BY change_date DESC, id DESC",
                 (car["id"],)
             ).fetchall()
-            result.append({"car": dict(car), "history": [dict(h) for h in history]})
+            result.append({"car": car, "history": [dict(h) for h in history]})
         return result
 
 
@@ -2147,6 +2212,7 @@ def update_car_and_client(shop_id: int, plate: str, new_plate: str, owner_name: 
             "UPDATE clients SET full_name=?, phone=? WHERE id=?",
             (owner_name, owner_phone, car["client_id"])
         )
+        _share_telegram_by_phone(conn, shop_id, owner_phone)
         conn.execute(
             "UPDATE cars SET plate_number=?, car_brand=?, car_model=? WHERE id=? AND shop_id=?",
             (new_plate, car_brand, car_model, car["id"], shop_id)
@@ -2175,7 +2241,8 @@ def change_car_owner(shop_id: int, plate: str, owner_name: str, owner_phone: str
             "SELECT 1 FROM installment_plans WHERE car_id=? AND shop_id=? AND status='active'",
             (car["id"], shop_id)
         ).fetchone()
-    if owner_phone and old and ((old["phone"] or "").strip() == owner_phone or _same_phone(old["phone"], owner_phone)):
+    if owner_phone and old and ((old["phone"] or "").strip() == owner_phone
+                                or (_family_key(owner_phone) and _family_key(old["phone"]) == _family_key(owner_phone))):
         return {"ok": False, "error": "same_owner"}
     if debt:
         return {"ok": False, "error": "has_debt"}
@@ -2311,13 +2378,20 @@ def get_owner_cars(shop_id: int, plate: str, limit_other: int = 10) -> list:
     with get_conn() as conn:
         plate = _stored_plate(conn, shop_id, plate)
         cur = conn.execute(
-            "SELECT c.client_id, cl.phone FROM cars c JOIN clients cl ON cl.id=c.client_id "
+            "SELECT c.client_id, cl.phone, cl.telegram_id FROM cars c JOIN clients cl ON cl.id=c.client_id "
             "WHERE c.shop_id=? AND c.plate_number=?", (shop_id, plate)).fetchone()
         if not cur:
             return []
+        # карточки этого же человека на точке: та же, тот же телефон, тот же Telegram
+        ids = {cur["client_id"]}
+        if _family_key(cur["phone"]):
+            ids.update(r["id"] for r in _clients_same_phone(conn, shop_id, cur["phone"]))
+        if cur["telegram_id"] is not None:
+            ids.update(r["id"] for r in conn.execute("SELECT id FROM clients WHERE shop_id=? AND telegram_id=?",
+                                                     (shop_id, cur["telegram_id"])).fetchall())
         rows = [(dict(r), None) for r in conn.execute(
-            "SELECT id, plate_number, car_brand, car_model FROM cars WHERE shop_id=? AND client_id=? LIMIT 30",
-            (shop_id, cur["client_id"])).fetchall()]
+            "SELECT id, plate_number, car_brand, car_model FROM cars WHERE shop_id=? AND client_id IN "
+            f"({','.join('?' * len(ids))}) LIMIT 30", (shop_id, *ids)).fetchall()]
         own_plates = {r["plate_number"] for r, _ in rows}
         key = _phone_tail(cur["phone"])
         if key:
@@ -4310,10 +4384,13 @@ def get_oil_change_with_context(oil_change_id: int):
 # ---------- Рассылки ----------
 
 def get_all_linked_clients(shop_id: int):
+    """Получатели рассылки: один Telegram — одно сообщение, даже если у
+    человека в точке несколько карточек (семейный гараж)."""
     with get_conn() as conn:
         # порядок важен: прерванная рассылка продолжается с места остановки
         rows = conn.execute(
-            "SELECT id, telegram_id, full_name FROM clients WHERE shop_id=? AND telegram_id IS NOT NULL ORDER BY id",
+            "SELECT MIN(id) AS id, telegram_id, full_name FROM clients "
+            "WHERE shop_id=? AND telegram_id IS NOT NULL GROUP BY telegram_id ORDER BY MIN(id)",
             (shop_id,)
         ).fetchall()
         return [dict(r) for r in rows]
@@ -5783,6 +5860,8 @@ def delete_branch_with_data(branch_id: int) -> bool:
             conn.execute("DELETE FROM password_reset_codes WHERE shop_id=?", (branch_id,))
             # раньше эти данные филиала оставались в базе после удаления
             conn.execute("DELETE FROM store_moves WHERE shop_id=?", (branch_id,))
+            conn.execute("DELETE FROM stock_request_lines WHERE shop_id=?", (branch_id,))
+            conn.execute("DELETE FROM stock_requests WHERE shop_id=?", (branch_id,))
             conn.execute("DELETE FROM supplier_order_lines WHERE order_id IN "
                          "(SELECT id FROM supplier_orders WHERE shop_id=?)", (branch_id,))
             conn.execute("DELETE FROM supplier_orders WHERE shop_id=?", (branch_id,))
@@ -5845,23 +5924,35 @@ def copy_catalog_to_branch(parent_shop_id: int, branch_id: int, categories=None)
     return {"ok": True, "created": created, "skipped": skipped}
 
 
-def get_ship_plan(parent_shop_id: int, from_shop_id: int, to_shop_id: int) -> dict:
+def spare_qty(p: dict, store_on: bool = False) -> float:
+    """Сколько товара точка может отдать, не оставив себя без товара: остаток
+    минус её собственные продажи на WH_COVER_DAYS дней. Если включён «Склад
+    магазина», отдаём только с основного склада. p — из get_warehouse_overview."""
+    have = p.get("main_qty") if store_on else p.get("stock_qty")
+    return max(0.0, max(have or 0, 0) - math.ceil((p.get("per_day") or 0) * WH_COVER_DAYS))
+
+
+def get_ship_plan(parent_shop_id: int, from_shop_id: int, to_shop_id: int, keep_reserve: bool = False) -> dict:
     """Для окна «Отправить товары»: все товары склада-отправителя с остатком,
     сколько такого товара у получателя, скорость его продаж там и сколько
-    предложить отправить, чтобы получателю хватило ~на месяц (не больше,
-    чем есть у отправителя)."""
+    предложить отправить, чтобы получателю хватило ~на месяц (не больше остатка
+    отправителя). keep_reserve (новый «Склад») — предлагаем только лишнее у отправителя (сверх его собственных продаж на месяц) — иначе
+    «Заполнить по потребности» забирало у него весь товар. Вручную можно
+    отправить и больше, до полного остатка."""
     if not (_in_network(parent_shop_id, from_shop_id) and _in_network(parent_shop_id, to_shop_id)):
         return {"ok": False, "error": "not_your_shop"}
     dst = {_norm_key(p["category"], p["name"]): p for p in get_warehouse_overview(to_shop_id)["products"]}
+    store_on = _store_on_shop(get_shop(from_shop_id))
     rows = []
-    for p in list_products(from_shop_id):
+    for p in get_warehouse_overview(from_shop_id)["products"]:
         d = dst.get(_norm_key(p["category"], p["name"]))
         need = 0
         if d:
             need = d["reorder_qty"] or 0
             if not need and d["status"] == "out" and not d["per_day"]:
                 need = 0
-        suggested = min(need, max(0, p["stock_qty"] or 0))
+        suggested = (math.floor(min(need, spare_qty(p, store_on))) if keep_reserve
+                     else min(need, max(0, p["stock_qty"] or 0)))
         rows.append({
             "id": p["id"], "name": p["name"], "category": p["category"], "unit": p["unit"],
             "stock": p["stock_qty"] or 0, "sell_price": p["sell_price"],
@@ -5956,6 +6047,88 @@ def _transfer_lines(conn, parent_shop_id: int, from_shop_id: int, to_shop_id: in
         tr_ids.append(cur_tr_id(conn))
     _attach_receipt(conn, parent_shop_id, from_shop_id, to_shop_id, tr_ids, batch)
     return backfills
+
+
+@_serialized
+def multi_transfer(parent_shop_id: int, moves: list, request_id: int = None) -> dict:
+    """Сразу несколько рейсов («Главный → Чиланзар», «Юнусабад → Сергели») одной
+    транзакцией: либо уходит всё, либо ничего. moves: [{from_shop_id,
+    to_shop_id, lines: [{product_id, quantity}]}]. На каждую точку-получателя —
+    своя приёмка («Принял»). request_id — заявка филиала, которую закрывает эта
+    отправка: второй раз по той же заявке товар не уйдёт."""
+    routes = {}
+    for m in moves if isinstance(moves, list) else []:
+        try:
+            src, dst = int(m["from_shop_id"]), int(m["to_shop_id"])
+            for ln in m.get("lines") or []:
+                pid, q = int(ln["product_id"]), round(float(ln["quantity"]), 3)
+                if not math.isfinite(q):
+                    raise ValueError
+                if q > 0:
+                    r = routes.setdefault((src, dst), {})
+                    r[pid] = r.get(pid, 0) + q
+        except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
+            return {"ok": False, "error": "bad_request"}
+    if not routes:
+        return {"ok": False, "error": "empty"}
+    for src, dst in routes:
+        if src == dst:
+            return {"ok": False, "error": "same_shop"}
+        if not (_in_network(parent_shop_id, src) and _in_network(parent_shop_id, dst)):
+            return {"ok": False, "error": "not_your_shop"}
+        if not (get_shop(dst) or {}).get("warehouse_enabled"):
+            return {"ok": False, "error": "warehouse_off"}
+    products = {src: {p["id"]: p for p in list_products(src)} for src in {s for s, _ in routes}}
+    taken, problems = {}, []
+    for (src, _), lines in routes.items():
+        for pid, q in lines.items():
+            taken[(src, pid)] = taken.get((src, pid), 0) + q
+    for (src, pid), q in taken.items():
+        p = products[src].get(pid)
+        if not p:
+            problems.append({"product_id": pid, "error": "no_product"})
+        elif q > (p["stock_qty"] or 0) + 1e-9:
+            problems.append({"product_id": pid, "name": p["name"], "error": "not_enough", "available": p["stock_qty"]})
+    if problems:
+        return {"ok": False, "error": "problems", "problems": problems}
+    now = datetime.now()
+    today, stamp = now.strftime("%Y-%m-%d"), now.strftime("%y%m%d-%H%M%S")
+    backfills, sent = [], 0
+    with get_conn() as conn:
+        try:
+            if request_id is not None:
+                req = conn.execute("SELECT * FROM stock_requests WHERE id=? AND parent_shop_id=? AND status='new'",
+                                   (request_id, parent_shop_id)).fetchone()
+                if not req:
+                    return {"ok": False, "error": "request_closed"}
+                if any(dst != req["shop_id"] for _, dst in routes):
+                    return {"ok": False, "error": "bad_request"}
+                closed = conn.execute("UPDATE stock_requests SET status='done', closed_at=?, closed_by=? "
+                                      "WHERE id=? AND status='new'",
+                                      (now.strftime("%Y-%m-%d %H:%M:%S"), current_actor(), request_id))
+                if closed.rowcount != 1:
+                    conn.rollback()
+                    return {"ok": False, "error": "request_closed"}
+                by_key = {}
+                for (src, _), lines in routes.items():
+                    for pid, q in lines.items():
+                        k = _norm_product_key(products[src][pid])
+                        by_key[k] = by_key.get(k, 0) + q
+                for ln in conn.execute("SELECT * FROM stock_request_lines WHERE request_id=?", (request_id,)).fetchall():
+                    conn.execute("UPDATE stock_request_lines SET sent_qty=? WHERE id=?",
+                                 (by_key.get(_norm_product_key(ln), 0), ln["id"]))
+            for i, ((src, dst), lines) in enumerate(routes.items(), 1):
+                batch = stamp if len(routes) == 1 else f"{stamp}-{i}"
+                backfills += [(dst, pid, price) for pid, price in
+                              _transfer_lines(conn, parent_shop_id, src, dst, lines, products[src], today, batch)]
+                sent += len(lines)
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+    for dst, pid, price in backfills:
+        backfill_cost_price(dst, pid, price)
+    return {"ok": True, "lines": sent, "routes": len(routes)}
 
 
 # --- импорт склада из Excel ---
@@ -10110,8 +10283,10 @@ def miniapp_garage(telegram_id: int) -> dict:
     # сначала те, кому замена нужна раньше
     result_cars.sort(key=lambda c: (c["oil_ratio"] is None, -(c["oil_ratio"] or 0)))
     newest = max(clients, key=lambda c: c["id"])
+    # здороваемся именем с самой первой карточки — позже добавляют машины родных
+    first = min(clients, key=lambda c: c["id"])
     main_shop = result_cars[0]["shop"] if result_cars else _public_shop(shops.get(newest["shop_id"]))
-    return {"name": newest["full_name"], "cars": result_cars, "shop": main_shop}
+    return {"name": first["full_name"], "cars": result_cars, "shop": main_shop}
 
 
 BOOKED_DAYS = 3   # столько дней после «Записаться» кнопка в «Моём гараже» — «Вы записаны»
@@ -13037,4 +13212,35 @@ def _migrate_wh_hub(conn):
         PRIMARY KEY (revision_id, product_id)
     )
     """)
+    # заявки филиалов: «пришлите нам товар». shop_id есть и в строках — чтобы
+    # удаление филиала и выгрузка данных видели их сами
+    conn.execute("""
+    CREATE TABLE IF NOT EXISTS stock_requests (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        shop_id INTEGER NOT NULL,
+        parent_shop_id INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'new',
+        note TEXT,
+        created_at TEXT NOT NULL,
+        created_by TEXT,
+        closed_at TEXT,
+        closed_by TEXT
+    )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_stock_requests_parent ON stock_requests(parent_shop_id, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_stock_requests_shop ON stock_requests(shop_id, status)")
+    conn.execute("""
+    CREATE TABLE IF NOT EXISTS stock_request_lines (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        request_id INTEGER NOT NULL,
+        shop_id INTEGER NOT NULL,
+        product_id INTEGER,
+        category TEXT NOT NULL,
+        name TEXT NOT NULL,
+        unit TEXT,
+        qty REAL NOT NULL,
+        sent_qty REAL
+    )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_stock_request_lines ON stock_request_lines(request_id)")
     conn.commit()

@@ -492,10 +492,13 @@ def _emp_names(shop_id: int) -> dict:
     return {r["id"]: (r["full_name"] or r["username"]) for r in rows}
 
 
-def journal(shop_id: int, days: int = 14, show_money: bool = False, head_prices=None) -> list:
+def journal(shop_id: int, days: int = 14, show_money: bool = False, head_prices=None, product_id: int = None) -> list:
     """Каждое изменение остатка точки за период: продажа, бонус, приход,
     перемещение (с приёмкой), перенос в магазин, ручная правка, ревизия,
-    списание, расхождение при приёмке — когда, кто, сколько."""
+    списание, расхождение при приёмке — когда, кто, сколько.
+    product_id — история одного товара (тогда смотрим глубже, без обрезки
+    по последним JOURNAL_LIMIT записям всей точки)."""
+    limit = JOURNAL_LIMIT if product_id is None else 20000
     days = max(1, min(int(days or 14), JOURNAL_MAX_DAYS))
     since = (datetime.now() - timedelta(days=days - 1)).strftime("%Y-%m-%d")
     prod = {p["id"]: p for p in db.list_products(shop_id, active_only=False)}
@@ -514,7 +517,7 @@ def journal(shop_id: int, days: int = 14, show_money: bool = False, head_prices=
             SELECT r.*, o.number AS order_number FROM stock_restocks r
             LEFT JOIN supplier_orders o ON o.id = r.order_id
             WHERE r.shop_id=? AND r.restock_date >= ? ORDER BY r.id DESC LIMIT ?
-        """, (shop_id, since, JOURNAL_LIMIT)).fetchall():
+        """, (shop_id, since, limit)).fetchall():
             ts = _utc_to_local(r["created_at"]) or (r["restock_date"] + " 00:00:00")
             e = {"type": "restock", "ts": ts, "pid": r["product_id"], "qty": _round_qty(r["quantity"]),
                  "actor": r["actor"], "order": r["order_number"]}
@@ -527,7 +530,7 @@ def journal(shop_id: int, days: int = 14, show_money: bool = False, head_prices=
             FROM stock_transfers t LEFT JOIN stock_receipts rc ON rc.id = t.receipt_id
             WHERE (t.from_shop_id=? OR t.to_shop_id=?) AND t.transfer_date >= ?
             ORDER BY t.id DESC LIMIT ?
-        """, (shop_id, shop_id, since, JOURNAL_LIMIT)).fetchall():
+        """, (shop_id, shop_id, since, limit)).fetchall():
             out_ = r["from_shop_id"] == shop_id
             other = r["to_shop_id"] if out_ else r["from_shop_id"]
             if other not in names:
@@ -549,7 +552,7 @@ def journal(shop_id: int, days: int = 14, show_money: bool = False, head_prices=
 
         for r in conn.execute("""
             SELECT * FROM stock_adjustments WHERE shop_id=? AND adjust_date >= ? ORDER BY id DESC LIMIT ?
-        """, (shop_id, since, JOURNAL_LIMIT)).fetchall():
+        """, (shop_id, since, limit)).fetchall():
             kind = r["kind"] or "manual"
             d = (r["new_qty"] or 0) - (r["old_qty"] or 0)
             ts = _utc_to_local(r["created_at"]) or (r["adjust_date"] + " 00:00:00")
@@ -564,7 +567,7 @@ def journal(shop_id: int, days: int = 14, show_money: bool = False, head_prices=
 
         for r in conn.execute("""
             SELECT * FROM store_moves WHERE shop_id=? AND move_date >= ? ORDER BY id DESC LIMIT ?
-        """, (shop_id, since, JOURNAL_LIMIT)).fetchall():
+        """, (shop_id, since, limit)).fetchall():
             ts = _utc_to_local(r["created_at"]) or (r["move_date"] + " 00:00:00")
             ev.append({"type": "to_store" if r["quantity"] > 0 else "from_store", "ts": ts, "pid": r["product_id"],
                        "qty": _round_qty(abs(r["quantity"])), "actor": r["actor"]})
@@ -574,7 +577,7 @@ def journal(shop_id: int, days: int = 14, show_money: bool = False, head_prices=
             FROM oil_changes oc JOIN cars c ON c.id = oc.car_id
             WHERE c.shop_id=? AND oc.change_date >= ? AND oc.items_json IS NOT NULL AND oc.items_json <> ''
             ORDER BY oc.id DESC LIMIT ?
-        """, (shop_id, since, JOURNAL_LIMIT)).fetchall()
+        """, (shop_id, since, limit)).fetchall()
     emps = _emp_names(shop_id) if rows else {}
     for r in rows:
         try:
@@ -604,6 +607,8 @@ def journal(shop_id: int, days: int = 14, show_money: bool = False, head_prices=
                 e["value"] = round(q * cp) if cp is not None else money(pid, q)
             ev.append(e)
 
+    if product_id is not None:
+        ev = [e for e in ev if e["pid"] == product_id]
     for e in ev:
         p = prod.get(e["pid"])
         if not p:
@@ -632,17 +637,18 @@ def _health(products: list) -> dict:
             "pct": round(ok / n * 100) if n else 100}
 
 
-def hub(head_id: int) -> dict:
+def hub(head_id: int, ov: dict = None, values: dict = None) -> dict:
     """Всё для вкладки «Обзор» владельца: деньги по местам, здоровье каждого
     склада, что требует внимания (заканчивается, можно перекинуть, лежит без
-    продаж, без цены, приёмки, ревизии) и общий заказ на всю сеть."""
+    продаж, без цены, приёмки, ревизии) и общий заказ на всю сеть.
+    ov / values — уже посчитанные остатки и суммы (чтобы не считать дважды)."""
     head = db.get_shop(head_id) or {}
     store_on = db._store_on_shop(head)
-    values = db.stock_value_breakdown(head_id)
+    values = values or db.stock_value_breakdown(head_id)
     hp = _head_price_map(head_id)
     branches = [b for b, _ in db._network_branches(head_id)]
     shops = [(head_id, _shop_name(head), True)] + [(b["id"], _shop_name(b), False) for b in branches]
-    ov = {sid: db.get_warehouse_overview(sid)["products"] for sid, _, _ in shops}
+    ov = ov or {sid: db.get_warehouse_overview(sid)["products"] for sid, _, _ in shops}
     revs = last_revisions([sid for sid, _, _ in shops])
     now = datetime.now()
 
@@ -705,9 +711,7 @@ def hub(head_id: int) -> dict:
     head_by_key = {db._norm_product_key(p): p for p in hp_list}
     spare = {}
     for k, p in head_by_key.items():
-        own_need = math.ceil((p["per_day"] or 0) * db.WH_COVER_DAYS)
-        main_qty = p.get("main_qty") if store_on else max(p["stock_qty"] or 0, 0)
-        spare[k] = max(0.0, (main_qty or 0) - own_need)
+        spare[k] = db.spare_qty(p, store_on)
     moves = []
     for b in branches:
         lines = []

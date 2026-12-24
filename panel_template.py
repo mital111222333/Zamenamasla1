@@ -6823,12 +6823,12 @@ function renderStoreCards() {
 }
 
 // ---- перенос основной склад → магазин ----
-function openStoreMove(onlyId) {
+function openStoreMove(onlyId) {  // id товара или список id: отметить только их
   const list = (WHCTX.own.products || []).filter(p => (p.main_qty || 0) > 0);
   if (!list.length) { showMsg(T.st_nothing_main, false); return; }
   ST.sel = {};
   list.forEach(p => {
-    const want = onlyId ? p.id === onlyId : (p.store_status !== 'ok' && (p.store_suggest || 0) > 0);
+    const want = Array.isArray(onlyId) ? onlyId.includes(p.id) : onlyId ? p.id === onlyId : (p.store_status !== 'ok' && (p.store_suggest || 0) > 0);
     const qty = p.store_suggest > 0 ? p.store_suggest : '';
     ST.sel[p.id] = { on: !!want, qty: want ? (qty || '') : qty };
   });
@@ -6836,7 +6836,7 @@ function openStoreMove(onlyId) {
   if (sr) sr.value = '';
   renderStoreMoveRows();
   document.getElementById('storeMoveModal').classList.add('open');
-  if (onlyId) setTimeout(() => { const el = document.getElementById('sm_q_' + onlyId); if (el) { el.focus(); el.select(); } }, 150);
+  if (onlyId && !Array.isArray(onlyId)) setTimeout(() => { const el = document.getElementById('sm_q_' + onlyId); if (el) { el.focus(); el.select(); } }, 150);
 }
 
 function renderStoreMoveRows() {
@@ -7940,12 +7940,27 @@ async function keepAllOrder() {
   await postDistribute([]);
 }
 
-// из «Списка закупки» — сразу в новый заказ поставщику
-function purchaseToOrder() {
-  const first = (WH.purchaseItems || []).find(p => p.supplier_id);
-  closeWhModal('purchaseListModal');
-  showTab('suppliers');
-  openNewOrder(first ? first.supplier_id : null);
+// из «Списка закупки» — в заказ поставщику: берём то, что отмечено галочкой, с
+// количеством, которое исправил человек; у каждого поставщика — свой черновик
+async function purchaseToOrder() {
+  if (!WH_V2) {  // прежний «Склад»: открываем новый заказ, как раньше
+    const first = (WH.purchaseItems || []).find(p => p.supplier_id);
+    closeWhModal('purchaseListModal');
+    showTab('suppliers');
+    openNewOrder(first ? first.supplier_id : null);
+    return;
+  }
+  const lines = [], skipped = [];
+  (WH.purchaseItems || []).forEach(p => {
+    const on = document.getElementById('pl_on_' + p.id);
+    const qty = parseFloat((document.getElementById('pl_qty_' + p.id) || {}).value);
+    if (!on || !on.checked || !(qty > 0)) return;
+    const pid = 'pid' in p ? p.pid : p.id;
+    if (pid) lines.push({ product_id: pid, qty }); else skipped.push(p.name);
+  });
+  // товар есть только у филиала — заказать его можно, когда он заведён на главном
+  if (skipped.length && !confirm(T.wn_order_skip.replace('{names}', skipped.join(', ')))) return;
+  if (await whhDraftOrders(lines)) closeWhModal('purchaseListModal');
 }
 
 // ---- карточка поставщика: долг, оплаты, история цен ----
@@ -9087,8 +9102,8 @@ async function createProduct() {
   }
 }
 
-async function deleteProduct(id, name) {
-  if (!confirm(T.wh_delete_confirm)) return;
+async function deleteProduct(id, name, ask) {
+  if (!confirm(ask || T.wh_delete_confirm)) return;
   const res = await fetch('/api/products/' + id, { method: 'DELETE' });
   const data = await res.json();
   if (data.ok) {

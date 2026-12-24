@@ -48,7 +48,8 @@ COST_COLS = {"purchase_price", "cost_price", "purchase_usd_cents", "purchase_cur
 
 # таблицы с shop_id — выгружаются целиком по точкам сети
 SHOP_TABLES = ["clients", "cars", "products", "installment_plans", "expense_entries", "recurring_expenses",
-               "stock_restocks", "stock_adjustments", "store_moves", "stock_revisions", "suppliers",
+               "stock_restocks", "stock_adjustments", "store_moves", "stock_revisions",
+               "stock_requests", "stock_request_lines", "suppliers",
                "supplier_orders", "supplier_payments", "shop_users", "cash_handovers", "salary_ops",
                "team_settings", "team_terms", "day_closings", "used_oil_checks", "reviews", "car_queue",
                "broadcasts", "call_log", "nudge_log", "action_log", "usd_rate_history"]

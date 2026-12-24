@@ -2008,11 +2008,14 @@ from panel_template import PLATE_SCAN_HTML  # noqa: E402  (сам текст —
 
 PAGE = PAGE + MODAL_AND_SCRIPT
 import wh_hub_ui  # noqa: E402  (склад: Обзор / Движение / Ревизия / приёмка — вставки в панель)
-for _wh_mark, _wh_html in (("<!--__WH_HUB_TOP__-->", wh_hub_ui.TOP_HTML), ("<!--__WH_HUB_VIEWS__-->", wh_hub_ui.VIEWS_HTML),
+for _wh_mark, _wh_html in (("<!--__WH_HUB_TOP__-->", wh_hub_ui.TOP_HTML), ("<!--__WH_HUB_VIEWS__-->", wh_hub_ui.VIEWS_HTML + "<!--__WH_NET_VIEWS__-->"),
                            ("<!--__WH_HUB_NOTICE__-->", wh_hub_ui.NOTICE_HTML)):
     assert PAGE.count(_wh_mark) == 1, _wh_mark
     PAGE = PAGE.replace(_wh_mark, _wh_html, 1)
-PAGE = PAGE.replace("</body>", wh_hub_ui.MODALS_HTML + wh_hub_ui.CSS + wh_hub_ui.JS + "</body>", 1)
+import wh_net_ui  # noqa: E402  (новый «Склад»: товары всех точек и «Филиалы», переключатель warehouse_v2)
+PAGE = PAGE.replace("<!--__WH_NET_VIEWS__-->", wh_net_ui.VIEWS_HTML, 1)
+PAGE = PAGE.replace("</body>", wh_hub_ui.MODALS_HTML + wh_hub_ui.CSS + wh_net_ui.CSS
+                    + wh_hub_ui.JS + wh_net_ui.JS + "</body>", 1)
 PAGE = PAGE.replace("</body>", HELP_JS + "</body>", 1)
 from panel_template import VIN_SCAN_HTML  # noqa: E402  (сам текст — в panel_template.py)
 
@@ -2090,6 +2093,7 @@ def index():
         freq_in_search=_ff["freq_in_search"],
         receipt_print=_ff["receipt_print"],
         stock_values=_ff["stock_values"] and not g.is_employee and not g.is_branch,
+        wh_v2=bool(_ff["warehouse_v2"] and shop and shop.get("warehouse_enabled") and not g.is_employee),
         bonus_items=_ff["bonus_items"],
         winback_on=_ff["winback"] and not g.is_employee,
         net_v2=_ff["net_stats_v2"] and not g.is_employee and not g.is_branch,
@@ -4338,7 +4342,8 @@ def api_ship_plan():
         from_id, to_id = int(request.args["from"]), int(request.args["to"])
     except (KeyError, TypeError, ValueError):
         return jsonify({"ok": False, "error": "bad_request"}), 400
-    result = db.get_ship_plan(g.shop_id, from_id, to_id)
+    result = db.get_ship_plan(g.shop_id, from_id, to_id,
+                              keep_reserve=features.enabled("warehouse_v2", db.get_shop(g.shop_id)))
     return jsonify(result), (200 if result.get("ok") else 403)
 
 
