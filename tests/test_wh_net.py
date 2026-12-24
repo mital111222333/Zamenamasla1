@@ -8,6 +8,7 @@ import pytest
 
 import database as db
 import features
+import wh_hub
 import wh_net
 
 PW = "Zx9-wh-net-test"
@@ -129,11 +130,7 @@ def test_ship_plan_never_empties_sender(net):
     def plan():
         rows = _client(net, net["hid"]).get(f"/api/warehouse/ship_plan?from={net['hid']}&to={net['a']}").get_json()["rows"]
         return next(x for x in rows if x["id"] == net["h_oil"])["suggested"]
-    assert plan() == 100      # обычная точка: пока всё как раньше
-    with db.get_conn() as conn:
-        conn.execute("UPDATE shops SET is_demo=1 WHERE id=?", (net["hid"],))
-        conn.commit()
-    assert plan() == 40       # демо: у отправителя остаётся запас на месяц
+    assert plan() == 40       # у отправителя остаётся запас на месяц
 
 
 def test_request_send_accept_once(net):
@@ -244,11 +241,31 @@ def test_screen_by_switch(net):
         assert 'data-s="hub"' in page and 'id="wnView"' not in page
         db.set_feature_mode("warehouse_v2", "all")
         page = _client(net, net["hid"]).get("/").get_data(as_text=True)
-        assert 'data-s="net"' in page and 'id="wnBrView"' in page and 'data-s="hub"' not in page
+        # новый «Склад» — без вкладок, у владельца и у филиала
+        assert 'id="wnView"' in page and 'id="whhSeg"' not in page and "WH_V2 = true" in page
         page = _client(net, net["a"]).get("/").get_data(as_text=True)
-        assert 'id="wnView"' in page and 'id="wnBrView"' not in page
+        assert 'id="wnView"' in page and 'id="whhSeg"' not in page
     finally:
         db.set_feature_mode("warehouse_v2", before)
+
+
+def test_low_only_when_sold(net):
+    """«Заканчивается» — только то, что покупают: 10 штук без продаж не тревога."""
+    hid = net["hid"]
+    few = _pid(db.create_product(hid, "filter_0", "FEW", "pc", 100, 50, 1))
+    gone = _pid(db.create_product(hid, "filter_0", "GONE", "pc", 100, 50, 0))
+    _age(few), _age(gone)
+    _sell(hid, net["h_oil"], 600, 60000, 40000)          # 20 л в день, осталось 100 л
+    st = {r["n"]: r["cells"]["m"]["st"] for r in wh_net.network(hid)["goods"] if "m" in r["cells"]}
+    assert (st["FEW"], st["GONE"], st["MOBIL 5W-30"]) == ("dead", "none", "low")
+
+
+def test_public_demo_can_try_every_action():
+    import demo_routes
+    for path in ("/api/wh/net/send", "/api/wh/net/order", "/api/store/move", "/api/products/5/restock",
+                 "/api/branches/4/products/5/restock", "/api/wh/writeoff"):
+        assert not demo_routes.demo_blocked("POST", path)
+    assert demo_routes.demo_blocked("DELETE", "/api/products/5")
 
 
 def test_branch_delete_removes_requests(net):
@@ -286,10 +303,11 @@ def test_branch_sees_what_was_not_sent(net):
     assert {ln["product_id"]: (ln["qty"], ln["sent_qty"]) for ln in last["lines"]} == {net["a_oil"]: (30, 20), net["a_flt"]: (4, 0)}
 
 
-def test_new_warehouse_only_for_demo_by_default(net):
-    """До решения владельца новый «Склад» видят только демо-точки и их филиалы —
-    ни обычные, ни пробные («бета») точки."""
-    assert features.modes()["warehouse_v2"] == "demo"
+def test_new_warehouse_off_by_default_and_demo_mode(net):
+    """Владелец оставил прежний «Склад»: новый вид выключен у всех, и на демо.
+    В режиме «Демо» его видят только демо-точки и их филиалы."""
+    assert features.modes()["warehouse_v2"] == "off"
+    db.set_feature_mode("warehouse_v2", "demo")
     db.set_shop_beta(net["hid"], True)
     on = lambda sid: features.enabled("warehouse_v2", db.get_shop(sid))
     assert not on(net["hid"]) and not on(net["a"])
@@ -299,3 +317,49 @@ def test_new_warehouse_only_for_demo_by_default(net):
         conn.commit()
     assert on(net["hid"]) and on(net["a"])
     assert 'id="wnView"' in _client(net, net["hid"]).get("/").get_data(as_text=True)
+    db.set_feature_mode("warehouse_v2", "off")
+
+
+def test_unsold_goods_are_not_running_low():
+    """«Мало» — только у товара, который покупают; без продаж считается отдельно."""
+    h = wh_hub._health([{"status": "low", "dead": True}, {"status": "low", "dead": False},
+                        {"status": "out", "dead": False}, {"status": "ok", "dead": False}])
+    assert (h["ok"], h["low"], h["out"], h["dead"]) == (1, 1, 1, 1)
+
+
+def test_more_menu_closes_only_by_header(net):
+    """Телефон: список под «тремя точками» листается вниз и не закрывается сам."""
+    html = _client(net, net["hid"]).get("/").get_data(as_text=True)
+    assert "sheet.scrollTop <= 0 && e.target.closest('.more-grab, .more-head')" in html
+
+
+def test_supply_cards_keep_reserve_and_urgent_first(net):
+    """«Нужно привезти»: запас главной на месяц не трогаем, чего нет — отдельной строкой."""
+    _sell(net["hid"], net["h_oil"], 60, 60000, 40000)      # главной самой нужно 60 из 100
+    _sell(net["a"], net["a_oil"], 300, 60000, 40000)
+    d = _client(net, net["hid"]).get("/api/wh/net").get_json()
+    s = d["supply"][str(net["a"])]
+    ln = next(x for x in s["lines"] if x["product_id"] == net["h_oil"])
+    assert ln["qty"] == 40 and ln["have"] == 100 and ln["to_qty"] == 2
+    assert d["supply"][str(net["b"])]["lines"] == []
+    r = _client(net, net["hid"]).post("/api/wh/net/send", json={"moves": [
+        {"from_shop_id": net["hid"], "to_shop_id": net["a"], "lines": [{"product_id": ln["product_id"], "quantity": ln["qty"]}]}]})
+    assert r.get_json()["ok"]
+    s = _client(net, net["hid"]).get("/api/wh/net").get_json()["supply"][str(net["a"])]
+    assert s["lines"] == [] and [x["name"] for x in s["short"]] == ["Mobil  5w-30"]
+
+
+def test_network_screen_markup(net):
+    html = _client(net, net["hid"]).get("/").get_data(as_text=True)
+    for x in ('id="mvCards"', 'id="mvWay"', 'id="mvAll"', "shipSwap()"):
+        assert x in html
+    assert 'id="transferModal"' not in html
+
+
+def test_add_goods_is_on_top_of_warehouse(net):
+    """Добавление товара и Excel — над вкладками склада, одним блоком и без повторов."""
+    html = _client(net, net["hid"]).get("/").get_data(as_text=True)
+    bar = html.index('id="whAddBar"')
+    assert html.index('id="whhSeg"') < bar < html.index('id="whOwnView"')
+    assert "/api/products/import_template" in html[bar:bar + 900]
+    assert html.count('<button class="wh-tbtn wh-tbtn-primary" onclick="openAddProductModal()"') == 0

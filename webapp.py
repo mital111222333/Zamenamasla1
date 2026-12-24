@@ -4342,8 +4342,8 @@ def api_ship_plan():
         from_id, to_id = int(request.args["from"]), int(request.args["to"])
     except (KeyError, TypeError, ValueError):
         return jsonify({"ok": False, "error": "bad_request"}), 400
-    result = db.get_ship_plan(g.shop_id, from_id, to_id,
-                              keep_reserve=features.enabled("warehouse_v2", db.get_shop(g.shop_id)))
+    # отправителю всегда оставляем запас на месяц — иначе подсказка забирала у него всё
+    result = db.get_ship_plan(g.shop_id, from_id, to_id, keep_reserve=True)
     return jsonify(result), (200 if result.get("ok") else 403)
 
 

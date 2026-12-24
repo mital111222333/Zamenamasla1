@@ -630,8 +630,9 @@ def journal(shop_id: int, days: int = 14, show_money: bool = False, head_prices=
 def _health(products: list) -> dict:
     n = len(products)
     out = sum(1 for p in products if p["status"] == "out")
-    low = sum(1 for p in products if p["status"] == "low")
-    dead = sum(1 for p in products if p["status"] not in ("out", "low") and p["dead"])
+    # «мало» — только у товара, который покупают; без продаж — отдельно
+    low = sum(1 for p in products if p["status"] == "low" and not p["dead"])
+    dead = sum(1 for p in products if p["status"] != "out" and p["dead"])
     ok = n - out - low - dead
     return {"n": n, "ok": ok, "low": low, "out": out, "dead": dead,
             "pct": round(ok / n * 100) if n else 100}

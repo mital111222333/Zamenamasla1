@@ -1637,6 +1637,10 @@ if ('serviceWorker' in navigator) {
   .wh-att .wa-main b { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text); }
   .wh-att .wa-main span { font-size:11.5px; color:#64748B; }
   .wh-toolbar { display:flex; gap:8px; margin-bottom:10px; }
+  .wh-more summary { list-style:none; cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:44px; font-size:13px; font-weight:600; color:var(--blue); }
+  .wh-more summary::-webkit-details-marker { display:none; }
+  .wh-more summary i { transition:transform .2s; }
+  .wh-more[open] summary i { transform:rotate(180deg); }
   .wh-search { flex:1; display:flex; align-items:center; gap:8px; background:var(--field-bg); border:1px solid var(--border); border-radius:12px; padding:0 12px; }
   .wh-search i { color:#94A3B8; }
   .wh-search input { border:none !important; background:transparent !important; padding:10px 0 !important; margin:0 !important; box-shadow:none !important; outline:none; width:100%; font-size:14px; }
@@ -1866,9 +1870,9 @@ if ('serviceWorker' in navigator) {
   .wv-row { background:#F8FAFC; border:1.5px solid transparent; border-radius:12px; padding:8px 10px; cursor:pointer; min-width:0; transition:border-color .15s, background .15s; }
   .wv-row:active { transform:scale(.98); }
   .wv-row.active { border-color:var(--blue); background:#EFF6FF; }
-  .wv-top { display:flex; align-items:center; gap:6px; min-width:0; }
-  .wv-dot { flex:0 0 10px; width:10px; height:10px; border-radius:3px; }
-  .wv-top .n { flex:1; min-width:0; font-size:12px; color:#475569; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .wv-top { display:flex; align-items:flex-start; gap:6px; min-width:0; }
+  .wv-dot { flex:0 0 10px; width:10px; height:10px; border-radius:3px; margin-top:3px; }
+  .wv-top .n { flex:1; min-width:0; font-size:12px; line-height:1.3; color:#475569; font-weight:600; overflow-wrap:anywhere; }
   .wv-pct { font-size:11.5px; font-weight:700; color:#64748B; }
   .wv-row .v { font-family:var(--font-display); font-size:16px; font-weight:800; color:var(--text); line-height:1.25; margin-top:2px; white-space:nowrap; }
   .wv-row .v small { font-size:11px; color:#64748B; font-weight:700; }
@@ -1913,6 +1917,27 @@ if ('serviceWorker' in navigator) {
   .wh-mx .q-out { color:#B91C1C; font-weight:800; background:#FEF2F2; border-radius:6px; padding:2px 6px; }
   .wh-mx .q-low { color:#B45309; font-weight:800; background:#FEF3C7; border-radius:6px; padding:2px 6px; }
   .wh-mx .q-none { color:#CBD5E1; }
+  .mv-cards { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap:12px; align-items:start; }
+  .mv-cards .card, #mvWay .card, .mv-all { margin:0; } #mvWay, .mv-all { margin-top:12px; }
+  .mv-h { display:flex; align-items:center; justify-content:space-between; gap:10px; } .mv-h > b { font-size:16px; line-height:1.3; }
+  .mv-sub { font-size:13px; color:#64748B; margin:2px 0 6px; } .mv-sub.ok { color:#15803D; font-weight:600; }
+  .mv-row { display:flex; align-items:center; gap:8px; padding:8px 0; border-top:1px solid #F1F5F9; }
+  .mv-n { flex:1; min-width:0; } .mv-n b { display:block; font-size:14px; font-weight:600; line-height:1.3; overflow-wrap:anywhere; } .mv-n span { display:block; font-size:12px; color:#64748B; line-height:1.35; } .mv-n span.bad { color:#B45309; font-weight:600; }
+  .mv-row input { width:74px !important; min-height:42px; padding:6px 8px !important; margin:0 !important; font-size:15px; text-align:right; } .mv-row input.over { border-color:#DC2626 !important; background:#FEF2F2 !important; }
+  .mv-short { font-size:13px; line-height:1.45; color:#B45309; background:#FFFBEB; border-radius:10px; padding:8px 10px; margin-top:8px; } .mv-short a { font-weight:600; white-space:nowrap; }
+  .mv-other { background:#fff; min-height:46px; }
+  .mv-way { width:100%; display:flex; align-items:center; gap:10px; padding:10px 0; border:0; border-top:1px solid #F1F5F9; background:none; color:var(--text); font:inherit; text-align:left; cursor:pointer; }
+  .mv-way em { flex:none; max-width:96px; text-align:right; font-style:normal; font-size:12.5px; line-height:1.3; font-weight:600; color:#64748B; } .mv-way em.wait { color:#B45309; } .mv-way em.bad { color:#B91C1C; } .mv-way em.ok { color:#15803D; }
+  .wh-mx td.cell button { all:unset; cursor:pointer; display:inline-flex; align-items:center; justify-content:flex-end; min-width:44px; min-height:40px; } .wh-mx td.cell button:focus-visible { outline:2px solid var(--blue); }
+  .mv-route { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); gap:8px; align-items:end; } .mv-route .field { margin:0 0 10px; } .mv-route > button { margin-top:0; min-height:44px; margin-bottom:10px; }
+  .ship-modal .ship-foot { position:sticky; bottom:-22px; z-index:2; background:#fff; padding:10px 22px 22px; margin:0 -22px -22px; border-radius:0 0 20px 20px; }
+  .ship-tools { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
+  @media (max-width:600px) {
+    .mv-route { grid-template-columns:minmax(0,1fr) auto; align-items:center; } .mv-route .field { grid-column:1; } .mv-route > button { grid-column:2; grid-row:1 / 3; margin:14px 0 0; } .mv-route > button i { transform:rotate(90deg); }
+    #shipModal .ship-list { max-height:none; overflow:visible; border:0; } #shipModal .sh-row { flex-wrap:wrap; padding:10px 6px; border-radius:10px; } #shipModal .sh-name { flex:1 0 100%; } #shipModal .mv-step { margin-left:auto; } #shipModal .mv-step button { width:44px; height:42px; }
+    .wh-mx th:first-child, .wh-mx td:first-child { min-width:104px; } .wh-mx th, .wh-mx td { padding-left:4px; padding-right:4px; }
+  }
+  .mv-step { display:flex; align-items:center; gap:4px; } .mv-step input { min-height:38px; } .mv-step button { margin:0 !important; width:36px; height:38px; border:0; border-radius:10px; background:#F1F5F9; color:var(--blue); font-size:18px; font-weight:700; cursor:pointer; }
   .ship-modal { max-width:640px; }
   .net-actions { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:8px; margin:0 0 12px; }
   .ship-list { max-height:48vh; overflow-y:auto; border:1px solid var(--border); border-radius:12px; margin-top:6px; }
@@ -1920,14 +1945,14 @@ if ('serviceWorker' in navigator) {
   .sh-row:last-child { border-bottom:none; }
   .sh-row.sel { background:#EFF6FF; }
   .sh-name { flex:1; min-width:0; }
-  .sh-name b { display:block; font-size:13.5px; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .sh-name b { display:block; font-size:13.5px; color:var(--text); overflow-wrap:anywhere; line-height:1.3; }
   .sh-name span { font-size:11.5px; color:#64748B; }
   .sh-name .need { color:#B45309; font-weight:700; }
-  .sh-row input { width:76px !important; padding:6px 8px !important; margin:0 !important; font-size:13px; text-align:right; }
+  .sh-row input { width:62px !important; padding:6px 8px !important; margin:0 !important; font-size:13px; text-align:right; }
   .sh-row input.over { border-color:#DC2626 !important; background:#FEF2F2 !important; }
   .sh-unit { font-size:12px; color:#64748B; min-width:22px; }
   .ship-foot { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:10px; flex-wrap:wrap; }
-  .ship-foot span { font-size:13px; color:#475569; font-weight:600; }
+  #shp_summary { font-size:13px; color:#475569; font-weight:600; }
   .imp-steps { display:flex; flex-direction:column; gap:6px; font-size:13px; color:#334155; background:#F8FAFC; border-radius:12px; padding:10px 12px; }
   .imp-sum { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; margin:8px 0; }
   .imp-sum div { background:#F8FAFC; border-radius:10px; padding:8px; text-align:center; font-size:11.5px; color:#64748B; }
@@ -3793,8 +3818,8 @@ if ('serviceWorker' in navigator) {
       <div class="card" style="margin-top:14px;">
         <div class="wh-toolbar">
           <div class="wh-search"><i class="fa-solid fa-magnifying-glass"></i><input id="whSearch" placeholder="{{ T.whs_search }}" oninput="renderProductCards()" autocomplete="off"></div>
-          <button class="wh-tbtn wh-tbtn-primary" onclick="openAddProductModal()"><i class="fa-solid fa-plus"></i> {{ T.whs_add_short }}</button>
-          <button class="wh-tbtn" title="{{ T.imp_title }}" onclick="openImportModal()"><i class="fa-solid fa-file-excel" style="color:#15803D;"></i> Excel</button>
+          {% if wh_v2 %}<button class="wh-tbtn wh-tbtn-primary" onclick="openAddProductModal()"><i class="fa-solid fa-plus"></i> {{ T.whs_add_short }}</button>
+          <button class="wh-tbtn" title="{{ T.imp_title }}" onclick="openImportModal()"><i class="fa-solid fa-file-excel" style="color:#15803D;"></i> Excel</button>{% endif %}
         </div>
         <div class="brand-chips" id="whCatChips"></div>
         <div id="whCards"></div>
@@ -3811,16 +3836,17 @@ if ('serviceWorker' in navigator) {
     </div>
 
     <div id="whNetworkView" style="display:none;">
-      <div class="card">
-        <label style="font-size:15px; color:var(--text); font-weight:600; display:block; margin-bottom:4px;">{{ T.whn_title }}</label>
-        <div class="hint-text" style="margin-bottom:12px;">{{ T.whn_hint }}</div>
-        <div class="net-actions">
-          <button class="wh-tbtn wh-tbtn-primary" onclick="openShipModal()"><i class="fa-solid fa-truck"></i> {{ T.shp_title }}</button>
-          <button class="wh-tbtn" onclick="openCatalogModal()"><i class="fa-solid fa-copy"></i> {{ T.cat_title }}</button>
-          <button class="wh-tbtn" onclick="openTransferModal({})"><i class="fa-solid fa-right-left"></i> {{ T.whn_transfer_one }}</button>
-        </div>
-        <div id="whNetMatrix">{{ T.stats_loading }}</div>
-      </div>
+      <div id="mvCards"><div class="card">{{ T.stats_loading }}</div></div>
+      <button class="wh-tbtn wh-tbtn-wide mv-other" onclick="openShipModal()"><i class="fa-solid fa-right-left"></i> {{ T.mv_other }}</button>
+      <div id="mvWay"></div>
+      <details class="card wh-more mv-all" id="mvAll">
+        <summary>{{ T.mv_all }}<i class="fa-solid fa-chevron-down"></i></summary>
+        <div class="hint-text" style="margin-bottom:10px;">{{ T.mv_all_hint }}</div>
+        <div class="wh-search"><i class="fa-solid fa-magnifying-glass"></i><input id="mvSearch" placeholder="{{ T.whs_search }}" oninput="mvTable(true)" autocomplete="off"></div>
+        <div class="brand-chips" id="mvChips" style="margin-top:10px;"></div>
+        <div id="whNetMatrix"></div>
+      </details>
+      <button class="wh-tbtn wh-tbtn-wide" onclick="openCatalogModal()"><i class="fa-solid fa-copy"></i> {{ T.cat_title }}</button>
     </div>
 
     <div id="whBranchesView" style="display:none;">
@@ -4072,31 +4098,6 @@ if ('serviceWorker' in navigator) {
         </div>
       </div>
       {% endif %}
-      <div class="modal-overlay" id="transferModal">
-        <div class="modal modal-wide" style="text-align:left;">
-          <h3 style="text-align:center; margin-top:0;">{{ T.whn_transfer }}</h3>
-          <div class="row2">
-            <div class="field">
-              <label>{{ T.whn_from }}</label>
-              <select id="tr_from" onchange="onTransferFromChanged()"></select>
-            </div>
-            <div class="field">
-              <label>{{ T.whn_to }}</label>
-              <select id="tr_to"></select>
-            </div>
-          </div>
-          <div class="field">
-            <label>{{ T.whn_product }}</label>
-            <select id="tr_product" onchange="onTransferProductChanged()"></select>
-            <div class="hint-text" id="tr_available"></div>
-          </div>
-          <div class="field">
-            <label>{{ T.whn_qty }}</label>
-            <input id="tr_qty" type="number" step="0.5" min="0">
-          </div>
-          <button class="submit" onclick="submitTransfer()">{{ T.whn_send }}</button>
-          <button class="close-btn" onclick="closeWhModal('transferModal')">{{ T.modal_close }}</button>
-        </div>
       </div>
       <div class="modal-overlay" id="editProductModal">
         <div class="modal modal-wide" style="text-align:left;">
@@ -4157,15 +4158,16 @@ if ('serviceWorker' in navigator) {
       </div>
       <div class="modal-overlay" id="shipModal">
         <div class="modal modal-wide ship-modal" style="text-align:left;">
-          <h3 style="text-align:center; margin-top:0;">{{ T.shp_title }}</h3>
-          <div class="row2">
-            <div class="field"><label>{{ T.whn_from }}</label><select id="shp_from" onchange="loadShipPlan()"></select></div>
-            <div class="field"><label>{{ T.whn_to }}</label><select id="shp_to" onchange="loadShipPlan()"></select></div>
+          <div class="mv-h" style="margin-bottom:8px;"><b>{{ T.shp_title }}</b><button class="wh-tbtn wh-tbtn-sm" onclick="closeWhModal('shipModal')">{{ T.modal_close }}</button></div>
+          <div class="mv-route">
+            <div class="field"><label for="shp_from">{{ T.whn_from }}</label><select id="shp_from" onchange="shipRoute('from')"></select></div>
+            <button type="button" class="wh-tbtn" onclick="shipSwap()" aria-label="{{ T.mv_swap }}" title="{{ T.mv_swap }}"><i class="fa-solid fa-right-left"></i></button>
+            <div class="field"><label for="shp_to">{{ T.whn_to }}</label><select id="shp_to" onchange="shipRoute('to')"></select></div>
           </div>
           <div class="wh-toolbar" style="margin-bottom:8px;">
             <div class="wh-search"><i class="fa-solid fa-magnifying-glass"></i><input id="shp_search" placeholder="{{ T.whs_search }}" oninput="renderShipRows()" autocomplete="off"></div>
           </div>
-          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
+          <div class="ship-tools">
             <button class="wh-tbtn wh-tbtn-sm" onclick="shipAutofill()"><i class="fa-solid fa-wand-magic-sparkles"></i> {{ T.shp_autofill }}</button>
             <button class="wh-tbtn wh-tbtn-sm" onclick="shipClear()"><i class="fa-solid fa-eraser"></i> {{ T.shp_clear }}</button>
             <label class="wh-tbtn wh-tbtn-sm" style="display:inline-flex; align-items:center; gap:6px; margin:0; text-transform:none; letter-spacing:0; color:var(--text);"><input type="checkbox" id="shp_only_selected" onchange="renderShipRows()" style="width:auto; margin:0;"> {{ T.shp_only_selected }}</label>
@@ -4174,9 +4176,8 @@ if ('serviceWorker' in navigator) {
           <div id="shp_list" class="ship-list">{{ T.stats_loading }}</div>
           <div class="ship-foot">
             <span id="shp_summary"></span>
-            <button class="submit" style="width:auto; padding:10px 18px; margin:0;" onclick="submitShip()"><i class="fa-solid fa-truck"></i> {{ T.shp_send }}</button>
+            <button class="submit" style="margin:0;" onclick="submitShip()"><i class="fa-solid fa-truck"></i> <span id="shp_btn">{{ T.shp_send }}</span></button>
           </div>
-          <button class="close-btn" onclick="closeWhModal('shipModal')">{{ T.modal_close }}</button>
         </div>
       </div>
 
@@ -6339,9 +6340,11 @@ function closeMore() {
     const vis = [...gl.querySelectorAll('.more-item')].filter(el => !el.classList.contains('hidden-in-more') && getComputedStyle(el).display !== 'none');
     if (vis.length) vis[vis.length - 1].classList.add('last-vis');
   });
-  // закрытие свайпом вниз
+  // закрытие свайпом вниз — только за шапку: по самому списку палец лишь листает
   let startY = null;
-  sheet.addEventListener('touchstart', e => { startY = e.touches[0].clientY; }, { passive: true });
+  sheet.addEventListener('touchstart', e => {
+    startY = sheet.scrollTop <= 0 && e.target.closest('.more-grab, .more-head') ? e.touches[0].clientY : null;
+  }, { passive: true });
   sheet.addEventListener('touchend', e => {
     if (startY !== null && e.changedTouches[0].clientY - startY > 60) closeMore();
     startY = null;
@@ -6697,6 +6700,13 @@ function openWhValue(i) {
   if (l.kind === 'main') showWhSubTab('own');
   else if (l.kind === 'store') showWhSubTab('store');
   else { WH.branchId = l.id; showWhSubTab('branches'); }
+  whToGoods();
+}
+// на телефоне товары ниже экрана — сразу показываем их
+function whToGoods() {
+  const tabs = document.querySelector('#view-warehouse .subtabs'), bar = document.querySelector('.topbar');
+  const top = bar && getComputedStyle(bar).display !== 'none' ? bar.offsetHeight : 0;
+  if (tabs) window.scrollTo({ top: tabs.getBoundingClientRect().top + window.scrollY - top - 10, behavior: 'smooth' });
 }
 
 // ---- «Склад магазина» ----
@@ -6931,7 +6941,7 @@ function renderWarehouseSummary(key) {
   if (!kpis) return;
   const s = ctx.summary;
   if (!s) { kpis.innerHTML = ''; return; }
-  const problems = (s.low_count || 0) + (s.out_count || 0);
+  const problems = (ctx.products || []).filter(p => p.status === 'out' || whLow(p)).length;
   const boxes = [];
   if (ctx.showCost) {
     const usdLine = (v, sign) => (USD_RATE > 0 && v != null) ? `<em class="wh-kpi-usd">≈ ${v < 0 ? '−' : (sign && v > 0 ? '+' : '')}${fmtUsdShort(Math.round(Math.abs(v) / USD_RATE))}</em>` : '';
@@ -6954,19 +6964,21 @@ function renderWarehouseSummary(key) {
 
   const att = whEl(key, 'Attention');
   const list = ctx.products;
-  const urgent = list.filter(p => p.status === 'out' || p.status === 'low')
-    .sort((a, b) => (a.stock_qty || 0) - (b.stock_qty || 0)).slice(0, 6);
+  // сначала то, что покупают: пустая полка у ходового товара важнее
+  const urgent = list.filter(p => p.status === 'out' || whLow(p))
+    .sort((a, b) => (b.per_day > 0) - (a.per_day > 0) || (a.stock_qty || 0) - (b.stock_qty || 0)).slice(0, 10);
   const dead = list.filter(p => p.dead)
     .sort((a, b) => (b.stock_qty * (b.purchase_price || 0)) - (a.stock_qty * (a.purchase_price || 0))).slice(0, 4);
   const noPrice = ctx.showCost && key === 'br' ? list.filter(p => p.purchase_price == null) : [];
   let html = '';
   if (urgent.length) {
-    html += `<div class="wh-att-title">${T.whs_att_urgent}</div>` + urgent.map(p => `
+    const rows = urgent.map(p => `
       <div class="wh-att">
         <i class="fa-solid fa-triangle-exclamation" style="color:${p.status === 'out' ? '#DC2626' : '#D97706'};"></i>
         <div class="wa-main"><b>${escapeHtml(p.name)}</b><span>${whStatusText(p)}</span></div>
         <button class="wh-tbtn wh-tbtn-sm" onclick="openRestockModal(${p.id}, ${escapeHtml(JSON.stringify(p.name))}, ${ctx.shopId || 'null'})">+ ${T.wh_restock_action}</button>
-      </div>`).join('');
+      </div>`);
+    html += `<div class="wh-att-title">${T.whs_att_urgent}</div>` + rows.slice(0, 3).join('') + whMore(T.sp_show_more + ' ' + (rows.length - 3), rows.slice(3).join(''));
   }
   if (noPrice.length) {
     html += `<div class="wh-att-title">${T.whb_att_no_price}</div>` + noPrice.slice(0, 6).map(p => `
@@ -6977,11 +6989,11 @@ function renderWarehouseSummary(key) {
       </div>`).join('');
   }
   if (dead.length) {
-    html += `<div class="wh-att-title">${T.whs_att_dead}</div>` + dead.map(p => `
+    html += whMore(`${T.whs_att_dead}: ${list.filter(p => p.dead).length}`, dead.map(p => `
       <div class="wh-att">
         <i class="fa-solid fa-hourglass-half" style="color:#94A3B8;"></i>
         <div class="wa-main"><b>${escapeHtml(p.name)}</b><span>${whQty(p.stock_qty)} ${whUnit(p.unit)}${ctx.showCost && p.purchase_price ? ` · ${T.whs_frozen} ${fmtShort(p.stock_qty * p.purchase_price)} ${T.currency}` : ''}</span></div>
-      </div>`).join('');
+      </div>`).join(''));
   }
   if (!html && list.length) html = `<div class="wh-att-title" style="color:#15803D;"><i class="fa-solid fa-circle-check"></i> ${T.whs_att_ok}</div>`;
   if (key === 'own' && ctx.showCost && s) {
@@ -6995,12 +7007,18 @@ function renderWarehouseSummary(key) {
   att.innerHTML = html;
 }
 
+// «мало» — только у товара, который покупают; остальное уже видно как «без продаж»
+function whLow(p) { return p.status === 'low' && !p.dead; }
+function whMore(title, rows) {
+  return rows ? `<details class="wh-more"><summary>${title}<i class="fa-solid fa-chevron-down"></i></summary>${rows}</details>` : '';
+}
+
 function whHealthHtml(list) {
   // инфографика «Здоровье склада»: доля товаров в норме / мало / нет / без продаж
   if (!list.length) return '';
   const out = list.filter(p => p.status === 'out').length;
-  const low = list.filter(p => p.status === 'low').length;
-  const dead = list.filter(p => p.status !== 'out' && p.status !== 'low' && p.dead).length;
+  const low = list.filter(whLow).length;
+  const dead = list.filter(p => p.status !== 'out' && p.dead).length;
   const ok = list.length - out - low - dead;
   const parts = [[ok, '#22C55E', T.ig_ok], [low, '#F59E0B', T.ig_low], [out, '#EF4444', T.ig_out], [dead, '#94A3B8', T.ig_dead]]
     .filter(x => x[0] > 0);
@@ -7045,6 +7063,7 @@ function setWhCat(key, k) {
   renderProductCards(key);
 }
 
+function whSt(p) { return p.status === 'low' && p.dead ? 'ok' : (p.status || 'ok'); }
 function renderProductCards(key) {
   key = key || 'own';
   const ctx = WHCTX[key];
@@ -7056,7 +7075,10 @@ function renderProductCards(key) {
   const list = all
     .filter(p => ctx.cat === 'all' || p.category === ctx.cat)
     .filter(p => !q || p.name.toLowerCase().includes(q))
-    .sort((a, b) => (rank[a.status] ?? 2) - (rank[b.status] ?? 2) || a.name.localeCompare(b.name));
+    .sort((a, b) => (rank[whSt(a)] ?? 2) - (rank[whSt(b)] ?? 2) || a.name.localeCompare(b.name));
+  // длинный склад — частями; новый поиск или тип начинает список сначала
+  const sig = ctx.cat + '|' + q;
+  if (ctx.sig !== sig) { ctx.sig = sig; ctx.shown = 30; }
   const maxStock = Math.max(1, ...all.map(p => p.stock_qty || 0));
 
   const btn = whEl(key, 'PurchaseBtn');
@@ -7070,8 +7092,8 @@ function renderProductCards(key) {
 
   const canTransfer = !IS_BRANCH && WH.hasBranches;
   const storeOwn = STORE_ENABLED && key === 'own';
-  box.innerHTML = list.map(p => {
-    const st = p.status || 'ok';
+  box.innerHTML = list.slice(0, ctx.shown).map(p => {
+    const st = whSt(p);
     const width = (p.days_left !== null && p.days_left !== undefined)
       ? Math.min(100, Math.max(3, p.days_left / 60 * 100))
       : Math.min(100, Math.max(3, (p.stock_qty || 0) / maxStock * 100));
@@ -7106,7 +7128,7 @@ function renderProductCards(key) {
           <div class="whc-actions">${actions}</div>
         </div>
       </div>`;
-  }).join('');
+  }).join('') + (list.length > ctx.shown ? `<button class="wh-tbtn wh-tbtn-wide" onclick="WHCTX['${key}'].shown += 60; renderProductCards('${key}')">${T.sp_show_more} (${list.length - ctx.shown})</button>` : '');
 }
 
 function openAddProductModal() {
@@ -8359,37 +8381,48 @@ async function saveOrderNewProduct() {
 // ---- накладная: отправка многих товаров сразу ----
 const SHIP = { rows: [], qty: {}, cat: 'all' };
 
-async function openShipModal(toShopId) {
+// магазин — часть основного склада: переносим между ними, а филиалам отдаёт основной
+const shipPair = (a, b) => a !== b && (a !== 's' || b === 'm') && (b !== 's' || a === 'm');
+async function openShipModal(toShopId, o) {
   if (!WH.net) await loadNetworkStock();
-  if (!WH.net) return;
-  const shops = WH.net.shops;
-  const opt = s => `<option value="${s.id}">${escapeHtml(s.name)}${s.is_head ? ' (' + T.branch_head_label + ')' : ''}</option>`;
-  const head = shops.find(s => s.is_head) || shops[0];
-  document.getElementById('shp_from').innerHTML = shops.map(opt).join('');
-  document.getElementById('shp_to').innerHTML = shops.map(opt).join('');
-  document.getElementById('shp_from').value = head.id;
-  const firstBranch = shops.find(s => !s.is_head);
-  document.getElementById('shp_to').value = toShopId || (firstBranch ? firstBranch.id : head.id);
-  document.getElementById('shp_search').value = '';
+  if (!MV.d) return;
+  o = o || {};
+  const L = MV.d.locations.filter(l => l.on !== false), opts = L.map(l => `<option value="${l.key}">${escapeHtml(mvName(l))}</option>`).join('');
+  const F = document.getElementById('shp_from'), S = document.getElementById('shp_to');
+  F.innerHTML = S.innerHTML = opts;
+  F.value = o.from || 'm';
+  S.value = o.to || (toShopId ? 'b' + toShopId : (L.find(l => l.kind === 'branch') || L[L.length - 1]).key);
+  document.getElementById('shp_search').value = o.q || '';
   document.getElementById('shp_only_selected').checked = false;
   SHIP.cat = 'all';
   document.getElementById('shipModal').classList.add('open');
   loadShipPlan();
 }
-
-async function loadShipPlan() {
-  const from = document.getElementById('shp_from').value;
-  const to = document.getElementById('shp_to').value;
+function shipRoute(changed) {
+  const F = document.getElementById('shp_from'), S = document.getElementById('shp_to');
+  if (!shipPair(F.value, S.value)) {
+    const el = changed === 'from' ? S : F, keep = changed === 'from' ? F.value : S.value;
+    const ok = [...el.options].find(x => changed === 'from' ? shipPair(keep, x.value) : shipPair(x.value, keep));
+    if (ok) el.value = ok.value;
+  }
+  loadShipPlan();
+}
+function shipSwap() {
+  const F = document.getElementById('shp_from'), S = document.getElementById('shp_to');
+  [F.value, S.value] = [S.value, F.value];
+  loadShipPlan();
+}
+function loadShipPlan() {
+  const from = document.getElementById('shp_from').value, to = document.getElementById('shp_to').value;
   SHIP.qty = {};
-  const list = document.getElementById('shp_list');
-  if (from === to) { SHIP.rows = []; list.innerHTML = `<div class="hint-text" style="padding:12px;">${T.whn_err_same}</div>`; updateShipSummary(); return; }
-  list.innerHTML = `<div class="hint-text" style="padding:12px;">${T.stats_loading}</div>`;
-  let data;
-  const seq = (SHIP.seq = (SHIP.seq || 0) + 1);
-  try { data = await (await fetch(`/api/warehouse/ship_plan?from=${from}&to=${to}`)).json(); } catch (e) { return; }
-  if (seq !== SHIP.seq) return;
-  if (!data.ok) { list.innerHTML = `<div class="hint-text" style="padding:12px;">${escapeHtml(data.error || '')}</div>`; return; }
-  SHIP.rows = data.rows;
+  // «нужно»: сколько не хватает получателю до месяца продаж, но отправитель оставляет запас и себе
+  const sup = from === 'm' && to[0] === 'b' ? Object.fromEntries((((MV.d.supply || {})[to.slice(1)] || {}).lines || []).map(x => [x.product_id, x.qty])) : null;
+  SHIP.rows = MV.d.goods.filter(r => r.cells[from] && r.cells[from].q > 0).map(r => {
+    const a = r.cells[from], b = r.cells[to], need = b ? (to === 's' ? b.sug : b.ro) || 0 : 0;
+    const spare = from === 's' ? 0 : to === 's' ? a.q : Math.max(0, a.q - Math.ceil((a.pd || 0) * 30));
+    return { id: a.id, name: r.n, category: r.c, unit: r.u, stock: a.q, to_qty: b ? b.q : null, to_per_day: b && to !== 's' ? b.pd : 0,
+      suggested: sup ? (sup[a.id] || 0) : Math.floor(Math.min(need, spare)) };
+  }).sort((x, y) => (y.suggested > 0) - (x.suggested > 0) || x.name.localeCompare(y.name));
   renderShipCats();
   renderShipRows();
 }
@@ -8407,7 +8440,6 @@ function renderShipCats() {
 function renderShipRows() {
   const q = document.getElementById('shp_search').value.trim().toLowerCase();
   const onlySel = document.getElementById('shp_only_selected').checked;
-  const toName = (document.getElementById('shp_to').selectedOptions[0] || {}).textContent || '';
   const rows = SHIP.rows.filter(r =>
     (SHIP.cat === 'all' || r.category === SHIP.cat) &&
     (!q || r.name.toLowerCase().includes(q)) &&
@@ -8418,14 +8450,14 @@ function renderShipRows() {
   list.innerHTML = rows.slice(0, 300).map(r => {
     const v = SHIP.qty[r.id] || '';
     const u = whUnit(r.unit);
-    const there = r.to_qty === null ? T.shp_not_there : `${whQty(r.to_qty)} ${u}${r.to_per_day ? ` · ~${whQty(r.to_per_day)}${T.whs_per_day}` : ''}`;
+    const there = r.to_qty === null ? T.shp_not_there : `${whQty(r.to_qty)} ${u}${r.to_per_day && r.to_qty > 0 ? `, ${T.mv_days.replace('{d}', Math.round(r.to_qty / r.to_per_day))}` : ''}`;
     return `
       <div class="sh-row ${v > 0 ? 'sel' : ''}" id="shr_${r.id}">
         <div class="sh-name">
           <b>${escapeHtml(r.name)}</b>
-          <span>${T.shp_have} ${whQty(r.stock)} ${u} · ${escapeHtml(toName.split(' (')[0])}: ${there}${r.suggested > 0 ? ` · <span class="need">${T.shp_need} ${whQty(r.suggested)}</span>` : ''}</span>
+          <span>${T.mv_here} ${whQty(r.stock)} ${u} · ${T.mv_theret} ${there}${r.suggested > 0 ? ` · <span class="need">${T.shp_need} ${whQty(r.suggested)}</span>` : ''}</span>
         </div>
-        <input type="number" min="0" step="0.5" value="${v}" placeholder="0" oninput="onShipQty(${r.id}, this)" class="${v > r.stock ? 'over' : ''}">
+        <div class="mv-step"><button type="button" onclick="shipStep(${r.id}, -1)" aria-label="−">−</button><input type="number" inputmode="decimal" min="0" step="any" value="${v}" placeholder="0" oninput="onShipQty(${r.id}, this)" class="${v > r.stock ? 'over' : ''}" aria-label="${escapeHtml(r.name)}"><button type="button" onclick="shipStep(${r.id}, 1)" aria-label="+">+</button></div>
         <span class="sh-unit">${u}</span>
       </div>`;
   }).join('') + (rows.length > 300 ? `<div class="hint-text" style="padding:10px;">${T.shp_more_rows.replace('{n}', rows.length - 300)}</div>` : '');
@@ -8442,10 +8474,18 @@ function onShipQty(id, input) {
   updateShipSummary();
 }
 
+function shipStep(id, d) {
+  const el = document.querySelector('#shr_' + id + ' input'), row = SHIP.rows.find(r => r.id === id);
+  const v = Math.min(row.stock, Math.max(0, Math.round(((SHIP.qty[id] || 0) + d) * 1000) / 1000));
+  el.value = v || '';
+  onShipQty(id, el);
+}
+
 function updateShipSummary() {
   const ids = Object.keys(SHIP.qty).filter(id => SHIP.qty[id] > 0);
   const over = SHIP.rows.filter(r => SHIP.qty[r.id] > r.stock).length;
-  document.getElementById('shp_summary').innerHTML = `${T.shp_selected} ${ids.length}` + (over ? ` · <span style="color:#B91C1C;">${T.shp_over} ${over}</span>` : '');
+  document.getElementById('shp_summary').innerHTML = over ? `<span style="color:#B91C1C;">${T.shp_over} ${over}</span>` : '';
+  document.getElementById('shp_btn').textContent = T.mv_send_n.replace('{n}', ids.length);
 }
 
 function shipAutofill() {
@@ -8468,24 +8508,11 @@ async function submitShip() {
   if (SHIP.rows.some(r => SHIP.qty[r.id] > r.stock)) { showMsg(T.shp_fix_over, false); return; }
   const toName = (document.getElementById('shp_to').selectedOptions[0] || {}).textContent || '';
   if (!confirm(`${T.shp_confirm} ${lines.length} → ${toName}?`)) return;
-  const res = await fetch('/api/warehouse/bulk_transfer', {
-    method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({ from_shop_id: from, to_shop_id: to, lines })
-  });
-  const data = await res.json();
-  if (data.ok) {
-    closeWhModal('shipModal');
-    showMsg(`${T.shp_done} ${data.lines} (№ ${data.batch})`, true);
-    WH.net = null;
-    loadNetworkStock();
-    loadWarehouse();
-    if (WH.branchId) selectWhBranch(WH.branchId);
-  } else if (data.error === 'problems') {
-    const names = data.problems.map(p => `${escapeHtml(p.name || '#' + p.product_id)}${p.available !== undefined ? ` (${T.whn_available} ${whQty(p.available)})` : ''}`).join(', ');
-    showMsg(`${T.whn_err_not_enough} ${names}`, false);
-  } else {
-    showMsg(T['whn_err_' + data.error] || data.error, false);
-  }
+  const btn = document.querySelector('#shipModal .submit');
+  btn.disabled = true;
+  const ok = await mvPost(from, to, lines.map(l => ({ id: l.product_id, q: l.quantity })));
+  btn.disabled = false;
+  if (ok) closeWhModal('shipModal');
 }
 
 // ---- скопировать каталог в филиал ----
@@ -8744,115 +8771,127 @@ async function editBranchPrice(productId, name, current) {
 }
 
 // ---- склады сети (главный) ----
+// ---- «Сеть и перемещения»: кому что нужно, что в пути, остатки по складам ----
+const MV = { d: null, f: null, shown: 30, seq: 0 };
+const mvName = l => l.kind === 'main' ? T.wv_main : l.kind === 'store' ? T.wv_store : l.name;
+const mvShort = l => l.kind === 'branch' ? l.name.replace(/^(филиал|filial)\\s+/i, '') : mvName(l);
+const mvLoc = key => MV.d.locations.find(l => l.key === key);
+const mvQU = (q, u) => `${whQty(q)}\u00a0${whUnit(u)}`;
+
 async function loadNetworkStock() {
-  const box = document.getElementById('whNetMatrix');
-  if (!box) return;
-  let data;
-  try { data = await (await fetch('/api/warehouse/network')).json(); } catch (e) { return; }
-  if (!data.ok) return;
-  WH.net = data;
-  if (!data.rows.length) { box.innerHTML = `<div class="hint-text">${T.wh_no_products}</div>`; return; }
-  const shops = data.shops;
-  box.innerHTML = `
-    <div class="table-wrap"><table class="wh-mx">
-      <thead><tr><th>${T.whn_product}</th>${shops.map(s => `<th>${escapeHtml(s.name)}${s.is_head ? `<br><span style="font-weight:500; color:#94A3B8;">${T.branch_head_label}</span>` : ''}</th>`).join('')}</tr></thead>
-      <tbody>${data.rows.map((r, i) => `
-        <tr>
-          <td>${escapeHtml(r.name)}<span>${escapeHtml(r.category === 'other' ? T.wh_category_other : (T[r.category] || r.category))}</span></td>
-          ${shops.map(s => {
-            const c = r.cells[String(s.id)];
-            if (!c) return `<td class="cell" onclick="openTransferModal({row: ${i}, to: ${s.id}})"><span class="q-none">—</span></td>`;
-            const cls = c.status === 'out' ? 'q-out' : c.status === 'low' ? 'q-low' : '';
-            return `<td class="cell" onclick="openTransferModal({row: ${i}, to: ${s.id}})"><span class="${cls}">${whQty(c.qty)}</span></td>`;
-          }).join('')}
-        </tr>`).join('')}
-      </tbody>
-    </table></div>
-    <div class="rv-legend">
-      <span><i style="background:#FEE2E2; border:1px solid #FCA5A5;"></i>${T.whs_out}</span>
-      <span><i style="background:#FEF3C7; border:1px solid #FCD34D;"></i>${T.whn_legend_low}</span>
-      <span>${T.whn_legend_click}</span>
-    </div>`;
+  if (!document.getElementById('whNetworkView')) return;
+  const seq = ++MV.seq;
+  const get = u => fetch(u).then(r => r.json()).catch(() => null);
+  const [d, rc] = await Promise.all([get('/api/wh/net'), get('/api/wh/receipts')]);
+  if (seq !== MV.seq) return;
+  if (!d || !d.ok) { document.getElementById('mvCards').innerHTML = `<div class="card">${T.msg_error}</div>`; return; }
+  MV.d = WH.net = d;
+  MV.rc = rc && rc.ok ? rc.receipts : [];
+  mvCards();
+  mvWay();
+  mvTable(true);
 }
 
-async function openTransferModal(opts) {
+function mvCards() {
+  const br = MV.d.locations.filter(l => l.kind === 'branch');
+  document.getElementById('mvCards').innerHTML = `<div class="mv-cards">${br.map(l => {
+    const s = MV.d.supply[l.id] || { lines: [], short: [] }, n = s.lines.length;
+    const row = (x, i) => `<div class="mv-row"><div class="mv-n"><b>${escapeHtml(x.name)}</b><span class="${x.status === 'ok' ? '' : 'bad'}">${x.to_qty > 0 ? T.mv_there.replace('{q}', mvQU(x.to_qty, x.unit)).replace('{d}', x.days_left) : T.mv_there_none}</span></div>
+      <input type="number" inputmode="decimal" min="0" max="${x.have}" step="any" value="${x.qty}" id="mvq_${l.id}_${i}" aria-label="${escapeHtml(x.name)}" oninput="mvCount(${l.id})"><span class="sh-unit">${whUnit(x.unit)}</span></div>`;
+    const rows = s.lines.map(row);
+    const short = s.short.length ? `<div class="mv-short">${T.mv_short} <b>${s.short.map(x => escapeHtml(x.name)).join(', ')}</b> <a href="javascript:void(0)" onclick="whhOpenOrder()">${T.mv_to_order} →</a></div>` : '';
+    const body = !l.on ? `<div class="mv-sub">${T.mv_off}</div>`
+      : n ? `<div class="mv-sub">${T.mv_need.replace('{n}', n)}</div>${rows.slice(0, 5).join('')}${whMore(T.sp_show_more + ' ' + (n - 5), rows.slice(5).join(''))}${short}
+        <button class="wh-tbtn wh-tbtn-primary wh-tbtn-wide" id="mvb_${l.id}" onclick="mvSend(${l.id}, this)"></button>`
+      : (short || `<div class="mv-sub ok"><i class="fa-solid fa-circle-check"></i> ${T.mv_enough}</div>`);
+    return `<div class="card"><div class="mv-h"><b>${escapeHtml(l.name)}</b>${l.on ? `<button class="wh-tbtn wh-tbtn-sm" onclick="openShipModal(${l.id})">${T.mv_pick}</button>` : ''}</div>${body}</div>`;
+  }).join('')}</div>`;
+  br.forEach(l => mvCount(l.id));
+}
+function mvLines(bid) {
+  return ((MV.d.supply[bid] || {}).lines || []).map((x, i) => ({ x, el: document.getElementById(`mvq_${bid}_${i}`) }))
+    .map(o => ({ ...o, q: parseFloat(o.el.value) || 0 }));
+}
+function mvCount(bid) {
+  const b = document.getElementById('mvb_' + bid);
+  if (!b) return;
+  const L = mvLines(bid);
+  L.forEach(o => o.el.classList.toggle('over', o.q > o.x.have || o.q < 0));
+  b.innerHTML = `<i class="fa-solid fa-truck"></i> ${T.mv_send_n.replace('{n}', L.filter(o => o.q > 0).length)}`;
+}
+async function mvPost(fromKey, toKey, lines) {
+  const f = mvLoc(fromKey), t = mvLoc(toKey), store = f.kind === 'store' || t.kind === 'store';
+  const body = store ? { back: f.kind === 'store', lines: lines.map(l => ({ product_id: l.id, qty: l.q })) }
+    : { moves: [{ from_shop_id: f.id, to_shop_id: t.id, lines: lines.map(l => ({ product_id: l.id, quantity: l.q })) }] };
+  let r;
+  try {
+    r = await (await fetch(store ? '/api/store/move' : '/api/wh/net/send', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) })).json();
+  } catch (e) { r = { ok: false, error: T.msg_error }; }
+  if (!r.ok) {
+    const names = (r.problems || []).map(p => `${escapeHtml(p.name || '#' + p.product_id)}${p.available !== undefined ? ` (${T.whn_available} ${whQty(p.available)})` : ''}`).join(', ');
+    showMsg(names ? `${T.whn_err_not_enough} ${names}` : (T['whn_err_' + r.error] || escapeHtml(r.error || T.msg_error)), false);
+    return false;
+  }
+  showMsg(`${T.shp_done} ${lines.length} → ${escapeHtml(mvName(t))}`, true);
+  WH.net = null;
+  loadNetworkStock();
+  loadWarehouse();
+  if (WH.branchId) selectWhBranch(WH.branchId);
+  if (typeof WHH !== 'undefined' && WHH.seg === 'hub') whhLoadHub();
+  return true;
+}
+async function mvSend(bid, btn) {
+  const L = mvLines(bid), on = L.filter(o => o.q > 0);
+  if (!on.length) { showMsg(T.shp_pick, false); return; }
+  if (L.some(o => o.q > o.x.have || o.q < 0)) { showMsg(T.shp_fix_over, false); return; }
+  if (!confirm(`${T.shp_confirm} ${on.length} → ${mvName(mvLoc('b' + bid))}?`)) return;
+  btn.disabled = true;
+  if (!await mvPost('m', 'b' + bid, on.map(o => ({ id: o.x.product_id, q: o.q })))) btn.disabled = false;
+}
+
+function mvWay() {
+  const nm = (id, n) => { const l = MV.d.locations.find(x => x.id === id && x.kind !== 'store'); return escapeHtml(l ? mvName(l) : n); };
+  const L = MV.rc.slice().sort((a, b) => (b.status === 'pending') - (a.status === 'pending') || b.id - a.id), wait = L.filter(r => r.status === 'pending').length;
+  const st = { pending: ['wait', T.mv_st_wait], diff: ['bad', T.mv_st_diff], ok: ['ok', T.mv_st_ok] };
+  const row = r => { const s = st[r.status] || st.ok; return `<button type="button" class="mv-way" onclick="whhOpenReceipt(${r.id})"><span class="mv-n"><b>${nm(r.from_id, r.from_name)} → ${nm(r.to_id, r.to_name)}</b>
+    <span>${r.lines.slice(0, 3).map(l => `${escapeHtml(l.name)} ${mvQU(l.qty, l.unit)}`).join(', ')}${r.lines.length > 3 ? ' ' + T.whh_and_more.replace('{n}', r.lines.length - 3) : ''}</span><span>${whhDate(r.created_at)}, ${whhTime(r.created_at)}</span></span><em class="${s[0]}">${s[1]}</em></button>`; };
+  const n = Math.max(wait, 5);
+  document.getElementById('mvWay').innerHTML = `<div class="card"><div class="mv-h"><b>${T.mv_way}</b></div>${L.length ? `<div class="mv-sub">${wait ? T.mv_way_n.replace('{n}', wait) : T.mv_way_all}</div>${L.slice(0, n).map(row).join('')}${whMore(T.sp_show_more + ' ' + (Math.min(L.length, 60) - n), L.slice(n, 60).map(row).join(''))}` : `<div class="mv-sub">${T.mv_way_none}</div>`}</div>`;
+}
+
+const mvBad = c => c && (c.st === 'out' || c.st === 'low');
+function mvTable(reset) {
+  const d = MV.d, box = document.getElementById('whNetMatrix');
+  if (!d || !box) return;
+  if (reset) MV.shown = 30;
+  const need = d.goods.filter(r => Object.values(r.cells).some(mvBad));
+  if (!MV.f) MV.f = need.length ? 'need' : 'all';
+  document.getElementById('mvChips').innerHTML = [['need', T.mv_f_need, need.length], ['all', T.whs_all, d.goods.length]]
+    .map(([k, t, n]) => `<button type="button" class="brand-chip ${MV.f === k ? 'active' : ''}" aria-pressed="${MV.f === k}" onclick="MV.f='${k}'; mvTable(true)">${t}<span class="bc-sub">${n}</span></button>`).join('');
+  const q = document.getElementById('mvSearch').value.trim().toLowerCase();
+  // поиск — всегда по всем товарам, какой бы отбор ни стоял
+  const L = (q ? d.goods.filter(r => r.n.toLowerCase().includes(q)) : MV.f === 'need' ? need : d.goods);
+  if (!L.length) { box.innerHTML = `<div class="hint-text" style="padding:14px 0;">${q ? T.whs_nothing_found : T.mv_enough}</div>`; return; }
+  box.innerHTML = `<div class="table-wrap"><table class="wh-mx"><thead><tr><th>${T.whn_product}</th>${d.locations.map(l => `<th>${escapeHtml(mvShort(l))}</th>`).join('')}</tr></thead><tbody>
+    ${L.slice(0, MV.shown).map(r => `<tr><td>${escapeHtml(r.n)}<span>${escapeHtml(r.c === 'other' ? T.wh_category_other : (T[r.c] || r.c))}, ${whUnit(r.u)}</span></td>${d.locations.map(l => { const c = r.cells[l.key];
+      return `<td class="cell"><button type="button" onclick="mvCell(${d.goods.indexOf(r)}, '${l.key}')" aria-label="${escapeHtml(r.n + ' → ' + mvName(l))}"><span class="${!c ? 'q-none' : !mvBad(c) ? '' : c.q > 0 ? 'q-low' : 'q-out'}">${c ? whQty(c.q) : '—'}</span></button></td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
+    <div class="rv-legend"><span><i style="background:#FEE2E2; border:1px solid #FCA5A5;"></i>${T.whs_out}</span><span><i style="background:#FEF3C7; border:1px solid #FCD34D;"></i>${T.whn_legend_low}</span></div>
+    ${L.length > MV.shown ? `<button class="wh-tbtn wh-tbtn-wide" onclick="MV.shown += 60; mvTable()">${T.sp_show_more} (${L.length - MV.shown})</button>` : ''}`;
+}
+// нажали на остаток — открываем отправку туда, со склада, где этого товара больше всего
+function mvCell(i, to) {
+  const r = MV.d.goods[i], can = MV.d.locations.filter(l => l.key !== to && shipPair(l.key, to) && r.cells[l.key] && r.cells[l.key].q > 0);
+  const from = can.find(l => l.key === 'm') || can.sort((a, b) => r.cells[b.key].q - r.cells[a.key].q)[0];
+  if (!from) { showMsg(T.mv_nowhere.replace('{n}', escapeHtml(r.n)), false); return; }
+  openShipModal(null, { from: from.key, to, q: r.n });
+}
+// отправка одного товара с карточки: то же окно, товар уже найден
+async function openTransferModal(o) {
   if (!WH.net) await loadNetworkStock();
-  if (!WH.net) return;
-  const shops = WH.net.shops;
-  const opt = s => `<option value="${s.id}">${escapeHtml(s.name)}${s.is_head ? ' (' + T.branch_head_label + ')' : ''}</option>`;
-  const fromSel = document.getElementById('tr_from');
-  const toSel = document.getElementById('tr_to');
-  fromSel.innerHTML = shops.map(opt).join('');
-  toSel.innerHTML = shops.map(opt).join('');
-  const head = shops.find(s => s.is_head) || shops[0];
-  let fromId = head.id, productKey = null, toId = null;
-
-  if (opts.productId) {
-    fromId = opts.fromShop || head.id;
-    const row = WH.net.rows.find(r => r.cells[String(fromId)] && r.cells[String(fromId)].product_id === opts.productId);
-    if (row) productKey = WH.net.rows.indexOf(row);
-  }
-  if (opts.row !== undefined) {
-    productKey = opts.row;
-    toId = opts.to;
-    // отправляем с той точки, где этого товара больше всего
-    const cells = WH.net.rows[opts.row].cells;
-    const best = shops.filter(s => s.id !== opts.to && cells[String(s.id)] && cells[String(s.id)].qty > 0)
-      .sort((a, b) => cells[String(b.id)].qty - cells[String(a.id)].qty)[0];
-    if (best) fromId = best.id;
-  }
-  fromSel.value = fromId;
-  const firstOther = shops.find(s => s.id !== fromId);
-  toSel.value = toId && toId !== fromId ? toId : (firstOther ? firstOther.id : fromId);
-  onTransferFromChanged(productKey);
-  document.getElementById('tr_qty').value = '';
-  document.getElementById('transferModal').classList.add('open');
-}
-
-function onTransferFromChanged(preselectRow) {
-  const fromId = document.getElementById('tr_from').value;
-  const sel = document.getElementById('tr_product');
-  const rows = WH.net.rows.map((r, i) => ({ r, i })).filter(x => x.r.cells[fromId] && x.r.cells[fromId].qty > 0);
-  sel.innerHTML = rows.length
-    ? rows.map(x => `<option value="${x.i}">${escapeHtml(x.r.name)} — ${whQty(x.r.cells[fromId].qty)} ${whUnit(x.r.unit)}</option>`).join('')
-    : `<option value="">${T.whn_nothing_to_send}</option>`;
-  if (preselectRow !== undefined && preselectRow !== null && rows.some(x => x.i === preselectRow)) sel.value = preselectRow;
-  onTransferProductChanged();
-}
-
-function onTransferProductChanged() {
-  const fromId = document.getElementById('tr_from').value;
-  const idx = document.getElementById('tr_product').value;
-  const el = document.getElementById('tr_available');
-  if (idx === '') { el.textContent = ''; return; }
-  const r = WH.net.rows[idx];
-  el.textContent = `${T.whn_available} ${whQty(r.cells[fromId].qty)} ${whUnit(r.unit)}`;
-}
-
-async function submitTransfer() {
-  const fromId = document.getElementById('tr_from').value;
-  const toId = document.getElementById('tr_to').value;
-  const idx = document.getElementById('tr_product').value;
-  const qty = parseFloat(document.getElementById('tr_qty').value);
-  if (idx === '' || !(qty > 0)) { showMsg(T.whn_err_fill, false); return; }
-  if (fromId === toId) { showMsg(T.whn_err_same, false); return; }
-  const r = WH.net.rows[idx];
-  const res = await fetch('/api/warehouse/transfer', {
-    method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({ from_shop_id: fromId, to_shop_id: toId, product_id: r.cells[fromId].product_id, quantity: qty })
-  });
-  const data = await res.json();
-  if (data.ok) {
-    closeWhModal('transferModal');
-    showMsg(T.whn_done, true);
-    WH.net = null;
-    loadNetworkStock();
-    loadWarehouse();
-    if (WH.branchId) selectWhBranch(WH.branchId);
-  } else {
-    const msg = data.error === 'not_enough' ? `${T.whn_err_not_enough} ${whQty(data.available)}` : (T['whn_err_' + data.error] || data.error);
-    showMsg(msg, false);
-  }
+  if (!MV.d) return;
+  const from = o.fromShop && o.fromShop !== MV.d.head ? 'b' + o.fromShop : 'm';
+  const r = MV.d.goods.find(g => g.cells[from] && g.cells[from].id === o.productId);
+  openShipModal(null, { from, to: from === 'm' ? null : 'm', q: r ? r.n : '' });
 }
 
 function fitSubtabs(box) {
@@ -8868,6 +8907,7 @@ function showWhSubTab(t) {
     if (tab) tab.classList.toggle('active', t === k);
   });
   WH.sub = t;
+  if (typeof whAddBarSync === 'function') whAddBarSync();
   if (STOCK_VALUES) markWhValues();
   if (t === 'network') { WH.net = null; loadNetworkStock(); }
   if (t === 'store') renderStore();
@@ -16840,7 +16880,7 @@ function guardOnce(names) {
 guardOnce(['submitCar', 'sendPassportTg', 'saveEdit', 'saveCarEdit', 'deleteEntry', 'deleteCarCompletely',
   'payDebt', 'cancelDebtPayment', 'confirmWriteoff', 'submitExpense', 'createRecurringExpense', 'payRecurringExpense', 'deleteRecurringExpenseBtn',
   'saveExpenseEdit', 'deleteExpenseEntry', 'sendBroadcast', 'saveSmsSettings', 'saveNetworkRate', 'saveRateSetup', 'applyRatePrices',
-  'createProduct', 'deleteProduct', 'submitRestock', 'submitEditProduct', 'submitTransfer', 'submitShip',
+  'createProduct', 'deleteProduct', 'submitRestock', 'submitEditProduct', 'mvSend', 'submitShip',
   'submitCatalog', 'applyImport', 'editBranchPrice', 'submitStoreMove', 'submitStoreQty',
   'saveSupplier', 'deleteSupplierBtn', 'saveSupplierProducts', 'saveOrderDraft', 'sendOrder', 'receiveFromDraft',
   'cancelOrderBtn', 'submitReceive', 'submitDistribute', 'keepAllOrder', 'sendOrderBot', 'unlinkSupplierTg', 'saveSupPayment', 'cancelSupPayment', 'restoreSupplier', 'saveOrderNewProduct',

@@ -9,17 +9,21 @@ r"""
 # вкладки — сразу под заголовком раздела «Склад»
 TOP_HTML = r"""
 {% if not is_employee %}
+{% if wh_v2 %}
+<div id="wnBackBar" class="wn" style="display:none;"><button type="button" class="wn-back" onclick="whhSeg('net')"><i class="fa-solid fa-arrow-left"></i> {{ T.wn_back }}</button></div>
+{% else %}
 <div class="whh-seg" id="whhSeg">
-  {% if wh_v2 %}
-  <button type="button" data-s="net" onclick="whhSeg('net')"><i class="fa-solid fa-boxes-stacked"></i><span>{{ T.wn_seg_net }}</span></button>
-  {% if not is_branch %}<button type="button" data-s="br" onclick="whhSeg('br')" style="display:none;"><i class="fa-solid fa-code-branch"></i><span>{{ T.wn_seg_br }}</span><b class="wn-n" style="display:none;"></b></button>{% endif %}
-  {% else %}
   {% if not is_branch %}<button type="button" data-s="hub" onclick="whhSeg('hub')"><i class="fa-solid fa-gauge-high"></i><span>{{ T.whh_seg_hub }}</span></button>{% endif %}
   <button type="button" data-s="goods" onclick="whhSeg('goods')"><i class="fa-solid fa-boxes-stacked"></i><span>{{ T.whh_seg_goods }}</span></button>
-  {% endif %}
   <button type="button" data-s="journal" onclick="whhSeg('journal')"><i class="fa-solid fa-clock-rotate-left"></i><span>{{ T.whh_seg_journal }}</span></button>
   <button type="button" data-s="rev" onclick="whhSeg('rev')"><i class="fa-solid fa-clipboard-check"></i><span>{{ T.whh_seg_rev }}</span></button>
 </div>
+<div class="wh-add" id="whAddBar">
+  <button type="button" class="wh-tbtn wh-tbtn-primary" onclick="openAddProductModal()"><i class="fa-solid fa-plus"></i> {{ T.wh_add_product }}</button>
+  <button type="button" class="wh-tbtn" onclick="openImportModal()"><i class="fa-solid fa-file-excel" style="color:#15803D;"></i> {{ T.wha_excel }}</button>
+  <a class="wh-tbtn" href="/api/products/import_template"><i class="fa-solid fa-download"></i> {{ T.wha_tpl }}</a>
+</div>
+{% endif %}
 {% endif %}
 <div class="whh-notice" id="whhNoticeWh"></div>
 """
@@ -112,10 +116,10 @@ html.gl .whh-seg button.on { background:rgba(255,255,255,.14); }
 .whh-hero .s { font-size:13px; opacity:.9; }
 .whh-bar { display:flex; height:8px; border-radius:6px; overflow:hidden; margin:14px 0 10px; background:rgba(255,255,255,.2); }
 .whh-bar i { display:block; height:100%; }
-.whh-leg { display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; font-size:12.5px; }
+.whh-leg { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap:6px 12px; font-size:12.5px; }
 .whh-leg button { all:unset; display:flex; align-items:center; gap:6px; cursor:pointer; min-width:0; min-height:30px; }
 .whh-leg button:before { content:""; flex:none; width:8px; height:8px; border-radius:3px; background:var(--c); }
-.whh-leg span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; opacity:.95; }
+.whh-leg span { overflow-wrap:anywhere; opacity:.95; }
 .whh-leg b { margin-left:auto; white-space:nowrap; }
 .whh-h { font-size:12px; font-weight:700; color:#64748B; text-transform:uppercase; letter-spacing:.05em; margin-bottom:6px; display:flex; align-items:center; gap:8px; }
 .whh-h .n { background:#DC2626; color:#fff; border-radius:10px; padding:1px 7px; font-size:11px; letter-spacing:0; }
@@ -150,7 +154,10 @@ html.gl .whh-ring span { background:#141b36; }
 .whh-tags .g { background:rgba(22,163,74,.13); color:#15803D; }
 .whh-big { flex:none; text-align:right; font-weight:800; font-size:16px; }
 .whh-big small { display:block; font-size:11px; color:#94A3B8; font-weight:600; }
-.whh-acts { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin-bottom:12px; }
+.wh-add { display:grid; grid-template-columns:1.3fr 1fr 1fr; gap:8px; margin-bottom:12px; }
+.wh-add .wh-tbtn { min-height:46px; display:flex; align-items:center; justify-content:center; gap:7px; font-size:14px; text-decoration:none; }
+@media (max-width:600px) { .wh-add { grid-template-columns:1fr 1fr; } .wh-add .wh-tbtn { white-space:normal; line-height:1.2; font-size:13px; } .wh-add .wh-tbtn-primary { grid-column:1 / -1; font-size:15px; } }
+.whh-acts { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr); gap:8px; margin-bottom:12px; }
 .whh-act { border:0; background:var(--card, #fff); border-radius:16px; padding:12px 4px; display:flex; flex-direction:column; align-items:center; gap:6px; font:inherit; font-size:12px; font-weight:600; color:var(--text); cursor:pointer; box-shadow:0 1px 3px rgba(15,23,42,.06); }
 .whh-act i { font-size:18px; color:#0F52BA; }
 .whh-act.red i { color:#DC2626; }
@@ -241,24 +248,32 @@ function whhOpen(id) { const m = document.getElementById(id); if (m) m.classList
 function whhClose(id) { const m = document.getElementById(id); if (m) m.classList.remove('open'); }
 
 // ---------- вкладки ----------
+// «Добавить товар» — вверху «Обзора» и «Товаров»; товар попадает на основной
+// склад, поэтому на складах филиалов и магазина кнопок нет
+function whAddBarSync() {
+  const el = document.getElementById('whAddBar');
+  if (el) el.style.display = WHH.seg === 'hub' || (WHH.seg === 'goods' && (WH.sub || 'own') === 'own') ? '' : 'none';
+}
 function whhSeg(s) {
   const view = document.getElementById('view-warehouse');
   const seg = document.getElementById('whhSeg');
-  if (!view || !seg) return;
-  // новый «Склад»: «Обзор» и «Товары» — один экран
-  if (WH_V2 && (s === 'hub' || s === 'goods')) s = 'net';
-  if (!seg.querySelector(`[data-s="${s}"]`)) s = WH_V2 ? 'net' : 'goods';
+  if (!view || (!seg && !WH_V2)) return;
+  // новый «Склад» — без вкладок: свой экран, а «История» и «Ревизия» открываются с него
+  if (WH_V2) s = s === 'journal' || s === 'rev' ? s : 'net';
+  else if (!seg.querySelector(`[data-s="${s}"]`)) s = 'goods';
   WHH.seg = s;
   try { sessionStorage.setItem('whh_seg', s); } catch (e) {}
-  seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
+  if (seg) seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
   view.classList.toggle('whh-x', WH_V2 || s !== 'goods');
-  [['hub', 'whhHubView'], ['journal', 'whhJournalView'], ['rev', 'whhRevView'], ['net', 'wnView'], ['br', 'wnBrView']].forEach(([k, id]) => {
+  [['hub', 'whhHubView'], ['journal', 'whhJournalView'], ['rev', 'whhRevView'], ['net', 'wnView']].forEach(([k, id]) => {
     const el = document.getElementById(id); if (el) el.style.display = s === k ? 'block' : 'none';
   });
+  whAddBarSync();
+  const bar = document.getElementById('wnBackBar'); if (bar) bar.style.display = s === 'net' ? 'none' : '';
   if (s === 'hub') whhLoadHub();
   if (s === 'journal') whhLoadJournal();
   if (s === 'rev') whhLoadRev();
-  if (s === 'net' || s === 'br') wnShow();
+  if (s === 'net') wnShow();
 }
 function whhGoods(kind, id) {
   if (WH_V2) { wnGoto(kind === 'store' ? 's' : kind === 'branch' && id ? 'b' + id : kind === 'table' ? 'all' : 'm'); return; }
@@ -267,11 +282,10 @@ function whhGoods(kind, id) {
   else if (kind === 'branch') { showWhSubTab('branches'); if (id) selectWhBranch(id); }
   else if (kind === 'table' && document.getElementById('subwh-network')) showWhSubTab('network');
   else showWhSubTab('own');
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  whToGoods();
 }
 function whhInitSeg() {
-  const seg = document.getElementById('whhSeg');
-  if (!seg) return;
+  if (!WH_V2 && !document.getElementById('whhSeg')) return;
   let s = null;
   try { s = sessionStorage.getItem('whh_seg'); } catch (e) {}
   whhSeg(s || (WHH_OWNER ? 'hub' : 'goods'));
@@ -300,7 +314,7 @@ function whhLocName(l) {
 function whhRenderHub() {
   const d = WHH.hub, box = document.getElementById('whhHub');
   const tot = d.values.total || {};
-  const colors = ['#FFFFFF', '#93C5FD', '#FCD34D', '#86EFAC', '#F9A8D4', '#C4B5FD', '#FDBA74'];
+  const colors = ['#FFFFFF', '#7DE3F4', '#FCD34D', '#86EFAC', '#F9A8D4', '#C4B5FD', '#FDBA74'];
   const locs = d.locations;
   const sum = locs.reduce((a, l) => a + Math.max(l.value || 0, 0), 0) || 1;
   let html = '';
@@ -315,7 +329,7 @@ function whhRenderHub() {
   // быстрые действия
   html += `<div class="whh-acts">
     <button type="button" class="whh-act" onclick="whhOpenOrder()"><i class="fa-solid fa-cart-shopping"></i>${T.whh_act_order}</button>
-    ${d.has_branches ? `<button type="button" class="whh-act" onclick="openShipModal()"><i class="fa-solid fa-truck"></i>${T.whh_act_ship}</button>` : (d.store_on ? `<button type="button" class="whh-act" onclick="openStoreMove()"><i class="fa-solid fa-dolly"></i>${T.whh_act_store}</button>` : `<button type="button" class="whh-act" onclick="openAddProductModal()"><i class="fa-solid fa-plus"></i>${T.whs_add_short}</button>`)}
+    ${d.has_branches ? `<button type="button" class="whh-act" onclick="openShipModal()"><i class="fa-solid fa-truck"></i>${T.whh_act_ship}</button>` : (d.store_on ? `<button type="button" class="whh-act" onclick="openStoreMove()"><i class="fa-solid fa-dolly"></i>${T.whh_act_store}</button>` : '')}
     <button type="button" class="whh-act" onclick="whhSeg('rev')"><i class="fa-solid fa-clipboard-check"></i>${T.whh_seg_rev}</button>
     <button type="button" class="whh-act red" onclick="whhOpenWo()"><i class="fa-solid fa-trash-can"></i>${T.whh_act_wo}</button>
   </div>`;
@@ -528,10 +542,10 @@ function whhNoticeRender() {
   let html = n.receipts.map(r => `<div class="whh-nt"><div class="whh-ic a"><i class="fa-solid fa-box-open"></i></div>
     <div class="whh-m"><b>${T.whh_nt_rc.replace('{from}', whhEsc(r.from_name)).replace('{n}', r.positions)}</b><span>${T.whh_nt_rc_sub.replace('{t}', whhDate(r.created_at) + ' ' + whhTime(r.created_at))}</span></div>
     <button class="whh-btn" onclick="whhOpenReceipt(${r.id})">${T.whh_btn_check}</button></div>`).join('');
-  // в самом «Складе» заявка и так видна (значок на «Филиалы» и «Что сделать сейчас»)
+  // в самом «Складе» заявка и так видна («Что нужно сделать»)
   const reqs = (n.requests || []).map(r => `<div class="whh-nt rv"><div class="whh-ic b"><i class="fa-solid fa-hand"></i></div>
-    <div class="whh-m"><b>${T.wn_td_req.replace('{shop}', whhEsc(r.shop))}</b><span>${T.wn_n_goods.replace('{n}', r.n)} · ${whhDate(r.created_at)} ${whhTime(r.created_at)}</span></div>
-    <button class="whh-btn" onclick="showTab('warehouse'); whhSeg('br')">${T.wn_open}</button></div>`).join('');
+    <div class="whh-m"><b>${wnT('td_req', { shop: whhEsc(r.shop), g: wnGoods(r.n) })}</b><span>${whhDate(r.created_at)} ${whhTime(r.created_at)}</span></div>
+    <button class="whh-btn" onclick="wnOpenReq(${r.id})">${T.wn_open}</button></div>`).join('');
   if (n.revision && n.revision.status === 'open') {
     html += `<div class="whh-nt rv"><div class="whh-ic b"><i class="fa-solid fa-clipboard-check"></i></div>
       <div class="whh-m"><b>${T.whh_nt_rev}</b><span>${T.whh_nt_rev_sub.replace('{n}', n.revision.counted).replace('{t}', n.revision.total)}</span></div>
@@ -932,7 +946,9 @@ document.addEventListener('DOMContentLoaded', () => {
   if (typeof showTab === 'function') {
     const _st = showTab;
     showTab = function (t, keepScroll) {
-      const r = _st.apply(this, arguments);
+      const was = CURRENT_TAB, r = _st.apply(this, arguments);
+      // повторное нажатие на «Склад» — на его главную; начатое дело при уходе в другой раздел не теряем
+      if (t === 'warehouse' && WH_V2 && !IS_EMPLOYEE && (was === 'warehouse' || !WN.fl)) { WN.fl = null; WN.st = [{ s: 'home' }]; if (was === 'warehouse') WHH.seg = 'net'; }
       if (t === 'warehouse') { if (!WHH.seg) whhInitSeg(); else if (WHH.seg !== 'goods') whhSeg(WHH.seg); }
       if (t === 'home' || t === 'warehouse') whhNoticeLoad();
       return r;

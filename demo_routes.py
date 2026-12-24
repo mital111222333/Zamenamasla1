@@ -35,8 +35,9 @@ _ALLOWED = [
     ("POST", r"/api/stats/plan"),
     ("POST", r"/api/cash/staff/\d+/accept"),
     ("POST", r"/api/products/\d+/restock"),
-    # новый «Склад»: перемещения и черновики заказов остаются внутри демо-сети
-    ("POST", r"/api/wh/net/send"), ("POST", r"/api/wh/net/order"),
+    # новый «Склад»: всё остаётся внутри демо-сети и ночью собирается заново
+    ("POST", r"/api/wh/net/send"), ("POST", r"/api/wh/net/order"), ("POST", r"/api/store/move"),
+    ("POST", r"/api/branches/\d+/products/\d+/restock"), ("POST", r"/api/wh/writeoff"),
 ]
 _ALLOWED_RE = [(m, re.compile("^" + p + "$")) for m, p in _ALLOWED]
 _BLOCKED_PAGES = ("/subscription", "/referral")

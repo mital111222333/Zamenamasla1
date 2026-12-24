@@ -48,11 +48,13 @@ def _sales_money(shop_id: int, days: int = 30) -> dict:
 
 def _state(p: dict) -> str:
     """out — кончился и его покупали; none — нет в наличии и не покупали;
-    low — хватит меньше чем на неделю; dead — месяц без продаж; ok."""
+    low — продаётся, и хватит меньше чем на неделю; dead — месяц без продаж; ok."""
     if p["status"] == "out":
         return "out" if p["per_day"] else "none"
-    if p["status"] == "low":
+    if p["status"] == "low" and p["per_day"]:   # мало, но никто не покупает — это не «заканчивается»
         return "low"
+    if (p["stock_qty"] or 0) <= 0:
+        return "none"
     return "dead" if p["dead"] else "ok"
 
 
@@ -160,6 +162,7 @@ def network(head_id: int) -> dict:
     goods = sorted(rows.values(), key=lambda r: (r["c"], r["n"].upper()))
     return {"ok": True, "role": "owner", "head": head_id, "locations": locations, "goods": goods,
             "total": values["total"], "store_on": store_on, "has_branches": bool(branches),
+            "supply": _supply(head_id, ov, [b for b in branches if on[b["id"]]], store_on),
             "moves": moves, "requests": requests, "order": hub["order"], "order_n": hub["order_n"],
             "diffs": hub["diffs"], "revisions_submitted": hub["revisions_submitted"],
             "revisions_due": hub["revisions_due"]}
@@ -250,6 +253,46 @@ def _plan(head_id, ov, branches, store_on, requests, hp, names) -> list:
     out = [{"from_id": a, "to_id": b, "from": names.get(a, ""), "to": names.get(b, ""), "lines": lines,
             "value": round(sum(ln["qty"] * (ln["buy"] or 0) for ln in lines))} for (a, b), lines in routes.items()]
     out.sort(key=lambda m: (m["from_id"] != head_id, m["to"]))
+    return out
+
+
+def _supply(head_id, ov, branches, store_on) -> dict:
+    """«Нужно привезти» для карточек филиалов: чем пополнить филиал с основного
+    склада, чтобы ему хватило на месяц. Запас самой главной на месяц не трогаем,
+    а если на всех не хватает — первым получает тот, у кого кончится раньше.
+    short — филиалу срочно нужно, но лишнего на основном складе нет."""
+    src, spare = {}, {}
+    for p in ov[head_id]:
+        k = db._norm_product_key(p)
+        if k not in src:
+            src[k], spare[k] = p, db.spare_qty(p, store_on)
+    needs = []
+    for b in branches:
+        seen = set()
+        for p in ov[b["id"]]:
+            k = db._norm_product_key(p)
+            if k in seen:
+                continue
+            seen.add(k)
+            # рейс ради товара меньше чем на неделю продаж не предлагаем
+            if p["per_day"] and p["reorder_qty"] > 0 and (p["status"] in ("out", "low")
+                                                          or p["reorder_qty"] >= p["per_day"] * PLAN_MIN_DAYS):
+                needs.append((p["days_left"] or 0, -p["per_day"], b["id"], k, p))
+    needs.sort(key=lambda n: n[:4])
+    out = {b["id"]: {"lines": [], "short": []} for b in branches}
+    for _, _, bid, k, p in needs:
+        give = math.floor(min(p["reorder_qty"], spare.get(k, 0)))
+        urgent = p["status"] in ("out", "low")
+        if give < 1 or (not urgent and give < p["per_day"] * PLAN_MIN_DAYS):
+            if urgent:
+                out[bid]["short"].append({"name": p["name"], "days_left": p["days_left"] or 0})
+            continue
+        spare[k] -= give
+        d = src[k]
+        out[bid]["lines"].append({
+            "product_id": d["id"], "name": p["name"], "unit": p["unit"], "qty": give,
+            "have": round(db._split_head_qty(d, store_on)[0], 3), "to_qty": wh_hub._round_qty(max(p["stock_qty"] or 0, 0)),
+            "days_left": p["days_left"] or 0, "status": p["status"]})
     return out
 
 
