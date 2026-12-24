@@ -1598,6 +1598,10 @@ if ('serviceWorker' in navigator) {
   .wh-att .wa-main b { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text); }
   .wh-att .wa-main span { font-size:11.5px; color:#64748B; }
   .wh-toolbar { display:flex; gap:8px; margin-bottom:10px; }
+  .wh-more summary { list-style:none; cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:44px; font-size:13px; font-weight:600; color:var(--blue); }
+  .wh-more summary::-webkit-details-marker { display:none; }
+  .wh-more summary i { transition:transform .2s; }
+  .wh-more[open] summary i { transform:rotate(180deg); }
   .wh-search { flex:1; display:flex; align-items:center; gap:8px; background:var(--field-bg); border:1px solid var(--border); border-radius:12px; padding:0 12px; }
   .wh-search i { color:#94A3B8; }
   .wh-search input { border:none !important; background:transparent !important; padding:10px 0 !important; margin:0 !important; box-shadow:none !important; outline:none; width:100%; font-size:14px; }
@@ -1827,9 +1831,9 @@ if ('serviceWorker' in navigator) {
   .wv-row { background:#F8FAFC; border:1.5px solid transparent; border-radius:12px; padding:8px 10px; cursor:pointer; min-width:0; transition:border-color .15s, background .15s; }
   .wv-row:active { transform:scale(.98); }
   .wv-row.active { border-color:var(--blue); background:#EFF6FF; }
-  .wv-top { display:flex; align-items:center; gap:6px; min-width:0; }
-  .wv-dot { flex:0 0 10px; width:10px; height:10px; border-radius:3px; }
-  .wv-top .n { flex:1; min-width:0; font-size:12px; color:#475569; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .wv-top { display:flex; align-items:flex-start; gap:6px; min-width:0; }
+  .wv-dot { flex:0 0 10px; width:10px; height:10px; border-radius:3px; margin-top:3px; }
+  .wv-top .n { flex:1; min-width:0; font-size:12px; line-height:1.3; color:#475569; font-weight:600; overflow-wrap:anywhere; }
   .wv-pct { font-size:11.5px; font-weight:700; color:#64748B; }
   .wv-row .v { font-family:var(--font-display); font-size:16px; font-weight:800; color:var(--text); line-height:1.25; margin-top:2px; white-space:nowrap; }
   .wv-row .v small { font-size:11px; color:#64748B; font-weight:700; }
@@ -6244,9 +6248,11 @@ function closeMore() {
     const vis = [...gl.querySelectorAll('.more-item')].filter(el => !el.classList.contains('hidden-in-more') && getComputedStyle(el).display !== 'none');
     if (vis.length) vis[vis.length - 1].classList.add('last-vis');
   });
-  // закрытие свайпом вниз
+  // закрытие свайпом вниз — только за шапку: по самому списку палец лишь листает
   let startY = null;
-  sheet.addEventListener('touchstart', e => { startY = e.touches[0].clientY; }, { passive: true });
+  sheet.addEventListener('touchstart', e => {
+    startY = sheet.scrollTop <= 0 && e.target.closest('.more-grab, .more-head') ? e.touches[0].clientY : null;
+  }, { passive: true });
   sheet.addEventListener('touchend', e => {
     if (startY !== null && e.changedTouches[0].clientY - startY > 60) closeMore();
     startY = null;
@@ -6601,6 +6607,13 @@ function openWhValue(i) {
   if (l.kind === 'main') showWhSubTab('own');
   else if (l.kind === 'store') showWhSubTab('store');
   else { WH.branchId = l.id; showWhSubTab('branches'); }
+  whToGoods();
+}
+// на телефоне товары ниже экрана — сразу показываем их
+function whToGoods() {
+  const tabs = document.querySelector('#view-warehouse .subtabs'), bar = document.querySelector('.topbar');
+  const top = bar && getComputedStyle(bar).display !== 'none' ? bar.offsetHeight : 0;
+  if (tabs) window.scrollTo({ top: tabs.getBoundingClientRect().top + window.scrollY - top - 10, behavior: 'smooth' });
 }
 
 // ---- «Склад магазина» ----
@@ -6835,7 +6848,7 @@ function renderWarehouseSummary(key) {
   if (!kpis) return;
   const s = ctx.summary;
   if (!s) { kpis.innerHTML = ''; return; }
-  const problems = (s.low_count || 0) + (s.out_count || 0);
+  const problems = (ctx.products || []).filter(p => p.status === 'out' || whLow(p)).length;
   const boxes = [];
   if (ctx.showCost) {
     const usdLine = (v, sign) => (USD_RATE > 0 && v != null) ? `<em class="wh-kpi-usd">≈ ${v < 0 ? '−' : (sign && v > 0 ? '+' : '')}${fmtUsdShort(Math.round(Math.abs(v) / USD_RATE))}</em>` : '';
@@ -6858,19 +6871,21 @@ function renderWarehouseSummary(key) {
 
   const att = whEl(key, 'Attention');
   const list = ctx.products;
-  const urgent = list.filter(p => p.status === 'out' || p.status === 'low')
-    .sort((a, b) => (a.stock_qty || 0) - (b.stock_qty || 0)).slice(0, 6);
+  // сначала то, что покупают: пустая полка у ходового товара важнее
+  const urgent = list.filter(p => p.status === 'out' || whLow(p))
+    .sort((a, b) => (b.per_day > 0) - (a.per_day > 0) || (a.stock_qty || 0) - (b.stock_qty || 0)).slice(0, 10);
   const dead = list.filter(p => p.dead)
     .sort((a, b) => (b.stock_qty * (b.purchase_price || 0)) - (a.stock_qty * (a.purchase_price || 0))).slice(0, 4);
   const noPrice = ctx.showCost && key === 'br' ? list.filter(p => p.purchase_price == null) : [];
   let html = '';
   if (urgent.length) {
-    html += `<div class="wh-att-title">${T.whs_att_urgent}</div>` + urgent.map(p => `
+    const rows = urgent.map(p => `
       <div class="wh-att">
         <i class="fa-solid fa-triangle-exclamation" style="color:${p.status === 'out' ? '#DC2626' : '#D97706'};"></i>
         <div class="wa-main"><b>${escapeHtml(p.name)}</b><span>${whStatusText(p)}</span></div>
         <button class="wh-tbtn wh-tbtn-sm" onclick="openRestockModal(${p.id}, ${escapeHtml(JSON.stringify(p.name))}, ${ctx.shopId || 'null'})">+ ${T.wh_restock_action}</button>
-      </div>`).join('');
+      </div>`);
+    html += `<div class="wh-att-title">${T.whs_att_urgent}</div>` + rows.slice(0, 3).join('') + whMore(T.sp_show_more + ' ' + (rows.length - 3), rows.slice(3).join(''));
   }
   if (noPrice.length) {
     html += `<div class="wh-att-title">${T.whb_att_no_price}</div>` + noPrice.slice(0, 6).map(p => `
@@ -6881,11 +6896,11 @@ function renderWarehouseSummary(key) {
       </div>`).join('');
   }
   if (dead.length) {
-    html += `<div class="wh-att-title">${T.whs_att_dead}</div>` + dead.map(p => `
+    html += whMore(`${T.whs_att_dead}: ${list.filter(p => p.dead).length}`, dead.map(p => `
       <div class="wh-att">
         <i class="fa-solid fa-hourglass-half" style="color:#94A3B8;"></i>
         <div class="wa-main"><b>${escapeHtml(p.name)}</b><span>${whQty(p.stock_qty)} ${whUnit(p.unit)}${ctx.showCost && p.purchase_price ? ` · ${T.whs_frozen} ${fmtShort(p.stock_qty * p.purchase_price)} ${T.currency}` : ''}</span></div>
-      </div>`).join('');
+      </div>`).join(''));
   }
   if (!html && list.length) html = `<div class="wh-att-title" style="color:#15803D;"><i class="fa-solid fa-circle-check"></i> ${T.whs_att_ok}</div>`;
   if (key === 'own' && ctx.showCost && s) {
@@ -6899,12 +6914,18 @@ function renderWarehouseSummary(key) {
   att.innerHTML = html;
 }
 
+// «мало» — только у товара, который покупают; остальное уже видно как «без продаж»
+function whLow(p) { return p.status === 'low' && !p.dead; }
+function whMore(title, rows) {
+  return rows ? `<details class="wh-more"><summary>${title}<i class="fa-solid fa-chevron-down"></i></summary>${rows}</details>` : '';
+}
+
 function whHealthHtml(list) {
   // инфографика «Здоровье склада»: доля товаров в норме / мало / нет / без продаж
   if (!list.length) return '';
   const out = list.filter(p => p.status === 'out').length;
-  const low = list.filter(p => p.status === 'low').length;
-  const dead = list.filter(p => p.status !== 'out' && p.status !== 'low' && p.dead).length;
+  const low = list.filter(whLow).length;
+  const dead = list.filter(p => p.status !== 'out' && p.dead).length;
   const ok = list.length - out - low - dead;
   const parts = [[ok, '#22C55E', T.ig_ok], [low, '#F59E0B', T.ig_low], [out, '#EF4444', T.ig_out], [dead, '#94A3B8', T.ig_dead]]
     .filter(x => x[0] > 0);
@@ -6949,6 +6970,7 @@ function setWhCat(key, k) {
   renderProductCards(key);
 }
 
+function whSt(p) { return p.status === 'low' && p.dead ? 'ok' : (p.status || 'ok'); }
 function renderProductCards(key) {
   key = key || 'own';
   const ctx = WHCTX[key];
@@ -6960,7 +6982,10 @@ function renderProductCards(key) {
   const list = all
     .filter(p => ctx.cat === 'all' || p.category === ctx.cat)
     .filter(p => !q || p.name.toLowerCase().includes(q))
-    .sort((a, b) => (rank[a.status] ?? 2) - (rank[b.status] ?? 2) || a.name.localeCompare(b.name));
+    .sort((a, b) => (rank[whSt(a)] ?? 2) - (rank[whSt(b)] ?? 2) || a.name.localeCompare(b.name));
+  // длинный склад — частями; новый поиск или тип начинает список сначала
+  const sig = ctx.cat + '|' + q;
+  if (ctx.sig !== sig) { ctx.sig = sig; ctx.shown = 30; }
   const maxStock = Math.max(1, ...all.map(p => p.stock_qty || 0));
 
   const btn = whEl(key, 'PurchaseBtn');
@@ -6974,8 +6999,8 @@ function renderProductCards(key) {
 
   const canTransfer = !IS_BRANCH && WH.hasBranches;
   const storeOwn = STORE_ENABLED && key === 'own';
-  box.innerHTML = list.map(p => {
-    const st = p.status || 'ok';
+  box.innerHTML = list.slice(0, ctx.shown).map(p => {
+    const st = whSt(p);
     const width = (p.days_left !== null && p.days_left !== undefined)
       ? Math.min(100, Math.max(3, p.days_left / 60 * 100))
       : Math.min(100, Math.max(3, (p.stock_qty || 0) / maxStock * 100));
@@ -7010,7 +7035,7 @@ function renderProductCards(key) {
           <div class="whc-actions">${actions}</div>
         </div>
       </div>`;
-  }).join('');
+  }).join('') + (list.length > ctx.shown ? `<button class="wh-tbtn wh-tbtn-wide" onclick="WHCTX['${key}'].shown += 60; renderProductCards('${key}')">${T.sp_show_more} (${list.length - ctx.shown})</button>` : '');
 }
 
 function openAddProductModal() {

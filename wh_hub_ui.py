@@ -111,10 +111,10 @@ html.gl .whh-seg button.on { background:rgba(255,255,255,.14); }
 .whh-hero .s { font-size:13px; opacity:.9; }
 .whh-bar { display:flex; height:8px; border-radius:6px; overflow:hidden; margin:14px 0 10px; background:rgba(255,255,255,.2); }
 .whh-bar i { display:block; height:100%; }
-.whh-leg { display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; font-size:12.5px; }
+.whh-leg { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap:6px 12px; font-size:12.5px; }
 .whh-leg button { all:unset; display:flex; align-items:center; gap:6px; cursor:pointer; min-width:0; }
 .whh-leg button:before { content:""; flex:none; width:8px; height:8px; border-radius:3px; background:var(--c); }
-.whh-leg span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; opacity:.95; }
+.whh-leg span { overflow-wrap:anywhere; opacity:.95; }
 .whh-leg b { margin-left:auto; white-space:nowrap; }
 .whh-h { font-size:12px; font-weight:700; color:#64748B; text-transform:uppercase; letter-spacing:.05em; margin-bottom:6px; display:flex; align-items:center; gap:8px; }
 .whh-h .n { background:#DC2626; color:#fff; border-radius:10px; padding:1px 7px; font-size:11px; letter-spacing:0; }
@@ -267,7 +267,7 @@ function whhGoods(kind, id) {
   else if (kind === 'branch') { showWhSubTab('branches'); if (id) selectWhBranch(id); }
   else if (kind === 'table' && document.getElementById('subwh-network')) showWhSubTab('network');
   else showWhSubTab('own');
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  whToGoods();
 }
 function whhInitSeg() {
   if (!WH_V2 && !document.getElementById('whhSeg')) return;
@@ -299,7 +299,7 @@ function whhLocName(l) {
 function whhRenderHub() {
   const d = WHH.hub, box = document.getElementById('whhHub');
   const tot = d.values.total || {};
-  const colors = ['#FFFFFF', '#93C5FD', '#FCD34D', '#86EFAC', '#F9A8D4', '#C4B5FD', '#FDBA74'];
+  const colors = ['#FFFFFF', '#7DE3F4', '#FCD34D', '#86EFAC', '#F9A8D4', '#C4B5FD', '#FDBA74'];
   const locs = d.locations;
   const sum = locs.reduce((a, l) => a + Math.max(l.value || 0, 0), 0) || 1;
   let html = '';

@@ -8,6 +8,7 @@ import pytest
 
 import database as db
 import features
+import wh_hub
 import wh_net
 
 PW = "Zx9-wh-net-test"
@@ -133,7 +134,11 @@ def test_ship_plan_never_empties_sender(net):
     with db.get_conn() as conn:
         conn.execute("UPDATE shops SET is_demo=1 WHERE id=?", (net["hid"],))
         conn.commit()
-    assert plan() == 40       # демо: у отправителя остаётся запас на месяц
+    db.set_feature_mode("warehouse_v2", "demo")
+    try:
+        assert plan() == 40   # новый вид на демо: у отправителя остаётся запас на месяц
+    finally:
+        db.set_feature_mode("warehouse_v2", "off")
 
 
 def test_request_send_accept_once(net):
@@ -306,10 +311,11 @@ def test_branch_sees_what_was_not_sent(net):
     assert {ln["product_id"]: (ln["qty"], ln["sent_qty"]) for ln in last["lines"]} == {net["a_oil"]: (30, 20), net["a_flt"]: (4, 0)}
 
 
-def test_new_warehouse_only_for_demo_by_default(net):
-    """До решения владельца новый «Склад» видят только демо-точки и их филиалы —
-    ни обычные, ни пробные («бета») точки."""
-    assert features.modes()["warehouse_v2"] == "demo"
+def test_new_warehouse_off_by_default_and_demo_mode(net):
+    """Владелец оставил прежний «Склад»: новый вид выключен у всех, и на демо.
+    В режиме «Демо» его видят только демо-точки и их филиалы."""
+    assert features.modes()["warehouse_v2"] == "off"
+    db.set_feature_mode("warehouse_v2", "demo")
     db.set_shop_beta(net["hid"], True)
     on = lambda sid: features.enabled("warehouse_v2", db.get_shop(sid))
     assert not on(net["hid"]) and not on(net["a"])
@@ -319,3 +325,17 @@ def test_new_warehouse_only_for_demo_by_default(net):
         conn.commit()
     assert on(net["hid"]) and on(net["a"])
     assert 'id="wnView"' in _client(net, net["hid"]).get("/").get_data(as_text=True)
+    db.set_feature_mode("warehouse_v2", "off")
+
+
+def test_unsold_goods_are_not_running_low():
+    """«Мало» — только у товара, который покупают; без продаж считается отдельно."""
+    h = wh_hub._health([{"status": "low", "dead": True}, {"status": "low", "dead": False},
+                        {"status": "out", "dead": False}, {"status": "ok", "dead": False}])
+    assert (h["ok"], h["low"], h["out"], h["dead"]) == (1, 1, 1, 1)
+
+
+def test_more_menu_closes_only_by_header(net):
+    """Телефон: список под «тремя точками» листается вниз и не закрывается сам."""
+    html = _client(net, net["hid"]).get("/").get_data(as_text=True)
+    assert "sheet.scrollTop <= 0 && e.target.closest('.more-grab, .more-head')" in html
