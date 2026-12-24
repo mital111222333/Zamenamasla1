@@ -244,11 +244,31 @@ def test_screen_by_switch(net):
         assert 'data-s="hub"' in page and 'id="wnView"' not in page
         db.set_feature_mode("warehouse_v2", "all")
         page = _client(net, net["hid"]).get("/").get_data(as_text=True)
-        assert 'data-s="net"' in page and 'id="wnBrView"' in page and 'data-s="hub"' not in page
+        # новый «Склад» — без вкладок, у владельца и у филиала
+        assert 'id="wnView"' in page and 'id="whhSeg"' not in page and "WH_V2 = true" in page
         page = _client(net, net["a"]).get("/").get_data(as_text=True)
-        assert 'id="wnView"' in page and 'id="wnBrView"' not in page
+        assert 'id="wnView"' in page and 'id="whhSeg"' not in page
     finally:
         db.set_feature_mode("warehouse_v2", before)
+
+
+def test_low_only_when_sold(net):
+    """«Заканчивается» — только то, что покупают: 10 штук без продаж не тревога."""
+    hid = net["hid"]
+    few = _pid(db.create_product(hid, "filter_0", "FEW", "pc", 100, 50, 1))
+    gone = _pid(db.create_product(hid, "filter_0", "GONE", "pc", 100, 50, 0))
+    _age(few), _age(gone)
+    _sell(hid, net["h_oil"], 600, 60000, 40000)          # 20 л в день, осталось 100 л
+    st = {r["n"]: r["cells"]["m"]["st"] for r in wh_net.network(hid)["goods"] if "m" in r["cells"]}
+    assert (st["FEW"], st["GONE"], st["MOBIL 5W-30"]) == ("dead", "none", "low")
+
+
+def test_public_demo_can_try_every_action():
+    import demo_routes
+    for path in ("/api/wh/net/send", "/api/wh/net/order", "/api/store/move", "/api/products/5/restock",
+                 "/api/branches/4/products/5/restock", "/api/wh/writeoff"):
+        assert not demo_routes.demo_blocked("POST", path)
+    assert demo_routes.demo_blocked("DELETE", "/api/products/5")
 
 
 def test_branch_delete_removes_requests(net):
