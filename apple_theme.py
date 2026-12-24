@@ -27,7 +27,8 @@ import json
 import re
 
 from glass_theme import (_COLOR_RE, _COMMENT_RE, _DYN_RE, _DYNAMIC_PROPS, _INLINE_RE, _JINJA_RE, _JS_HEX_RE,
-                         _STYLE_BLOCK_RE, _chroma, _fmt, _hls, _match_brace, _parse_color, _split_top)
+                         _STYLE_BLOCK_RE, States, _chroma, _fmt, _hls, _match_brace, _parse_color, _split_top,
+                         themed_rules)
 
 PREFIX = "html.ap:not(.gl)"
 
@@ -94,7 +95,7 @@ def _gray_fg(l):
     if l >= 0.85:
         return None
     if l >= 0.6:
-        return "#8E8E93"
+        return "#77777D"  # подписи: светлее (#8E8E93) — на солнце уже не прочитать
     if l >= 0.38:
         return "#6E6E73"
     if l >= 0.25:
@@ -209,6 +210,33 @@ def map_color_value(prop, value):
     return new if changed else None
 
 
+# белый текст на ярком фоне из палитры не читается (контраст 2:1) — для таких
+# кнопок берём оттенок темнее (3.4:1 и выше)
+_WHITE_TEXT_RE = re.compile(r"(?:^|;)\s*color\s*:\s*(?:#fff(?:fff)?|white)\s*(?:!important)?\s*(?:;|$)", re.I)
+_UNDER_WHITE = {"#34c759": "#1f9d45", "#ff9500": "#d96b00", "#ffcc00": "#b77900",
+                "#30b0c7": "#0f8fa6", "#32ade6": "#0a84c6"}
+_BRIGHT_RE = re.compile("|".join(_UNDER_WHITE))
+
+
+def _was_dark(value):
+    """Исходный цвет фона был рассчитан на белый текст (контраст с белым ≥ 3:1)."""
+    m = re.fullmatch(r"#([0-9a-f]{6}|[0-9a-f]{3})", value.strip(), re.I)
+    if not m:
+        return False
+    h = m.group(1)
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
+    lin = []
+    for i in (0, 2, 4):
+        c = int(h[i:i + 2], 16) / 255
+        lin.append(c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4)
+    return 1.05 / (0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2] + 0.05) >= 3
+
+
+# синий текст на светло-голубой плашке — тоже темнее
+_ON_LIGHT_BLUE_RE = re.compile("(?<![\\w-])color:#007aff")
+
+
 _KEEP_CAPS = re.compile(r"plate|vin|kbd", re.I)
 _OLD_FONTS = ("space grotesk", "plus jakarta", "ibm plex mono", "var(--font-display)", "var(--font-body)",
               "var(--font-mono)", "inter")
@@ -250,10 +278,11 @@ def map_decl(prop, val, sel="", mode="color"):
     return map_color_value(prop, val)
 
 
-def _decls(body, sel, mode="color"):
+def _decls(body, sel, mode="color", keep=None, changed=None):
     res = []
     caps = False
     parts = _split_top(body, ";")
+    under_white = mode == "color" and bool(_WHITE_TEXT_RE.search(body))
     for d in parts:
         if ":" not in d:
             continue
@@ -268,10 +297,19 @@ def _decls(body, sel, mode="color"):
         if prop == "text-transform" and new == "none":
             caps = True
         if new is not None:
+            if under_white and prop in ("background", "background-color", "background-image", "border-color", "border"):
+                new = _BRIGHT_RE.sub(lambda m: _UNDER_WHITE[m.group(0)], new)
             res.append("%s:%s%s" % (prop, new, imp))
+            if changed is not None:
+                changed.append(prop)
+        elif keep is not None and not imp and _role(prop) and keep(prop):
+            res.append("%s:%s" % (prop, val))  # цвет выбранного состояния (см. glass_theme.States)
     if caps:
         res.append("letter-spacing:normal")
-    return ";".join(res)
+    out = ";".join(res)
+    if mode == "color" and "background:#b8d9ff" in out.replace("background-color:", "background:"):
+        out = _ON_LIGHT_BLUE_RE.sub("color:#0058b8", out)
+    return out
 
 
 def _prefix_selector(sel, prefix=PREFIX):
@@ -292,7 +330,11 @@ def _prefix_selector(sel, prefix=PREFIX):
     return ",".join(out)
 
 
-def _convert_css(css, mode="color"):
+def _convert_css(css, mode="color", states=None):
+    if states is None and mode == "color":
+        states = States()
+        _convert_css(css, mode, states)  # первый проход: что тема перекрасила
+        states.ready = True
     out = []
     i = 0
     n = len(css)
@@ -304,7 +346,7 @@ def _convert_css(css, mode="color"):
         if prelude.startswith("@"):
             end = _match_brace(css, j)
             if prelude.startswith(("@media", "@supports")):
-                inner = _convert_css(css[j + 1:end], mode)
+                inner = _convert_css(css[j + 1:end], mode, states)
                 if inner:
                     out.append("%s{%s}" % (prelude, inner))
             i = end + 1
@@ -316,10 +358,15 @@ def _convert_css(css, mode="color"):
         i = k + 1
         if "${" in prelude or "${" in body or not prelude:
             continue
-        sel = _prefix_selector(prelude, PREFIX if mode == "color" else TYPE_PREFIX)
-        decl = _decls(body, prelude, mode)
-        if sel and decl:
-            out.append("%s{%s}" % (sel, decl))
+        if states is not None and not states.ready:
+            changed = []
+            _decls(body, prelude, mode, None, changed)
+            for p in changed:
+                states.add(prelude, p)
+            continue
+        out.append(themed_rules(prelude, body,
+                                lambda s: _prefix_selector(s, PREFIX if mode == "color" else TYPE_PREFIX),
+                                lambda keep: _decls(body, prelude, mode, keep), states))
     return "".join(out)
 
 
@@ -334,6 +381,7 @@ def _inline_rules(markup):
     seen = {}
     for m in _INLINE_RE.finditer(markup):
         txt = m.group(1) if m.group(1) is not None else m.group(2)
+        under_white = bool(_WHITE_TEXT_RE.search(txt))
         for d in txt.split(";"):
             if "${" in d or "{{" in d or ":" not in d:
                 continue
@@ -344,6 +392,12 @@ def _inline_rules(markup):
                 if new is None:
                     continue
                 key = d.strip()
+                if mode == "color" and p.startswith("background") and (
+                        under_white or _was_dark(val.replace("!important", ""))):
+                    dark = _BRIGHT_RE.sub(lambda m: _UNDER_WHITE[m.group(0)], new)
+                    if key and dark != new:
+                        seen[key] = (p, dark, PREFIX)  # кнопка с белым текстом — важнее прочих мест
+                        continue
                 if key and key not in seen:
                     seen[key] = (p, new, PREFIX if mode == "color" else TYPE_PREFIX)
     if _DYN_RE.search(markup):
@@ -352,6 +406,8 @@ def _inline_rules(markup):
                 new = map_color_value(p, hexc)
                 if new is None:
                     continue
+                if p.startswith("background") and _was_dark(hexc):
+                    new = _BRIGHT_RE.sub(lambda m: _UNDER_WHITE[m.group(0)], new)
                 key = "%s:%s" % (p, hexc)
                 if key not in seen:
                     seen[key] = (p, new, PREFIX)
@@ -502,7 +558,7 @@ html.ap:not(.gl) .gl-enter > *:nth-child(n+3){animation-delay:.06s}
 
 /* =============================== светлая =============================== */
 html.ap:not(.gl){color-scheme:light;
-  --bg:#F2F2F7; --text:#1D1D1F; --hint:#8E8E93; --btn:#FF3B30; --btn-text:#fff; --blue:#007AFF; --darkblue:#1D1D1F;
+  --bg:#F2F2F7; --text:#1D1D1F; --hint:#6E6E73; --btn:#FF3B30; --btn-text:#fff; --blue:#007AFF; --darkblue:#1D1D1F;
   --cyan:#32ADE6; --darkred:#D70015; --carbon:#1C1C1E; --card:#FFFFFF; --border:#E5E5EA; --field-bg:#F2F2F7;
   --ok:#248A3D; --ok-bg:#E8F8EC; --danger:#D70015; --danger-bg:#FFECEB; --accent2:#007AFF;
   --ap-label:#1D1D1F; --ap-2:#6E6E73; --ap-3:#8E8E93; --ap-sep:rgba(60,60,67,.18); --ap-fill:rgba(118,118,128,.12);
@@ -600,16 +656,25 @@ html.ap.ap .bd-head b{font-size:17px;font-weight:700;letter-spacing:-.02em;}
 html.ap.ap .bd-tabs button{border:0;padding:7px 13px;font-weight:600;}
 html.ap.ap .bd-row{border-top-style:solid;border-top-width:.5px;}
 html.ap.ap .bd-b{border:0;border-radius:999px;padding:8px 11px;gap:5px;}
-html.ap.ap .bd-r{border:0;padding:6px 11px;}
+html.ap.ap .bd-r{border:0;padding:9px 13px;}
 html.ap.ap .bd-act{gap:6px;}
 html.ap:not(.gl) .bd-card{background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.04);}
 html.ap:not(.gl) .bd-tabs button{background:rgba(118,118,128,.12);color:#1D1D1F;}
 html.ap:not(.gl) .bd-tabs button em{background:rgba(255,255,255,.8);}
 html.ap:not(.gl) .bd-tabs button.on{background:#007AFF;color:#fff;}
-html.ap:not(.gl) .bd-tabs button.on em{background:rgba(255,255,255,.25);color:#fff;}
+/* белый текст на светло-оранжевом и светло-зелёном не читается — берём тёмный оттенок */
+html.ap:not(.gl) :is(.debt-terms,.ws-ddays) button.on{background:#C93400;border-color:#C93400;color:#fff;}
+html.ap:not(.gl) .brand-rank{text-shadow:0 0 3px rgba(0,0,0,.45);}
+html.ap:not(.gl) .hp-head h2{color:#fff;}
+html.ap:not(.gl) .side-group{color:#6E6E73;}
+html.ap:not(.gl) .side-add .side-kbd,html.ap:not(.gl) .af-save .af-kbd{background:rgba(0,0,0,.2);color:#fff;}
+html.ap:not(.gl) .ord-badge[style*="#DBEAFE"]{color:#0058B8!important;}
+html.ap:not(.gl) .cash-btns .acc:disabled{background:rgba(118,118,128,.14);color:#77777D;}
+html.gl .ps-ib.on{color:#111;}
+html.ap:not(.gl) .bd-tabs button.on em{background:rgba(0,0,0,.2);color:#fff;}
 html.ap:not(.gl) .bd-row{border-top-color:rgba(60,60,67,.16);}
 html.ap:not(.gl) .bd-b{background:rgba(118,118,128,.12);color:#1D1D1F;}
-html.ap:not(.gl) .bd-b.call{background:#34C759;color:#fff;}
+html.ap:not(.gl) .bd-b.call{background:#1F9D45;color:#fff;}
 html.ap:not(.gl) .bd-b.wa{background:#E8F8EC;color:#248A3D;}
 html.ap:not(.gl) .bd-b.tg{background:#E6F5FC;color:#0071A4;}
 html.ap:not(.gl) .bd-b.bot{background:#E5F1FF;color:#007AFF;}

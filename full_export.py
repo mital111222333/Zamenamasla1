@@ -71,6 +71,7 @@ TEXT = {
         "next_km": "След. замена, км", "next_date": "След. замена, дата", "atf_next_km": "АКПП след., км",
         "atf_next_date": "АКПП след., дата", "service": "Услуга", "oil": "Масло", "filter": "Фильтр",
         "items": "Что сделано / продано", "total": "Сумма, сум", "cash": "Наличные", "card": "Карта",
+        "pay_how": "Чем оплатил", "day_svc": "Мелкие услуги за день",
         "discount": "Скидка", "on_debt": "В долг", "master": "Мастер", "notes": "Заметки",
         "category": "Категория", "product": "Товар", "qty": "Кол-во", "price": "Цена", "cost": "Закупка",
         "profit": "Прибыль", "bonus": "Бонус клиенту", "unit": "Ед.", "stock_main": "Остаток (основной)",
@@ -117,7 +118,9 @@ TEXT = {
         "next_km": "Keyingi almashtirish, km", "next_date": "Keyingi almashtirish, sana",
         "atf_next_km": "AKPP keyingi, km", "atf_next_date": "AKPP keyingi, sana", "service": "Xizmat",
         "oil": "Moy", "filter": "Filtr", "items": "Nima qilindi / sotildi", "total": "Summa, so'm",
-        "cash": "Naqd", "card": "Karta", "discount": "Chegirma", "on_debt": "Qarzga", "master": "Usta",
+        "cash": "Naqd", "card": "Karta", "pay_how": "Qanday to'ladi",
+        "day_svc": "Kunlik mayda xizmatlar", "discount": "Chegirma", "on_debt": "Qarzga",
+        "master": "Usta",
         "notes": "Izohlar", "category": "Kategoriya", "product": "Tovar", "qty": "Miqdori", "price": "Narxi",
         "cost": "Kelish narxi", "profit": "Foyda", "bonus": "Mijozga bonus", "unit": "O'lch.",
         "stock_main": "Qoldiq (asosiy)", "stock_shop": "Do'konda", "sell_price": "Sotish narxi",
@@ -154,6 +157,13 @@ TEXT = {
 
 def texts(lang: str) -> dict:
     return TEXT.get(lang) or TEXT["ru"]
+
+
+def service_label(service_type, lang: str) -> str:
+    """Название услуги для человека: у служебных записей в базе лежит код."""
+    L = texts(lang)
+    return {"used_oil": L["sh_used_oil"], "sale": L["walkin"], "day_svc": L["day_svc"]}.get(service_type or "",
+                                                                                        service_type or "")
 
 
 def money(n) -> str:
@@ -499,9 +509,7 @@ def build_workbook(data: dict, lang: str, hide_costs: bool, today: date = None) 
         plate = car.get("plate_number") or ""
         if plate == WALKIN:
             plate = L["walkin"]
-        svc = oc.get("service_type") or ""
-        if svc == "used_oil":
-            svc = L["sh_used_oil"]
+        svc = service_label(oc.get("service_type"), lang)
         master = staff.get(oc.get("master_id")) or staff.get(oc.get("employee_id")) or ""
         rows.append(brv(car.get("shop_id")) + [
             oc.get("change_date"), plate, " ".join(x for x in (car.get("car_brand"), car.get("car_model")) if x),
@@ -638,9 +646,10 @@ def build_workbook(data: dict, lang: str, hide_costs: bool, today: date = None) 
         cl = clients.get(car.get("client_id")) or {}
         rows.append([pay.get("paid_date") or pay.get("created_at"), p.get("debtor_name") or cl.get("full_name") or "",
                      car.get("plate_number") if car.get("plate_number") != WALKIN else L["walkin"], pay.get("amount"),
+                     L["card"] if pay.get("method") == "card" else L["cash"],
                      _st(pay.get("status"), lang), staff.get(pay.get("employee_id")) or ""])
     rows.sort(key=lambda x: str(x[0] or ""), reverse=True)
-    bk.sheet(L["sh_debt_pays"], [L["date"], L["name"], L["plate"], L["amount"], L["status"], L["who"]], rows,
+    bk.sheet(L["sh_debt_pays"], [L["date"], L["name"], L["plate"], L["amount"], L["pay_how"], L["status"], L["who"]], rows,
              money_cols=(L["amount"],), widths={L["name"]: 22})
 
     # --- Расходы
@@ -730,13 +739,16 @@ def build_workbook(data: dict, lang: str, hide_costs: bool, today: date = None) 
             sub = by_month.get((ym, sid)) or []
             money_rows = [oc for oc in sub if oc.get("cost") is not None]
             revenue = sum(oc["cost"] for oc in money_rows)
-            cnt = sum(1 for oc in money_rows if (oc.get("service_type") or "") != "used_oil")
+            visits = [oc for oc in money_rows if (oc.get("service_type") or "") != "used_oil"]
+            cnt = len(visits)
+            # средний чек — как в «Отчётах»: без отработки и без бесплатных визитов
+            avg = db._avg_check(sum(oc["cost"] for oc in visits), sum(1 for oc in visits if oc["cost"] > 0))
             cash = sum(oc.get("cash_amount") or 0 for oc in money_rows)
             card = sum(oc.get("card_amount") or 0 for oc in money_rows)
             new = new_month.get((ym, sid), 0)
             exp = exp_month.get((ym, sid), 0)
             line = ([ym] + ([sname(sid)] if multi else []) + [cnt, revenue, cash, card,
-                    round(revenue / cnt) if cnt else None, new, exp])
+                    avg or None, new, exp])
             if not hide_costs:
                 pb = db.get_profit_breakdown(sid, d_from, d_to)
                 line += [pb["goods_profit"], pb["services"], pb["profit"] - exp, pb["unpriced"] or None]
@@ -754,7 +766,7 @@ def build_workbook(data: dict, lang: str, hide_costs: bool, today: date = None) 
     for oc in changes:
         for it in _items(oc.get("items_json"), hide_costs):
             name = it.get("brand") or it.get("name") or ""
-            if not name:
+            if not name or it.get("own"):   # своё масло клиента точка не продавала
                 continue
             key = (_cat(it.get("key"), lang, it.get("name") or ""), name)
             a = agg.setdefault(key, {"n": 0, "qty": 0, "sum": 0, "profit": 0, "q30": 0, "s30": 0})

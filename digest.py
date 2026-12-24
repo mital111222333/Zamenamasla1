@@ -54,7 +54,9 @@ TEXT = {
         "eve_staff": "Кто работал: {list}",
         "eve_staff_item": "{name} — {count}",
         "eve_expenses": "Расходы за день: {sum} сум",
+        "eve_writeoffs": "Списано (долги, товар): {sum} сум",
         "eve_repaid": "Погасили долгов: {sum} сум",
+        "eve_repaid_card": " (из них картой {sum})",
         "eve_calls": "📞 Обзвон: звонков {n} · записались {booked} · не взяли {no} · отказались {refused}",
         "m_booked": "📅 Сегодня записаны: {n} {cars}",
         "t_no_calls": "Сегодня {n} {cars} ждали замену, а звонков не было. Откройте «База» → «Сегодня» — там кнопки «Позвонить» и WhatsApp.",
@@ -147,7 +149,9 @@ TEXT = {
         "eve_staff": "Kim ishladi: {list}",
         "eve_staff_item": "{name} — {count}",
         "eve_expenses": "Kunlik xarajatlar: {sum} so'm",
+        "eve_writeoffs": "Hisobdan chiqarildi (qarz, mahsulot): {sum} so'm",
         "eve_repaid": "Qarz to'landi: {sum} so'm",
+        "eve_repaid_card": " (shundan karta orqali {sum})",
         "eve_calls": "📞 Qo'ng'iroqlar: {n} ta · yozildi {booked} · javob bermadi {no} · rad etdi {refused}",
         "m_booked": "📅 Bugun yozilganlar: {n} {cars}",
         "t_no_calls": "Bugun {n} {cars} almashtirishni kutgan edi, lekin qo'ng'iroq qilinmadi. «Baza» → «Bugun»ni oching — u yerda «Qo'ng'iroq» va WhatsApp tugmalari bor.",
@@ -339,9 +343,11 @@ def render_evening(shop: dict, f: dict, lang: str) -> str:
         lines.append(T["eve_calls"].format(n=cs["calls"], booked=cs.get("booked", 0),
                                            no=cs.get("no_answer", 0), refused=cs.get("refused", 0)))
     if t["repaid"]:
-        lines.append(T["eve_repaid"].format(sum=money(t["repaid"])))
+        lines.append(_repaid_line(T, t))
     if t["expenses"]:
         lines.append(T["eve_expenses"].format(sum=money(t["expenses"])))
+    if t.get("writeoffs"):
+        lines.append(T["eve_writeoffs"].format(sum=money(t["writeoffs"])))
     dc = f.get("closing")
     if dc:
         lines.append(T["eve_closed_ok"].format(sum=money(dc["counted"])) if not dc["diff"]
@@ -412,6 +418,12 @@ def render_morning(shop: dict, f: dict, lang: str) -> str:
     return "\n".join(lines)
 
 
+def _repaid_line(T: dict, d: dict) -> str:
+    """«Погасили долгов: 300 000 сум (из них картой 100 000)» — картой в кассу не попадает."""
+    card = d.get("repaid_card") or 0
+    return T["eve_repaid"].format(sum=money(d["repaid"])) + (T["eve_repaid_card"].format(sum=money(card)) if card else "")
+
+
 def render_day_close(shop: dict, c: dict, lang: str, profit=None, branch_name: str = None) -> str:
     """Чек «Закрытие дня» для Telegram. profit=None — прибыль не показываем
     (чек филиала в его собственный чат: филиал прибыль не видит)."""
@@ -431,7 +443,7 @@ def render_day_close(shop: dict, c: dict, lang: str, profit=None, branch_name: s
     else:
         lines.append(T["dc_none"])
     if c["repaid"]:
-        lines.append(T["eve_repaid"].format(sum=money(c["repaid"])))
+        lines.append(_repaid_line(T, c))
     if c["expenses"]:
         lines.append(T["dc_exp_cash" if c["expenses_from_cash"] else "dc_exp_other"].format(sum=money(c["expenses"])))
     if c["suppliers"] and c["suppliers_from_cash"]:

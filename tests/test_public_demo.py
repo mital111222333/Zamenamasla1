@@ -90,3 +90,22 @@ def test_old_demo_session_goes_to_new_demo(env):
     env["head"] = env["dl"].build(days_head=2, days_branch=2)
     r = c.get("/")
     assert r.status_code == 302 and r.headers["Location"].endswith("/demo")
+
+
+def test_owner_returns_from_demo_to_own_account(env):
+    """Владелец показал демо со своего телефона — возвращается в свой аккаунт
+    без пароля; обычный посетитель после выхода попадает на «Вход»."""
+    c = env["webapp"].app.test_client()
+    assert c.post("/login", data={"username": "real_shop_demo_test", "password": "Zx9-real-shop"}).status_code == 302
+    assert c.get("/demo?lang=ru").status_code == 302
+    with c.session_transaction() as s:
+        assert s["demo"] and s["shop_id"] == env["head"] and s["back"]["shop_id"] == env["real"]
+    assert "/demo/exit" in c.get("/").get_data(as_text=True)
+    c.get("/demo?lang=ru")                                    # зашёл в демо ещё раз — свой аккаунт не потерян
+    assert c.get("/demo/exit").headers["Location"].endswith("/")
+    with c.session_transaction() as s:
+        assert s["shop_id"] == env["real"] and not s.get("demo") and "back" not in s
+    assert c.get("/api/me").status_code in (200, 404) and c.get("/").status_code == 200
+    guest = _enter(env)
+    assert "/demo/exit" not in guest.get("/").get_data(as_text=True)
+    assert guest.get("/demo/exit").headers["Location"].endswith("/login")

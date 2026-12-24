@@ -25,10 +25,19 @@ from webapp import (
 
 
 REG_CITIES = {
-    "ru": ["Андижан", "Асака", "Ханабад", "Шахрихан", "Фергана", "Маргилан", "Коканд", "Кувасай",
-           "Наманган", "Чуст", "Чартак", "Ташкент"],
-    "uz": ["Andijon", "Asaka", "Xonobod", "Shahrixon", "Farg'ona", "Marg'ilon", "Qo'qon", "Quvasoy",
-           "Namangan", "Chust", "Chortoq", "Toshkent"],
+    # весь Узбекистан: областные центры и крупные города (своё тоже можно вписать)
+    "ru": ["Андижан", "Асака", "Ханабад", "Шахрихан", "Фергана", "Маргилан", "Коканд", "Кувасай", "Кува", "Риштан",
+           "Наманган", "Чуст", "Чартак", "Касансай", "Учкурган",
+           "Ташкент", "Чирчик", "Ангрен", "Алмалык", "Янгиюль", "Бекабад", "Нурафшон",
+           "Самарканд", "Каттакурган", "Ургут", "Бухара", "Каган", "Гиждуван", "Навои", "Зарафшан", "Учкудук",
+           "Карши", "Шахрисабз", "Китаб", "Гузар", "Термез", "Денау", "Шурчи", "Джизак", "Гулистан", "Янгиер",
+           "Сырдарья", "Ургенч", "Хива", "Нукус", "Ходжейли", "Кунград", "Турткуль", "Беруни"],
+    "uz": ["Andijon", "Asaka", "Xonobod", "Shahrixon", "Farg'ona", "Marg'ilon", "Qo'qon", "Quvasoy", "Quva", "Rishton",
+           "Namangan", "Chust", "Chortoq", "Kosonsoy", "Uchqo'rg'on",
+           "Toshkent", "Chirchiq", "Angren", "Olmaliq", "Yangiyo'l", "Bekobod", "Nurafshon",
+           "Samarqand", "Kattaqo'rg'on", "Urgut", "Buxoro", "Kogon", "G'ijduvon", "Navoiy", "Zarafshon", "Uchquduq",
+           "Qarshi", "Shahrisabz", "Kitob", "G'uzor", "Termiz", "Denov", "Sho'rchi", "Jizzax", "Guliston", "Yangiyer",
+           "Sirdaryo", "Urganch", "Xiva", "Nukus", "Xo'jayli", "Qo'ng'irot", "To'rtko'l", "Beruniy"],
 }
 
 REGISTER_PAGE = """
@@ -58,7 +67,7 @@ REGISTER_PAGE = """
   input { width:100%; padding:11px; border-radius:8px; border:1px solid #2a2e37; background:#11141a; color:#fff; font-size:16px; }
   input:focus { outline:none; border-color:#3a86ff; }
   input.bad { border-color:#dc6f6f; }
-  .hint { font-size:12.5px; color:#8b93a3; margin-top:5px; line-height:1.45; }
+  .hint { font-size:12.5px; color:#667085; margin-top:5px; line-height:1.45; }
   .ferr { font-size:13px; color:#ff8a8a; margin-top:5px; display:none; }
   .ferr.on { display:block; }
   .row2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }

@@ -30,8 +30,10 @@ import help_content
 import glass_theme
 import apple_theme
 import theme_a3d
+import errors_uz
 import features
 import carhist  # пункт 3: честный пробег и «Продаю машину»
+import winback  # «Возврат клиентов»: обещанная ботом скидка
 import hashlib
 import security
 
@@ -279,6 +281,41 @@ def _strip_usd_cost(obj):
 
 
 @app.after_request
+def _remember_lang(resp):
+    """Язык точки запоминаем на устройстве: после выхода или окончания входа
+    страница «Вход» открывается на нём, а не всегда по-русски."""
+    lang = getattr(g, "lang", None)
+    if lang and not getattr(g, "demo", False) and not request.path.startswith("/api/") \
+            and request.cookies.get("ob_lang") != lang:
+        resp.set_cookie("ob_lang", lang, max_age=365 * 86400, httponly=True, samesite="Lax", secure=_COOKIE_SECURE)
+    return resp
+
+
+@app.after_request
+def _translate_error(resp):
+    """Точке с узбекским интерфейсом ошибки сервера — тоже на узбекском."""
+    if resp.status_code < 400 or resp.mimetype != "application/json" or resp.direct_passthrough:
+        return resp
+    if (getattr(g, "lang", None) or session.get("lang") or request.args.get("lang")) != "uz":
+        return resp
+    try:
+        data = json.loads(resp.get_data())
+    except ValueError:
+        return resp
+    text = errors_uz.ERR_UZ.get(data.get("error")) if isinstance(data, dict) else None
+    if text:
+        data["error"] = text
+        resp.set_data(json.dumps(data, ensure_ascii=False))
+    return resp
+
+
+@app.errorhandler(OverflowError)
+def _number_too_big(e):
+    """Слишком большое число в запросе — это ошибка ввода, а не поломка сервера."""
+    return jsonify({"ok": False, "error": "неверные данные"}), 400
+
+
+@app.after_request
 def _hide_usd_cost(resp):
     """Филиал и сотрудник не видят закупку — значит и закупку в $ тоже: из
     любого JSON-ответа для них убираем долларовую цену закупки товара."""
@@ -307,7 +344,11 @@ def _idem_after(resp):
         ent = _IDEM.get(key)
     if ent is None:
         return resp
-    if resp.status_code < 500 and resp.mimetype == "application/json" and not resp.direct_passthrough:
+    # «войдите заново», «подписка закончилась», «занято» — не ответ на саму запись:
+    # после входа или оплаты повтор с тем же ключом должен выполниться по-настоящему
+    if resp.status_code < 500 and resp.status_code not in (401, 402, 403, 409, 429) \
+            and resp.mimetype == "application/json" and not resp.direct_passthrough:
+        resp = _hide_usd_cost(resp)   # запоминаем уже без закупки в $ — ровно то, что ушло человеку
         ent["resp"] = (resp.get_data(), resp.status_code, resp.mimetype)
         ent["ts"] = time.time()
     else:
@@ -345,6 +386,25 @@ app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="None" i
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "")
 BOT_USERNAME = os.environ.get("BOT_USERNAME", "")
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
+class _PageCache(app.jinja_environment):
+    """Страница панели — это шаблон на 1,1 МБ. Flask разбирал его заново при
+    каждом открытии (больше половины всего времени ответа) — разбираем один
+    раз и держим готовым."""
+    _ready: dict = {}
+
+    def from_string(self, source, globals=None, template_class=None):
+        if globals is not None or template_class is not None or not isinstance(source, str):
+            return super().from_string(source, globals, template_class)
+        tpl = self._ready.get(source)
+        if tpl is None:
+            tpl = super().from_string(source)
+            if len(self._ready) >= 40:
+                self._ready.clear()
+            self._ready[source] = tpl
+        return tpl
+
+
+app.jinja_environment = _PageCache
 app.jinja_env.globals["tg_bot_username"] = BOT_USERNAME.lstrip("@")
 ADMIN_TELEGRAM_ID = os.environ.get("ADMIN_TELEGRAM_ID", "")
 
@@ -604,6 +664,25 @@ CAR_BRANDS = list(CAR_MODELS) + ["Другое"]
 SERVICE_TYPES = ["Замена масла", "Замена масла + фильтр", "Полное ТО", "Другое"]
 
 
+def _guest_lang() -> str:
+    """Язык посетителя без входа: из ссылки, из прошлого визита, из браузера."""
+    lang = request.args.get("lang") or request.cookies.get("ob_lang")
+    if lang in ("ru", "uz"):
+        return lang
+    return "uz" if (request.headers.get("Accept-Language") or "").lower().startswith("uz") else "ru"
+
+
+def _valid_days(*days) -> bool:
+    """Настоящие даты в виде ГГГГ-ММ-ДД: «2026-02-31» и мусор из адреса — нет."""
+    for d in days:
+        try:
+            if datetime.strptime(d, "%Y-%m-%d").strftime("%Y-%m-%d") != d:
+                return False
+        except (TypeError, ValueError):
+            return False
+    return True
+
+
 def _pw_fingerprint(password_hash) -> str:
     """Короткий отпечаток текущего пароля (хвост его хэша — сам пароль из
     него не восстановить). Хранится в сессии при входе; сменили пароль —
@@ -639,8 +718,10 @@ def login_required(view):
             return _auth_fail()
         shop = db.get_shop(session["shop_id"])
         if not shop or not shop["is_active"]:
-            was_demo = session.get("demo")
+            was_demo, back = session.get("demo"), session.get("back")
             session.clear()
+            if was_demo and back:
+                session.update(demo=True, back=back)   # свой аккаунт не теряем
             if was_demo and not request.path.startswith("/api/"):
                 return redirect("/demo")  # демо-сеть пересобрана ночью — входим в новую
             return _auth_fail()
@@ -769,7 +850,7 @@ def _client_link(token):
 
 LOGIN_PAGE = """
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="{{ lang or 'ru' }}">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -832,6 +913,11 @@ if ('serviceWorker' in navigator) {
   .forgot-link { display:block; width:auto; min-height:44px; margin:4px auto 0; color:var(--accent); font-size:15px; font-weight:500; background:none; border:none; cursor:pointer; padding:0 8px; }
   .forgot-link:active { transform:none; filter:none; opacity:.6; }
   .hint { font-size:13px; color:var(--l3); margin:-8px 4px 14px; }
+  .pw { position:relative; }
+  .pw input { padding-right:54px; }
+  .pw button { position:absolute; right:2px; top:2px; width:48px; min-height:46px; padding:0; border-radius:11px; background:none; color:var(--l3); display:flex; align-items:center; justify-content:center; }
+  .pw button svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  .pw button.on { color:var(--accent); }
   .reg-link { display:block; text-align:center; margin-top:6px; padding:14px; border-radius:12px; background:rgba(0,122,255,.1); color:var(--accent); font-size:16px; font-weight:600; text-decoration:none; }
   .app-link, .video-link { display:flex; align-items:center; justify-content:center; gap:10px; width:100%; max-width:380px; margin-top:14px; padding:14px 18px; border-radius:14px; background:var(--card); color:var(--label); font-size:15px; font-weight:500; text-decoration:none; box-shadow:0 1px 2px rgba(0,0,0,.04); }
   .video-link { margin-top:10px; }
@@ -849,10 +935,11 @@ if ('serviceWorker' in navigator) {
     <h1>{{ T.login_title }}</h1>
     {% if error %}<div class="error">{{ error }}</div>{% endif %}
     <input type="hidden" name="_lang" value="{{ lang }}">
-    <label>{{ T.login_username }}</label>
-    <input name="username" autofocus required>
-    <label>{{ T.login_password }}</label>
-    <input name="password" type="password" required>
+    <label for="lg_user">{{ T.login_username }}</label>
+    <input id="lg_user" name="username" value="{{ username or '' }}" {% if not username %}autofocus {% endif %}required autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username">
+    <label for="lg_pw">{{ T.login_password }}</label>
+    <div class="pw"><input id="lg_pw" name="password" type="password" required {% if username %}autofocus {% endif %}autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="current-password">
+      <button type="button" aria-label="{{ T.login_show_pw }}" title="{{ T.login_show_pw }}" onclick="togglePw(this)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
     <button type="submit">{{ T.login_button }}</button>
     <button type="button" class="forgot-link" onclick="showForgot()">{{ T.forgot_password_link }}</button>
     <a class="reg-link" href="/register?lang={{ lang }}">{{ T.reg_link_login }}</a>
@@ -866,24 +953,43 @@ if ('serviceWorker' in navigator) {
     <div id="forgotMsg"></div>
     <div id="forgotStep1">
       <label>{{ T.login_username }}</label>
-      <input id="forgot_username" autofocus>
+      <input id="forgot_username" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username">
       <p class="hint">{{ T.forgot_hint }}</p>
       <button type="button" onclick="requestResetCode()">{{ T.forgot_send_code }}</button>
     </div>
     <div id="forgotStep2" style="display:none;">
       <label>{{ T.forgot_code_label }}</label>
-      <input id="forgot_code" inputmode="numeric" maxlength="6">
+      <input id="forgot_code" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
       <label>{{ T.forgot_new_password }}</label>
-      <input id="forgot_new_password" type="password">
+      <div class="pw"><input id="forgot_new_password" type="password" autocomplete="new-password">
+        <button type="button" aria-label="{{ T.login_show_pw }}" title="{{ T.login_show_pw }}" onclick="togglePw(this)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
       <button type="button" onclick="confirmResetCode()">{{ T.forgot_save_btn }}</button>
     </div>
     <button type="button" class="forgot-link" onclick="hideForgot()">{{ T.forgot_back }}</button>
   </div>
 
   <script>
+    const LANG = {{ lang|tojson }}, NET_ERR = {{ T.dc_err_net|tojson }};
+    function togglePw(btn) {
+      const inp = btn.parentNode.querySelector('input'), show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      btn.classList.toggle('on', show);
+      inp.focus();
+    }
+    async function post(url, body) {   // без связи — понятное сообщение, а не «кнопка не работает»
+      try {
+        const res = await fetch(url + '?lang=' + LANG, {
+          method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
+        });
+        return await res.json();
+      } catch (e) { return { ok: false, error: NET_ERR }; }
+    }
     function showForgot() {
       document.getElementById('loginForm').style.display = 'none';
       document.getElementById('forgotBox').style.display = 'block';
+      const u = document.getElementById('forgot_username');
+      u.value = u.value || document.getElementById('lg_user').value.trim();
+      u.focus();
     }
     function hideForgot() {
       document.getElementById('forgotBox').style.display = 'none';
@@ -896,10 +1002,7 @@ if ('serviceWorker' in navigator) {
       const username = document.getElementById('forgot_username').value.trim();
       const msg = document.getElementById('forgotMsg');
       if (!username) return;
-      const res = await fetch('/api/forgot_password/request', {
-        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({username})
-      });
-      const data = await res.json();
+      const data = await post('/api/forgot_password/request', {username});
       if (data.ok) {
         msg.innerHTML = `<div class="ok-msg">{{ T.forgot_code_sent }}</div>`;
         document.getElementById('forgotStep1').style.display = 'none';
@@ -919,13 +1022,10 @@ if ('serviceWorker' in navigator) {
       const code = document.getElementById('forgot_code').value.trim();
       const new_password = document.getElementById('forgot_new_password').value;
       const msg = document.getElementById('forgotMsg');
-      const res = await fetch('/api/forgot_password/confirm', {
-        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({username, code, new_password})
-      });
-      const data = await res.json();
+      const data = await post('/api/forgot_password/confirm', {username, code, new_password});
       if (data.ok) {
         msg.innerHTML = `<div class="ok-msg">{{ T.forgot_success }}</div>`;
-        setTimeout(() => { window.location.href = '/login'; }, 1800);
+        setTimeout(() => { window.location.href = '/login?lang=' + LANG; }, 1800);
       } else {
         showMsg('error', data.error);
       }
@@ -1067,7 +1167,7 @@ PASSPORT_PAGE = """
 
   <div class="btns">
     <button class="btn" onclick="share()">↗ {{ T.pp_share }}</button>
-    {% if not sale %}<a class="btn ghost" href="{{ request.path }}/pdf">PDF</a>{% endif %}
+    {% if not sale %}<a class="btn ghost" href="{{ request.path }}/pdf?lang={{ lang }}">PDF</a>{% endif %}
   </div>
   <div class="foot muted">{{ T.pp_footer }}<br><b style="color:#fff;">oilbook.uz</b></div>
 </div>
@@ -1094,11 +1194,8 @@ def public_passport(token):
     госномеру во всех точках OilBook, с суммами, которые он платил."""
     car, history, stats = db.passport_full(token)
     if not car:
-        return "Паспорт не найден", 404
-    lang = request.args.get("lang")
-    if lang not in ("ru", "uz"):
-        shop = db.get_shop(car["shop_id"]) if car.get("shop_id") else None
-        lang = ((shop or {}).get("language") or "ru")
+        return i18n.t("pp_not_found", _passport_lang()), 404
+    lang = _passport_lang(car)
     texts = {k: v for k, v in i18n.get_texts(lang).items() if k.startswith("pp_")}
     km = carhist.verdict(car["plate_number"]) if carhist.enabled_for_shop_id(car.get("shop_id")) else None
     return render_template_string(PASSPORT_PAGE, car=car, history=history, stats=stats, lang=lang, T=texts, km=km,
@@ -1112,10 +1209,10 @@ def public_sale_passport(token):
     сколько он выбрал, и её можно отключить."""
     link = carhist.open_sale_link(token)
     if not link or not link.get("passport_token"):
-        return "Ссылка не найдена или больше не действует", 404
+        return i18n.t("pp_link_gone", _passport_lang()), 404
     car, history, stats = db.passport_full(link["passport_token"])
     if not car:
-        return "Ссылка не найдена или больше не действует", 404
+        return i18n.t("pp_link_gone", _passport_lang()), 404
     if not link["show_owner"]:
         car["owner_name"] = None
     if not link["show_costs"]:
@@ -1124,10 +1221,7 @@ def public_sale_passport(token):
             h["discount_amount"] = 0
             for it in h.get("lines") or []:
                 it["total"] = None
-    lang = request.args.get("lang")
-    if lang not in ("ru", "uz"):
-        shop = db.get_shop(car["shop_id"]) if car.get("shop_id") else None
-        lang = ((shop or {}).get("language") or "ru")
+    lang = _passport_lang(car)
     texts = {k: v for k, v in i18n.get_texts(lang).items() if k.startswith("pp_")}
     return render_template_string(PASSPORT_PAGE, car=car, history=history, stats=stats, lang=lang, T=texts,
                                   km=carhist.verdict(car["plate_number"]), sale=link)
@@ -1146,18 +1240,23 @@ def _register_pdf_fonts():
     pdfmetrics.registerFont(TTFont("DejaVuSans-Bold", os.path.join(base_dir, "fonts", "DejaVuSans-Bold.ttf")))
 
 
-def _generate_passport_pdf(car, history, output_path):
-    """Строит PDF сервисного паспорта — та же информация, что на публичной
-    странице, но в виде файла, который можно скачать и переслать."""
+def _generate_passport_pdf(car, history, stats, T, output_path):
+    """PDF сервисного паспорта — та же история, что на публичной странице
+    (по всем точкам OilBook), на том же языке, файлом для пересылки."""
+    from xml.sax.saxutils import escape as esc   # «Иванов & <сын>» — текст, а не разметка PDF
     from reportlab.lib.pagesizes import A4
     from reportlab.lib import colors
     from reportlab.lib.units import mm
-    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Table, TableStyle
     from reportlab.lib.styles import ParagraphStyle
+
+    def num(v):
+        return f"{int(round(v)):,}".replace(",", " ")
 
     _register_pdf_fonts()
     doc = SimpleDocTemplate(output_path, pagesize=A4, topMargin=18 * mm, bottomMargin=18 * mm,
-                             leftMargin=18 * mm, rightMargin=18 * mm)
+                             leftMargin=18 * mm, rightMargin=18 * mm,
+                             title=f"{T['pp_title']} — {car['plate_number']}", author="OilBook")
     styles = {
         "title": ParagraphStyle("title", fontName="DejaVuSans-Bold", fontSize=20, leading=26, spaceAfter=8),
         "sub": ParagraphStyle("sub", fontName="DejaVuSans", fontSize=12, textColor=colors.HexColor("#6B7280"), spaceAfter=14),
@@ -1169,39 +1268,42 @@ def _generate_passport_pdf(car, history, output_path):
         "footer": ParagraphStyle("footer", fontName="DejaVuSans", fontSize=8, textColor=colors.HexColor("#9AA3B2"), spaceBefore=16),
     }
     story = [
-        Paragraph(f"✓ Сервисный паспорт — {car['plate_number']}", styles["title"]),
-        Paragraph(f"{car.get('car_brand') or ''} {car.get('car_model') or ''}".strip() or "—", styles["sub"]),
-        Paragraph("ВЛАДЕЛЕЦ", styles["label"]),
-        Paragraph(car.get("owner_name") or "—", styles["value"]),
-        Paragraph("ОБСЛУЖИВАЕТСЯ В", styles["label"]),
-        Paragraph(car.get("shop_name") or "—", styles["value"]),
-        Paragraph(f"История обслуживания ({len(history)})", styles["hist_title"]),
+        Paragraph(f"✓ {esc(T['pp_title'])} — {esc(car['plate_number'])}", styles["title"]),
+        Paragraph(esc(f"{car.get('car_brand') or ''} {car.get('car_model') or ''}".strip()) or "—", styles["sub"]),
     ]
+    summary = [(T["pp_owner"], car.get("owner_name")), (T["pp_since"], stats.get("since")),
+               (T["pp_km_check"], f"{num(stats['last_km'])} {T['pp_km_unit']}"
+                + (f" · {T['pp_km_ok']}" if stats.get("km_ok") else "") if stats.get("last_km") else None),
+               (T["pp_on_time"].capitalize(), f"{stats['on_time']}%" if stats.get("on_time") is not None else None)]
+    for label, value in summary:
+        if value:
+            story += [Paragraph(esc(label), styles["label"]), Paragraph(esc(value), styles["value"])]
+    story.append(Paragraph(f"{esc(T['pp_history'])} ({len(history)})", styles["hist_title"]))
     if history:
-        rows = [[Paragraph("Дата", styles["cell_bold"]), Paragraph("Пробег", styles["cell_bold"]),
-                 Paragraph("Услуга / состав", styles["cell_bold"]), Paragraph("Стоимость", styles["cell_bold"])]]
+        rows = [[Paragraph(esc(T[k]), styles["cell_bold"])
+                 for k in ("pp_col_date", "pp_km_check", "pp_col_service", "pp_col_sum")]]
         for h in history:
-            desc = h.get("service_type") or "Замена масла"
-            if h.get("items_json"):
-                try:
-                    items = json.loads(h["items_json"])
-                    desc += "<br/>" + "<br/>".join(
-                        f"• {it.get('name', '')}" + (f" ({it['brand']})" if it.get("brand") else "")
-                        for it in items
-                    )
-                    if h.get("discount_amount"):
-                        desc += "<br/>• Скидка −" + f"{int(h['discount_amount']):,}".replace(",", " ") + " сум"
-                except (TypeError, ValueError):
-                    pass
-            mileage = f"{h['mileage']:,}".replace(",", " ") + " км" if h.get("mileage") else "—"
-            cost = f"{h['cost']:,}".replace(",", " ") + " сум" if h.get("cost") else "—"
+            lines = []
+            for it in h.get("lines") or []:
+                line = it["name"] + (f" — {it['brand']}" if it.get("brand") and it["brand"] != it["name"] else "")
+                if it.get("qty") and it["qty"] != 1:
+                    line += f" × {it['qty']:g}".replace(".", ",") + (f" {T['pp_l']}" if it.get("unit") == "l" else "")
+                lines.append("• " + esc(line))
+            if not lines:
+                lines.append(esc(h.get("service_type") or "") + (f" — {esc(h['oil_brand'])}" if h.get("oil_brand") else "")
+                             + (f", {esc(T['pp_filter'])}" if h.get("filter_changed") else ""))
+            if h.get("discount_amount"):
+                lines.append(f"• {esc(T['pp_discount'])} −{num(h['discount_amount'])} {esc(T['pp_sum'])}")
+            place = " · ".join(x for x in (h.get("shop_name"), h.get("shop_address")) if x)
+            if place:
+                lines.append(f'<font color="#8A93A6">{esc(place)}</font>')
             rows.append([
-                Paragraph(h["change_date"], styles["cell"]),
-                Paragraph(mileage, styles["cell"]),
-                Paragraph(desc, styles["cell"]),
-                Paragraph(cost, styles["cell"]),
+                Paragraph(esc(h.get("date_fmt") or "—"), styles["cell"]),
+                Paragraph(f"{num(h['mileage'])} {esc(T['pp_km_unit'])}" if h.get("mileage") else "—", styles["cell"]),
+                Paragraph("<br/>".join(lines), styles["cell"]),
+                Paragraph(f"{num(h['cost'])} {esc(T['pp_sum'])}" if h.get("cost") else "—", styles["cell"]),
             ])
-        table = Table(rows, colWidths=[24 * mm, 24 * mm, 82 * mm, 30 * mm])
+        table = Table(rows, colWidths=[24 * mm, 26 * mm, 92 * mm, 32 * mm], repeatRows=1)
         table.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#F1F4F9")),
             ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#E5E9F0")),
@@ -1211,21 +1313,28 @@ def _generate_passport_pdf(car, history, output_path):
         ]))
         story.append(table)
     else:
-        story.append(Paragraph("Записей пока нет.", styles["cell"]))
-    story.append(Paragraph(
-        f"Подтверждённая история обслуживания. Данные предоставлены точкой «{car.get('shop_name') or ''}» "
-        f"через платформу учёта замены масла.", styles["footer"]
-    ))
+        story.append(Paragraph(esc(T["pp_empty"]), styles["cell"]))
+    story.append(Paragraph(f"{esc(T['pp_footer'])} oilbook.uz", styles["footer"]))
     doc.build(story)
+
+
+def _passport_lang(car=None) -> str:
+    """Язык страницы паспорта: из ссылки, иначе — язык точки машины."""
+    lang = request.args.get("lang")
+    if lang in ("ru", "uz"):
+        return lang
+    shop = db.get_shop(car["shop_id"]) if car and car.get("shop_id") else None
+    return (shop or {}).get("language") or _guest_lang()
 
 
 @app.route("/passport/<token>/pdf")
 def public_passport_pdf(token):
     """Скачивание сервисного паспорта в виде PDF — та же публичная ссылка,
     без входа в систему."""
-    car, history = db.get_car_by_passport_token(token)
+    car, history, stats = db.passport_full(token)
     if not car:
-        return "Паспорт не найден", 404
+        return i18n.t("pp_not_found", _passport_lang()), 404
+    texts = i18n.get_texts(_passport_lang(car))
     import tempfile
     fd, output_path = tempfile.mkstemp(prefix="passport_", suffix=".pdf")
     os.close(fd)
@@ -1233,7 +1342,7 @@ def public_passport_pdf(token):
     # только ASCII — иначе сервер падал с ошибкой 500. Настоящее имя — в filename*
     filename = f"passport_{car['plate_number']}.pdf"
     try:
-        _generate_passport_pdf(car, history, output_path)
+        _generate_passport_pdf(car, history, stats, texts, output_path)
         with open(output_path, "rb") as f:
             body = f.read()
         return Response(
@@ -1377,9 +1486,10 @@ def _login_failed(key):
 @app.route("/login", methods=["GET", "POST"])
 def login_page():
     error = None
-    lang = request.form.get("_lang") or request.args.get("lang")
+    lang = request.form.get("_lang")
     if lang not in ("ru", "uz"):
-        lang = "ru"
+        lang = _guest_lang()
+    username = ""
     if request.method == "POST":
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
@@ -1390,7 +1500,7 @@ def login_page():
                                    path="/login")
             T = i18n.get_texts(lang)
             return render_template_string(LOGIN_PAGE, error=i18n.t("login_too_many", lang), T=T, lang=lang,
-                                          other_lang="uz" if lang == "ru" else "ru"), 429
+                                          username=username[:64], other_lang="uz" if lang == "ru" else "ru"), 429
         shop = db.authenticate_shop(username, password)
         if shop:
             session.clear()
@@ -1435,7 +1545,8 @@ def login_page():
         security.log_event("login_failed", security.LOW, ip=fail_key[0], username=username[:64], path="/login")
         error = i18n.t("login_error", lang)
     T = i18n.get_texts(lang)
-    return render_template_string(LOGIN_PAGE, error=error, T=T, lang=lang, other_lang="uz" if lang == "ru" else "ru")
+    return render_template_string(LOGIN_PAGE, error=error, T=T, lang=lang, username=username[:64],
+                                  other_lang="uz" if lang == "ru" else "ru")
 
 
 # Лимит на отправку кодов восстановления: без него можно было заспамить
@@ -1612,7 +1723,7 @@ if ('serviceWorker' in navigator) {
   .result img { width:44px; height:44px; border-radius:11px; flex:none; }
 
   .qr { display:flex; gap:16px; align-items:center; }
-  .qr img { width:132px; height:132px; border-radius:12px; border:1px solid #E2E8F0; padding:6px; background:#fff; flex:none; }
+  .qr img, .qr svg { width:132px; height:132px; border-radius:12px; border:1px solid #E2E8F0; padding:6px; background:#fff; flex:none; }
   .qr p { margin:0; font-size:14px; color:#475569; line-height:1.5; }
   .qr .url { display:block; margin-top:8px; font-weight:700; color:#0F172A; word-break:break-all; }
 
@@ -1678,7 +1789,7 @@ if ('serviceWorker' in navigator) {
   <div class="card state" id="stDesktop">
     <h2>{{ T.inst_qr_title }}</h2>
     <div class="qr">
-      <img src="https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=0&data={{ page_url|urlencode }}" alt="QR">
+      {{ page_qr|safe }}
       <p>{{ T.inst_qr_text }}<span class="url">{{ page_url_short }}</span></p>
     </div>
   </div>
@@ -1867,7 +1978,7 @@ def app_install_page():
     return render_template_string(
         APP_PAGE, T=T, lang=lang, other_lang="uz" if lang == "ru" else "ru",
         page_url=page_url, page_url_short=page_url.split("://", 1)[-1],
-        page_origin=origin, js_texts=js_texts,
+        page_origin=origin, js_texts=js_texts, page_qr=carhist.qr_svg(page_url),
     )
 
 
@@ -1988,6 +2099,7 @@ def index():
         net_v2=_ff["net_stats_v2"] and not g.is_employee and not g.is_branch,
         demo_tg=(demo_routes.TELEGRAM_CONTACT if (shop and shop.get("is_demo")) else ""),
         demo_session=bool(getattr(g, "demo", False)),
+        demo_back=bool(session.get("demo") and session.get("back")),
         quick_sale=_ff["add_steps"] and bool(shop and shop.get("warehouse_enabled")),
         tips_on=_tips_on,
         tips_show=_tips_on and bool(shop.get("start_tips")),
@@ -2831,7 +2943,7 @@ def api_history(plate):
             km_base = {"km": b["km"], "date": b["date"], "own": b["shop_id"] == g.shop_id,
                        "shop": None if b["shop_id"] == g.shop_id else b["shop"]}
     return jsonify({"car": car, "history": history, "cross_history": cross_history, "owner_cars": owner_cars,
-                    "km_base": km_base})
+                    "km_base": km_base, "promo": winback.promo_for(car["id"]) if car else None})
 
 
 @app.route("/api/passport/send_tg/<plate>", methods=["POST"])
@@ -3002,6 +3114,11 @@ def api_update_car(plate):
     if not new_plate or not owner_name:
         return jsonify({"ok": False, "error": "госномер и имя обязательны"}), 400
     with db.WRITE_LOCK:
+        car = db.find_car(g.shop_id, plate)
+        twin = db.find_car(g.shop_id, new_plate)
+        if not car or (twin and twin["id"] != car["id"]):
+            # проверяем до смены владельца: иначе владелец уже поменялся, а номер — нет
+            return jsonify({"ok": False, "error": "машина не найдена, или новый госномер уже занят другой машиной"}), 400
         if data.get("new_owner"):
             # машину продали — переводим на нового владельца, история остаётся
             res = db.change_car_owner(g.shop_id, plate, owner_name, owner_phone)
@@ -3038,35 +3155,52 @@ def api_action_log():
     return jsonify({"ok": True, "log": db.list_action_log(g.shop_id)})
 
 
-def _send_service_receipt(shop, plate, items, cash_amount, card_amount, next_date, discount=0):
-    """Присылает клиенту чек в Telegram сразу после внесения замены — что
-    залили, сколько стоило, когда следующая. Отдельно от напоминания о
-    следующей замене (то приходит позже, ближе к сроку). Молча ничего не
-    делает, если клиент не привязан к боту — это не должно мешать
-    основному сохранению записи."""
-    telegram_id = shop.get("_receipt_telegram_id")
-    if not telegram_id:
-        return
-    total = sum((it.get("total") or 0) for it in (items or []))
-    lang = shop.get("language") or "ru"
-    lines = "\n".join(
-        f"• {it.get('name', '')}"
-        + (f" ({it['brand']})" if it.get("brand") else "")
-        + (f" — {it['qty']} {i18n.t('liters_ph', lang)}" if it.get("qty") and it.get("qty") != 1 else "")
-        + f": {int(it.get('total') or 0):,}".replace(",", " ")
-        for it in (items or [])
-    )
-    if discount:
-        total -= discount
-        lines += "\n" + i18n.t("bot_receipt_discount", lang, amount=f"{int(discount):,}".replace(",", " "))
-    text = i18n.t(
-        "bot_service_receipt", lang,
-        plate=plate, shop=shop.get("shop_name") or shop.get("username") or "",
-        items=lines or "—", total=f"{total:,}".replace(",", " "),
-        cash=f"{(cash_amount or 0):,}".replace(",", " "), card=f"{(card_amount or 0):,}".replace(",", " "),
-        next_date=next_date or "—",
-    )
-    _send_telegram_message(telegram_id, text)
+def service_receipt_text(shop, rec, lang) -> str:
+    """Чек для клиента по СОХРАНЁННОЙ записи (а не по тому, что прислал браузер):
+    оплата, долг и скидка — ровно как в учёте точки."""
+    def money(v):
+        return f"{int(round(v or 0)):,}".replace(",", " ")
+
+    def when(day, km):
+        try:
+            day = datetime.strptime(str(day)[:10], "%Y-%m-%d").strftime("%d.%m.%Y") if day else ""
+        except ValueError:
+            day = ""
+        return " · ".join(x for x in (day, f"{money(km)} {i18n.t('km_short', lang)}" if km else "") if x)
+
+    try:
+        items = json.loads(rec.get("items_json") or "[]") or []
+    except (TypeError, ValueError):
+        items = []
+    lines = []
+    for it in items:
+        qty = it.get("qty") or 0
+        unit = i18n.t("unit_l" if str(it.get("key") or "").startswith("fluid_") or it.get("unit") == "l" else "unit_pc", lang)
+        free = it.get("bonus") or it.get("own") or not (it.get("total") or 0)
+        lines.append(f"• {it.get('name', '')}" + (f" ({it['brand']})" if it.get("brand") else "")
+                     + (f" — {str(round(qty, 2)).removesuffix('.0').replace('.', ',')} {unit}" if qty and qty != 1 else "")
+                     + ": " + (i18n.t("bot_receipt_free", lang) if free else money(it.get("total"))))
+    if rec.get("discount_amount"):
+        lines.append(i18n.t("bot_receipt_discount", lang, amount=money(rec["discount_amount"])))
+    cost, cash, card = rec.get("cost") or 0, rec.get("cash_amount") or 0, rec.get("card_amount") or 0
+    paid = [i18n.t(k, lang, amount=money(v)) for k, v in
+            (("bot_receipt_cash", cash), ("bot_receipt_card", card), ("bot_receipt_debt", cost - cash - card)) if v > 0]
+    nxt = [i18n.t(k, lang, when=w) for k, w in
+           (("bot_receipt_next", when(rec.get("next_change_date"), rec.get("next_mileage"))),
+            ("bot_receipt_next_atf", when(rec.get("atf_next_date"), rec.get("atf_next_mileage")))) if w]
+    return i18n.t("bot_service_receipt", lang, plate=rec.get("plate_number") or "",
+                  shop=shop.get("shop_name") or shop.get("username") or "", items="\n".join(lines) or "—",
+                  total=money(cost), paid=" · ".join(paid), next="\n\n" + "\n".join(nxt) if nxt else "")
+
+
+def _send_service_receipt(shop, oc_id: int, telegram_id) -> None:
+    """Чек клиенту в Telegram вскоре после замены — что залили, сколько стоило,
+    когда следующая. На языке клиента (его выбор в боте)."""
+    rec = db.get_oil_change_for_shop(oc_id, shop["id"])
+    if not rec or not telegram_id:
+        return  # запись успели отменить — чека нет
+    lang = db.client_lang_by_telegram(telegram_id) or shop.get("language") or "ru"
+    _send_telegram_message(telegram_id, service_receipt_text(shop, rec, lang))
 
 
 @app.route("/api/add", methods=["POST"])
@@ -3075,6 +3209,8 @@ def api_add():
     data = request.get_json(force=True)
     try:
         plate = data["plate"]
+        if db.normalize_plate(plate) in ("", db.WALKIN_PLATE):
+            return jsonify({"ok": False, "error": g.T["msg_fill_required"]}), 400
         owner_name = data["owner_name"]
         owner_phone = data.get("owner_phone") or None
         car_brand = data.get("car_brand") or None
@@ -3085,6 +3221,7 @@ def api_add():
         # проверяем позиции ДО того, как создадим клиента/машину — иначе при
         # ошибке в позициях остались бы пустые записи
         items = db.sanitize_items(data.get("items") or [])
+        db.check_items(items, g.shop_id)
         # срок моторного масла (если его в этом визите нет — сервер сохранит
         # прежнее напоминание) и масла АКПП — у каждого свой
         interval_value = int(data.get("interval_value") or 0)
@@ -3156,8 +3293,6 @@ def api_add():
                 allow_debt=debt_amount > 0, discount=discount, discount_pct=discount_pct,
                 employee_id=g.employee_id, master_id=_master_arg(data.get("master_id")), atf=atf
             )
-            _saved_rec = db.get_oil_change_for_shop(oc_id, g.shop_id) or {}
-            saved_discount = _saved_rec.get("discount_amount") or 0
             if debt_amount > 0:
                 # сумму долга считает сервер: сумма замены − нал − карта (раньше
                 # бралась из браузера и могла не совпасть с самой записью)
@@ -3188,7 +3323,7 @@ def api_add():
 
         # с этого места замена УЖЕ сохранена — что бы дальше ни случилось,
         # человеку нельзя показывать «ошибку» (он нажмёт ещё раз и будет дубль)
-        link = None
+        link, client_tg = None, False
         try:
             car_after, _ = db.get_car_history(g.shop_id, plate)
             if car_after and not car_after["telegram_id"]:
@@ -3196,22 +3331,20 @@ def api_add():
             elif car_after and car_after["telegram_id"]:
                 shop = db.get_shop(g.shop_id)
                 if shop:
-                    shop["_receipt_telegram_id"] = car_after["telegram_id"]
+                    client_tg = True
                     # чек в Telegram — в фоне: не задерживаем ответ и не держим запрос
-                    def _bg_receipt(shop=shop, plate=plate, items=items, cash=cash_amount, card=card_amount, nd=next_date, oc=oc_id, sid=g.shop_id, disc=saved_discount):
+                    def _bg_receipt(shop=shop, oc=oc_id, tg=car_after["telegram_id"]):
                         try:
                             # 12 с ждём: мастер может нажать «Отменить» на экране
                             # «Сохранено» — тогда чек клиенту не уходит
                             time.sleep(12)
-                            if not db.get_oil_change_for_shop(oc, sid):
-                                return
-                            _send_service_receipt(shop, plate, items, cash, card, nd, disc)
+                            _send_service_receipt(shop, oc, tg)
                         except Exception as ex:
                             logger.warning(f"чек не отправлен: {ex}")
                     threading.Thread(target=_bg_receipt, daemon=True).start()
         except Exception as e:
             logger.warning(f"после сохранения замены: {e}")
-        result = {"ok": True, "next_date": next_date, "client_link": link, "oc_id": oc_id}
+        result = {"ok": True, "next_date": next_date, "client_link": link, "oc_id": oc_id, "client_tg": client_tg}
         try:
             db.save_add_token_result(g.shop_id, add_token, result)
         except Exception as e:
@@ -3225,6 +3358,20 @@ def api_add():
 @login_required
 def api_list_debts():
     return jsonify(db.get_active_debts(g.shop_id))
+
+
+@app.route("/api/qr.svg")
+@login_required
+def api_qr_svg():
+    """QR-код ссылки рисуем сами. Раньше ссылка клиента (личный ключ к его
+    карточке) уходила на чужой сайт, и без него код просто не показывался."""
+    link = request.args.get("d") or ""
+    if not re.match(r"^https?://", link) or len(link) > 500:
+        return jsonify({"ok": False, "error": "неверные данные"}), 400
+    svg = carhist.qr_svg(link)
+    if not svg:
+        return jsonify({"ok": False, "error": "недоступно"}), 503
+    return Response(svg, mimetype="image/svg+xml", headers={"Cache-Control": "private, max-age=86400"})
 
 
 @app.route("/api/debts/overview")
@@ -3259,11 +3406,7 @@ def api_dashboard():
         result["net_profit"] = db.get_net_profit_30d(g.shop_id)
     shop = db.get_shop(g.shop_id)
     if shop and shop.get("warehouse_enabled") and not g.is_employee:
-        low_stock = db.get_low_stock_products(g.shop_id)
-        if g.is_branch:
-            for p in low_stock:
-                p.pop("purchase_price", None)
-        result["low_stock"] = low_stock
+        result["low_stock"] = db.get_low_stock_products(g.shop_id)
     return jsonify(result)
 
 
@@ -3300,6 +3443,19 @@ def api_list_expenses():
     return jsonify(db.get_expenses(g.shop_id, date_from, date_to))
 
 
+def _expense_day(value):
+    """Дата расхода: пусто — сегодня; кривая или будущая — None (такая запись
+    терялась бы из отчётов или портила прибыль за сегодня)."""
+    today = datetime.now().strftime("%Y-%m-%d")
+    if value in (None, ""):
+        return today
+    try:
+        day = datetime.strptime(str(value)[:10], "%Y-%m-%d").strftime("%Y-%m-%d")
+    except ValueError:
+        return None
+    return day if day <= today else None
+
+
 @app.route("/api/expenses", methods=["POST"])
 @login_required
 @employee_blocked
@@ -3315,7 +3471,10 @@ def api_log_expense():
         return jsonify({"ok": False, "error": "укажите положительную сумму"}), 400
     if not category:
         return jsonify({"ok": False, "error": "укажите категорию"}), 400
-    db.log_expense(g.shop_id, category, name, amount, data.get("expense_date"))
+    day = _expense_day(data.get("expense_date"))
+    if not day:
+        return jsonify({"ok": False, "error": g.T["expense_err_date"]}), 400
+    db.log_expense(g.shop_id, category, name, amount, day)
     return jsonify({"ok": True})
 
 
@@ -3334,8 +3493,9 @@ def api_update_expense(entry_id):
         return jsonify({"ok": False, "error": "укажите положительную сумму"}), 400
     if not category:
         return jsonify({"ok": False, "error": "укажите категорию"}), 400
-    from datetime import datetime as _dt
-    expense_date = data.get("expense_date") or _dt.now().strftime("%Y-%m-%d")
+    expense_date = _expense_day(data.get("expense_date"))
+    if not expense_date:
+        return jsonify({"ok": False, "error": g.T["expense_err_date"]}), 400
     ok = db.update_expense_entry(entry_id, g.shop_id, category, name, amount, expense_date)
     if not ok:
         return jsonify({"ok": False, "error": "запись не найдена"}), 404
@@ -3420,7 +3580,7 @@ def api_pay_debt(plan_id):
     if paid_day > today or g.is_employee:
         paid_day = today
     plan = db.log_installment_payment(plan_id, g.shop_id, amount, paid_day.strftime("%Y-%m-%d"),
-                                      employee_id=g.employee_id)
+                                      employee_id=g.employee_id, method=str(data.get("method") or "cash"))
     if not plan:
         return jsonify({"ok": False, "error": "долг не найден"}), 404
     if plan.get("error") == "overpay":
@@ -3560,7 +3720,7 @@ def api_aggregated_stats_range():
     'Все филиалы', как и у собственной статистики."""
     date_from = request.args.get("from", "")
     date_to = request.args.get("to", "")
-    if not re.match(r"^\d{4}-\d{2}-\d{2}$", date_from) or not re.match(r"^\d{4}-\d{2}-\d{2}$", date_to):
+    if not _valid_days(date_from, date_to):
         return jsonify({"ok": False, "error": "invalid date"}), 400
     return jsonify({
         "ok": True,
@@ -3638,7 +3798,7 @@ def api_stats_brands():
     """Топ-10 брендов по каждой категории (масла, антифриз, фильтры...) за период."""
     date_from = request.args.get("from", "")
     date_to = request.args.get("to", "")
-    if not re.match(r"^\d{4}-\d{2}-\d{2}$", date_from) or not re.match(r"^\d{4}-\d{2}-\d{2}$", date_to):
+    if not _valid_days(date_from, date_to):
         return jsonify({"ok": False, "error": "invalid date"}), 400
     scope = request.args.get("scope", "")
     if scope:
@@ -3699,7 +3859,7 @@ def api_network_compare():
 def api_stats_range():
     date_from = request.args.get("from", "")
     date_to = request.args.get("to", "")
-    if not re.match(r"^\d{4}-\d{2}-\d{2}$", date_from) or not re.match(r"^\d{4}-\d{2}-\d{2}$", date_to):
+    if not _valid_days(date_from, date_to):
         return jsonify({"ok": False, "error": "invalid date"}), 400
     result = db.get_revenue_range(g.shop_id, date_from, date_to)
     result["ok"] = True
@@ -3785,7 +3945,7 @@ def api_stats_directions():
     продаж, без закупки — можно и филиалу."""
     date_from = request.args.get("from", "")
     date_to = request.args.get("to", "")
-    if not re.match(r"^\d{4}-\d{2}-\d{2}$", date_from) or not re.match(r"^\d{4}-\d{2}-\d{2}$", date_to):
+    if not _valid_days(date_from, date_to):
         return jsonify({"ok": False, "error": "invalid date"}), 400
     return jsonify({"ok": True, "dirs": db.get_direction_range(g.shop_id, date_from, date_to)})
 
@@ -3948,17 +4108,20 @@ def api_create_product():
             unit = "pc" if data.get("unit") == "pc" else "l"
         else:
             unit = "pc" if category.startswith("filter_") else "l"
-        sell_price = int(data["sell_price"]) if data.get("sell_price") not in (None, "") else None
-        purchase_price = int(data["purchase_price"]) if data.get("purchase_price") not in (None, "") else None
+        sell_price = _money_or_none(data.get("sell_price"))
+        purchase_price = _money_or_none(data.get("purchase_price"))
         if g.is_branch:
             purchase_price = None  # филиал не вписывает цену закупки — это делает только главный аккаунт
         initial_stock = float(data["initial_stock"]) if data.get("initial_stock") not in (None, "") else 0
         purchase_currency = "USD" if data.get("purchase_currency") == "USD" and not g.is_branch else None
         purchase_usd = float(data["purchase_usd"]) if purchase_currency and data.get("purchase_usd") not in (None, "") else None
-        if purchase_usd is not None and purchase_usd < 0:
-            raise ValueError("bad price")
-    except (KeyError, ValueError, TypeError) as e:
-        return jsonify({"ok": False, "error": str(e)}), 400
+        if (purchase_usd is not None and not 0 <= purchase_usd < 10 ** 7) or not 0 <= initial_stock < 10 ** 7:
+            raise ValueError
+    except (KeyError, ValueError, TypeError, AttributeError, OverflowError):
+        return jsonify({"ok": False, "error": "неверные данные"}), 400
+    if db.find_product(g.shop_id, category, name):
+        # второй такой же товар раздвоил бы остаток и продажи — пополняем имеющийся
+        return jsonify({"ok": False, "error": PRODUCT_EDIT_ERRORS["duplicate"]}), 400
     product = db.create_product(g.shop_id, category, name, unit, sell_price, purchase_price, initial_stock,
                                 purchase_currency=purchase_currency, purchase_usd=purchase_usd,
                                 dir=str(data.get("dir") or ""))
@@ -3985,18 +4148,19 @@ def _apply_product_edit(shop_id: int, product_id: int, data: dict, allow_purchas
     """Общая логика изменения товара — для своего склада и для склада филиала
     (главным аккаунтом). Цена закупки меняется только если allow_purchase.
     Остаток — отдельной корректировкой с записью в историю."""
-    def _int(v):
-        return int(round(float(v))) if v not in (None, "") else None
     try:
         name = data.get("name")
-        sell_price = _int(data.get("sell_price"))
-        purchase_price = _int(data.get("purchase_price")) if allow_purchase else None
+        sell_price = _money_or_none(data.get("sell_price"), minus=True)      # минус отклонит update_product
+        purchase_price = _money_or_none(data.get("purchase_price"), minus=True) if allow_purchase else None
         clear_purchase = allow_purchase and "purchase_price" in data and data.get("purchase_price") in (None, "")
         stock_qty = float(data["stock_qty"]) if data.get("stock_qty") not in (None, "") else None
         currency = data.get("purchase_currency") if allow_purchase and data.get("purchase_currency") in ("USD", "UZS") else None
         purchase_usd = float(data["purchase_usd"]) if currency == "USD" and data.get("purchase_usd") not in (None, "") else None
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, OverflowError):
         return jsonify({"ok": False, "error": "неверные данные"}), 400
+    if stock_qty is not None and not 0 <= stock_qty < 10 ** 7:
+        # остаток проверяем ДО цены и названия: ошибка не должна сохранять половину правки
+        return jsonify({"ok": False, "error": PRODUCT_EDIT_ERRORS["bad_qty"]}), 400
     ok, err = db.update_product(product_id, shop_id, name=name, sell_price=sell_price,
                                 purchase_price=purchase_price, clear_purchase_price=clear_purchase,
                                 purchase_currency=currency, purchase_usd=purchase_usd)
@@ -4040,23 +4204,45 @@ def api_delete_product(product_id):
     return jsonify({"ok": True})
 
 
+def _money_or_none(v, minus=False):
+    """Цена из формы: «12500», 12500.4, пусто → None. Отрицательная, NaN и
+    «бесконечность» — ValueError."""
+    if v in (None, ""):
+        return None
+    n = float(v)
+    if not (-10 ** 11 if minus else 0) <= n < 10 ** 11:
+        raise ValueError
+    return int(round(n))
+
+
+def _restock_args(data: dict):
+    """Количество, закупка и дата прихода. Количество None — не больше нуля;
+    отрицательная цена, выдуманная или будущая дата — ошибка."""
+    quantity = float(data["quantity"])
+    if not 0 < quantity < 10 ** 7:
+        quantity = None
+    price = int(round(float(data["purchase_price"]))) if data.get("purchase_price") not in (None, "") else None
+    usd = float(data["purchase_usd"]) if data.get("purchase_usd") not in (None, "") else None
+    if (price is not None and price < 0) or (usd is not None and not 0 <= usd < 10 ** 7):
+        raise ValueError
+    day = data.get("restock_date") or None
+    if day and (not _valid_days(day) or day > datetime.now().strftime("%Y-%m-%d")):
+        raise ValueError
+    return quantity, price, usd, day
+
+
 @app.route("/api/products/<int:product_id>/restock", methods=["POST"])
 @login_required
 @employee_blocked
 def api_restock_product(product_id):
-    data = request.get_json(force=True)
     try:
-        quantity = float(data["quantity"])
-        if not (quantity > 0 and quantity < 10 ** 7):
-            return jsonify({"ok": False, "error": "количество должно быть больше нуля"}), 400
-        purchase_price = int(data["purchase_price"]) if data.get("purchase_price") not in (None, "") else None
-        purchase_usd = float(data["purchase_usd"]) if data.get("purchase_usd") not in (None, "") else None
-        if g.is_branch:
-            purchase_price = None  # филиал не вписывает цену закупки при пополнении — только главный аккаунт
-            purchase_usd = None
-        restock_date = data.get("restock_date") or None
-    except (KeyError, ValueError, TypeError) as e:
-        return jsonify({"ok": False, "error": str(e)}), 400
+        quantity, purchase_price, purchase_usd, restock_date = _restock_args(request.get_json(force=True))
+    except (KeyError, ValueError, TypeError, OverflowError):
+        return jsonify({"ok": False, "error": "неверные данные"}), 400
+    if quantity is None:
+        return jsonify({"ok": False, "error": "количество должно быть больше нуля"}), 400
+    if g.is_branch:
+        purchase_price = purchase_usd = None  # филиал не вписывает цену закупки при пополнении — только главный аккаунт
     ok = db.restock_product(product_id, g.shop_id, quantity, purchase_price, restock_date, purchase_usd=purchase_usd)
     if not ok:
         return jsonify({"ok": False, "error": "товар не найден"}), 404
@@ -4121,16 +4307,12 @@ def api_branch_restock(branch_id, product_id):
     """Главный пополняет товар на складе своего филиала (с ценой закупки)."""
     if not db.is_branch_of(branch_id, g.shop_id):
         return jsonify({"ok": False, "error": "это не ваш филиал"}), 403
-    data = request.get_json(force=True)
     try:
-        quantity = float(data["quantity"])
-        if quantity <= 0:
-            raise ValueError
-        purchase_price = int(data["purchase_price"]) if data.get("purchase_price") not in (None, "") else None
-        purchase_usd = float(data["purchase_usd"]) if data.get("purchase_usd") not in (None, "") else None
-        restock_date = data.get("restock_date") or None
-    except (KeyError, ValueError, TypeError):
+        quantity, purchase_price, purchase_usd, restock_date = _restock_args(request.get_json(force=True))
+    except (KeyError, ValueError, TypeError, OverflowError):
         return jsonify({"ok": False, "error": "неверные данные"}), 400
+    if quantity is None:
+        return jsonify({"ok": False, "error": "количество должно быть больше нуля"}), 400
     ok = db.restock_product(product_id, branch_id, quantity, purchase_price, restock_date, purchase_usd=purchase_usd)
     if not ok:
         return jsonify({"ok": False, "error": "товар не найден"}), 404
@@ -4892,19 +5074,18 @@ def api_export_excel():
     from datetime import datetime as _dt
     from openpyxl import Workbook
     from openpyxl.styles import Font, Alignment, PatternFill
+    import full_export
 
     rows = db.get_full_history_flat(g.shop_id)
     shop = db.get_shop(g.shop_id)
+    X = full_export.texts(g.lang)
 
     wb = Workbook()
     ws = wb.active
-    ws.title = "История"
+    ws.title = X["sh_changes"][:31]
 
-    headers = [
-        "Дата", "Госномер", "Владелец", "Телефон", "Марка авто", "Модель",
-        "Пробег, км", "Менять при, км", "Услуга", "Марка масла",
-        "Итого, сум", "След. замена", "Заметки",
-    ]
+    headers = [X["date"], X["plate"], X["owner"], X["phone"], X["brand"], X["model"], X["mileage"], X["next_km"],
+               X["service"], X["oil"], X["total"], X["next_date"], X["notes"]]
     header_font = Font(name="Arial", bold=True, color="FFFFFF")
     header_fill = PatternFill(start_color="3A5FCD", end_color="3A5FCD", fill_type="solid")
     for col_idx, title in enumerate(headers, start=1):
@@ -4916,14 +5097,18 @@ def api_export_excel():
 
     body_font = Font(name="Arial", size=11)
     for row_idx, r in enumerate(rows, start=2):
+        walkin = r["plate_number"] == db.WALKIN_PLATE   # служебная «машина»: ни номера, ни владельца
         values = [
-            r["change_date"], r["plate_number"], r["owner_name"] or "", r["owner_phone"] or "",
+            r["change_date"], X["walkin"] if walkin else r["plate_number"],
+            "" if walkin else r["owner_name"] or "", "" if walkin else r["owner_phone"] or "",
             r["car_brand"] or "", r["car_model"] or "", r["mileage"], r["next_mileage"],
-            r["service_type"] or "", r["oil_brand"] or "", r["cost"], r["next_change_date"] or "",
-            r["notes"] or "",
+            full_export.service_label(r["service_type"], g.lang), r["oil_brand"] or "", r["cost"],
+            r["next_change_date"] or "", r["notes"] or "",
         ]
         for col_idx, value in enumerate(values, start=1):
             cell = ws.cell(row=row_idx, column=col_idx, value=value)
+            if cell.data_type == "f":   # имя или заметка, начатая с «=», — текст, а не формула
+                cell.data_type = "s"
             cell.font = body_font
             if col_idx == 11 and value is not None:  # "Итого, сум"
                 cell.number_format = "#,##0"
@@ -5058,7 +5243,12 @@ assert "\\" not in TG_PANEL_JS
 assert PAGE.count("<!--__TG_PANEL_JS__-->") == 1
 PAGE = PAGE.replace("<!--__TG_PANEL_JS__-->", TG_PANEL_JS, 1)
 assert LOGIN_PAGE.count("</head>") == 1 and ADMIN_PAGE.count("</head>") == 1
-LOGIN_PAGE = LOGIN_PAGE.replace("</head>", TG_PANEL_JS + "</head>", 1)
+# «Вход» открыт — на этом устройстве никто не вошёл: стираем списки, которые
+# панель хранит для работы без интернета (клиенты, склад, цены). Неотправленные
+# замены (ob_outbox_…) не трогаем — они уйдут, когда хозяин войдёт снова.
+_FORGET_LISTS_JS = ("<script>try{Object.keys(localStorage).forEach(k=>{if(k.indexOf('ob_gc_')===0)"
+                    "localStorage.removeItem(k);});}catch(e){}</script>\n")
+LOGIN_PAGE = LOGIN_PAGE.replace("</head>", TG_PANEL_JS + _FORGET_LISTS_JS + "</head>", 1)
 ADMIN_PAGE = ADMIN_PAGE.replace("</head>", TG_PANEL_JS + "</head>", 1)
 
 # Заставка при запуске приложения с иконки (вариант 2: капля наполняется маслом).
@@ -5410,14 +5600,15 @@ def api_day_close_get():
     used_oil = db.used_oil_day(g.shop_id, day)
     if g.is_employee:
         done = db.get_day_closing(g.shop_id, day)
-        return jsonify({"ok": True, "day": day, "blind": True, "closed": bool(done),
+        return jsonify({"ok": True, "day": day, "today": _day_close_day(None), "blind": True, "closed": bool(done),
                         "used_oil": {k: used_oil[k] for k in ("collected", "sold")},
                         "closed_at": done["updated_at"] if done else None,
                         "owner_closed": bool(done and not done["by_employee"]), "day_svc": day_svc})
     out = db.day_close_summary(g.shop_id, day)
     out["day_svc"] = day_svc
     out["used_oil"] = used_oil
-    out.update({"ok": True, "blind": False, "history": db.list_day_closings(g.shop_id, 14)})
+    out.update({"ok": True, "blind": False, "today": _day_close_day(None),
+                "history": db.list_day_closings(g.shop_id, 14)})
     if not g.is_branch:
         out["profit"] = db.get_profit_breakdown(g.shop_id, day, day)["profit"]
     shop = db.get_shop(g.shop_id) or {}
@@ -6232,7 +6423,8 @@ def api_miniapp_book():
     if not ctx:
         return jsonify({"ok": False, "error": "not_found"}), 404
     lang = ctx.get("language") or "ru"
-    if ctx.get("notify_telegram_id"):
+    # нажали ещё раз в тот же день — точка уже знает, второго сообщения не шлём
+    if ctx.get("notify_telegram_id") and not ctx.get("already"):
         text = i18n.t("bot_booked_notify", lang, plate=ctx["plate_number"], owner=ctx.get("owner_name") or "—")
         if ctx.get("owner_phone"):
             text += f"\n{i18n.t('bot_shop_phone_label', lang)} {ctx['owner_phone']}"
@@ -6270,7 +6462,7 @@ MINIAPP_PAGE = """<!DOCTYPE html>
 <title>OilBook</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="stylesheet" href="/static/m_points.css?v=1">
-<link rel="stylesheet" href="/static/m_garage.css?v=1">
+<link rel="stylesheet" href="/static/m_garage.css?v=2">
 <style>
   :root {
     --bg1: #F4F8FF; --bg2: #DCE8FB; --text: #0B1B3A; --hint: #5B6B86;
@@ -6412,7 +6604,7 @@ MINIAPP_PAGE = """<!DOCTYPE html>
 </nav>
 <div class="toast" id="toast"></div>
 <script src="/static/m_points.js?v=1"></script>
-<script src="/static/m_garage.js?v=2"></script>
+<script src="/static/m_garage.js?v=4"></script>
 <script>
 const TX = {{ ma_json|safe }};
 const tg = window.Telegram && window.Telegram.WebApp;
@@ -6506,6 +6698,7 @@ function car() { return S.data && S.data.cars[S.idx]; }
 
 function render() {
   document.getElementById('langBtn').textContent = S.lang === 'ru' ? 'UZ' : 'RU';
+  document.documentElement.lang = S.lang;
   document.getElementById('navGarage').textContent = T('tab_garage');
   document.getElementById('navHistory').textContent = T('tab_history');
   document.getElementById('navDocs').textContent = T('tab_docs');
@@ -6606,7 +6799,7 @@ function garageView() {
   const shop = c.shop || {};
   const phone = (shop.phone || '').replace(/[^0-9+]/g, '');
   const last = (c.history || [])[0];
-  const booked = S.booked[c.plate];
+  const booked = S.booked[c.plate] || c.booked;
   const soon = (d.docs || []).filter(x => x.days_left <= 30);
   return `${d.owner ? `<button class="lang" style="float:right;margin-top:10px;" onclick="location.href='/tg'">🛠 ${T('owner_panel')}</button>` : ''}<h1>${T('garage_title')}</h1>
     ${window.PTS && d.points_on ? PTS.banner() : ''}

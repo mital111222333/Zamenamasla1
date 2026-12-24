@@ -474,8 +474,8 @@ def write_off(shop_id: int, product_id: int, qty, reason: str, note: str, actor:
             adj_id = cur.lastrowid
             if amount > 0 and expense_shop_id:
                 conn.execute("""
-                    INSERT INTO expense_entries (shop_id, recurring_expense_id, category, name, amount, expense_date)
-                    VALUES (?, NULL, ?, ?, ?, ?)
+                    INSERT INTO expense_entries (shop_id, recurring_expense_id, category, name, amount, expense_date, non_cash)
+                    VALUES (?, NULL, ?, ?, ?, ?, 1)
                 """, (expense_shop_id, (expense_category or "")[:60], (expense_name or "")[:120], amount, today))
             conn.commit()
         except Exception:

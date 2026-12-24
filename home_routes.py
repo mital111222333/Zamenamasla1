@@ -127,10 +127,10 @@ def _top_products(shop_id: int, limit: int = 3) -> list:
         except (TypeError, ValueError):
             continue
         for it in items:
-            if not isinstance(it, dict) or not it.get("product_id") or not it.get("brand"):
+            if not isinstance(it, dict) or not it.get("product_id") or not it.get("brand") or it.get("bonus"):
                 continue
             k = str(it["brand"]).strip()
-            unit = "l" if str(it.get("key") or "").startswith("fluid_") else "pc"
+            unit = it.get("unit") or ("l" if str(it.get("key") or "").startswith("fluid_") else "pc")
             cur = tot.setdefault(k, {"name": k, "qty": 0.0, "unit": unit})
             try:
                 cur["qty"] += float(it.get("qty") or 0)

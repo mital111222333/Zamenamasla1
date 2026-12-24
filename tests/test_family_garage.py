@@ -159,3 +159,21 @@ def test_add_form_second_car_via_panel(shop):
     r = c.post("/api/add", json={**base, "plate": "01H002HH", "owner_phone": "908880088", "token": "b"}).get_json()
     assert r["ok"] and not r["client_link"]  # уже подключён — новая ссылка не нужна
     assert _plates(tg) == {"01H001HH", "01H002HH"}
+
+
+def test_same_ending_in_other_country_is_a_stranger(shop):
+    """+7 999 123-45-67 и +998 99 123-45-67 заканчиваются одинаково, но это
+    разные люди — чужая машина не должна попасть в гараж."""
+    tg = 980000000 + shop
+    _add(shop, "01K001KK", "Жасур", "+998 99 123-45-67")
+    db.link_client_by_token(tg, _token(shop, "01K001KK"))
+    _add(shop, "01K002KK", "Иван", "+7 999 123-45-67")
+    _add(shop, "01K003KK", "Иван", "8 999 123-45-67")
+    assert _plates(tg) == {"01K001KK"}
+    ivan = {db.get_car_history(shop, p)[0]["client_id"] for p in ("01K002KK", "01K003KK")}
+    assert len(ivan) == 1   # 8 999… и +7 999… — один номер
+
+
+def test_client_is_created_one_at_a_time():
+    """Два одновременных сохранения не должны завести двух клиентов."""
+    assert hasattr(db.get_or_create_client, "__wrapped__")

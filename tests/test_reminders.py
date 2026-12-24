@@ -84,7 +84,7 @@ def test_changed_elsewhere_for_oil_keeps_atf():
     db.mark_already_changed_elsewhere(r["id"])               # «уже поменял» — про моторное масло
     due = [x for x in db.get_due_reminders() if x["id"] == r["id"]]
     assert len(due) == 1 and not due[0]["due_oil"] and due[0]["due_atf"]
-    db.close_atf_reminder(r["id"])                           # «уже поменял» — про АКПП
+    db.mark_atf_changed_elsewhere(r["id"])                   # «уже поменял» — про АКПП
     assert not [x for x in db.get_due_reminders() if x["id"] == r["id"]]
 
 
@@ -110,6 +110,8 @@ def test_booked_but_not_came_gets_reminded_again():
     r = _last(car)
     _set(r["id"], next_change_date=_ago(20), reminder_count=1, last_reminder_date=_ago(15))
     db.mark_booked(r["id"])
+    assert r["id"] not in _due_ids()             # записался сегодня — сегодня же не дёргаем
+    _set(r["id"], last_reminder_date=_ago(14))   # прошло 14 дней, а машины всё нет
     assert r["id"] in _due_ids()
 
 

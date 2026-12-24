@@ -117,7 +117,7 @@ html.gl .whh-seg button.on { background:rgba(255,255,255,.14); }
 .whh-bar { display:flex; height:8px; border-radius:6px; overflow:hidden; margin:14px 0 10px; background:rgba(255,255,255,.2); }
 .whh-bar i { display:block; height:100%; }
 .whh-leg { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap:6px 12px; font-size:12.5px; }
-.whh-leg button { all:unset; display:flex; align-items:center; gap:6px; cursor:pointer; min-width:0; }
+.whh-leg button { all:unset; display:flex; align-items:center; gap:6px; cursor:pointer; min-width:0; min-height:30px; }
 .whh-leg button:before { content:""; flex:none; width:8px; height:8px; border-radius:3px; background:var(--c); }
 .whh-leg span { overflow-wrap:anywhere; opacity:.95; }
 .whh-leg b { margin-left:auto; white-space:nowrap; }
@@ -166,7 +166,7 @@ html.gl .whh-act { background:rgba(255,255,255,.06); }
 .whh-chips::-webkit-scrollbar { display:none; }
 .whh-chips button { flex:none; border:1px solid var(--border); background:var(--card, #fff); color:var(--text); font:inherit; font-size:13px; font-weight:600; padding:7px 12px; border-radius:18px; cursor:pointer; white-space:nowrap; }
 .whh-chips button.on { background:#0F52BA; border-color:#0F52BA; color:#fff; }
-.whh-chips-sm button { font-size:12px; padding:6px 10px; }
+.whh-chips-sm button { font-size:12.5px; padding:6px 11px; min-height:32px; }
 .whh-chips button.warn { border-color:#FCA5A5; color:#B91C1C; }
 .whh-chips button.warn.on { background:#B91C1C; border-color:#B91C1C; color:#fff; }
 html.gl .whh-chips button { background:rgba(255,255,255,.05); }
@@ -218,7 +218,7 @@ JS = r"""<script>
 // ================= Склад: Обзор / Движение / Ревизия / Приёмка =================
 const WHH = { seg: null, hub: null, jShop: null, jDays: 7, jShown: 80, jType: 'all', jEvents: [], jSeq: 0,
   rShop: null, rv: null, rvCat: 'all', rvShop: null, rc: null, notice: { receipts: [], revision: null },
-  woProducts: [], woReason: 'spill', woShop: null, listItems: [] };
+  woProducts: [], woReason: 'spill', woShop: null, listItems: [], rvWait: {}, revSeq: 0 };
 const WHH_OWNER = !IS_EMPLOYEE && !IS_BRANCH;
 function whhEsc(s) { return escapeHtml(String(s == null ? '' : s)); }
 function whhQ(q) { return (Math.round((Number(q) || 0) * 1000) / 1000).toLocaleString('ru-RU'); }
@@ -661,7 +661,9 @@ async function whhLoadRev() {
   }
   const box = document.getElementById('whhRev');
   box.innerHTML = `<div class="card whh-skel"></div>`;
+  const seq = ++WHH.revSeq;
   const d = await whhGet('/api/wh/revision' + whhRevShopParam(WHH.rShop));
+  if (seq !== WHH.revSeq) return;
   if (!d.ok) { box.innerHTML = `<div class="card whh-mut">${whhEsc(whhErr(d))}</div>`; return; }
   const r = d.revision, last = d.last;
   let html = '<div class="card">';
@@ -707,6 +709,7 @@ async function whhRevCancel(id) {
   whhNoticeLoad(); whhLoadRev();
 }
 async function whhOpenRev(shop, fromNotice) {
+  if (Object.keys(WHH.rvWait).length && !(await whhRvFlush())) return;
   WHH.rvShop = shop || null;
   if (fromNotice) WHH.rvShop = null;
   let d = await whhGet('/api/wh/revision' + whhRevShopParam(WHH.rvShop));
@@ -718,6 +721,7 @@ async function whhOpenRev(shop, fromNotice) {
     if (!d.ok) return;
   }
   WHH.rv = d;
+  WHH.rvWait = {};
   WHH.rvCat = 'all';
   document.getElementById('whhRvSearch').value = '';
   whhRvRender();
@@ -748,17 +752,33 @@ function whhRvList() {
     (WHH.rvCat === 'all' || (WHH.rvCat === 'left' ? it.counted == null : it.category === WHH.rvCat)) &&
     (!qv || String(it.name).toLowerCase().includes(qv)));
   document.getElementById('whhRvList').innerHTML = items.length ? items.map(({ it, idx }) => {
-    const sys = it.system !== undefined ? `${T.whh_rev_in_system} ${whhQ(it.system)} ${whhU(it.unit)}` : '';
-    let diff = '<span style="color:#94A3B8">—</span>';
-    if (it.counted != null) {
-      if (it.diff === undefined) diff = '<span style="color:#16A34A">✓</span>';
-      else if (Math.abs(it.diff) < 1e-9) diff = '<span style="color:#16A34A">✓</span>';
-      else diff = `<span style="color:${it.diff < 0 ? '#DC2626' : '#2563EB'}">${it.diff > 0 ? '+' : '−'}${whhQ(Math.abs(it.diff))} ${whhU(it.unit)}${it.diff_value ? `<br><small>${it.diff < 0 ? '−' : '+'}${fmtShort(Math.abs(it.diff_value))}</small>` : ''}</span>`;
-    }
-    return `<div class="whh-rcl"><div class="whh-m"><b>${whhEsc(it.name)}</b><span>${sys}${it.counted_by ? (sys ? ' · ' : '') + whhEsc(it.counted_by) : ''}</span></div>
+    return `<div class="whh-rcl"><div class="whh-m"><b>${whhEsc(it.name)}</b><span id="whhRvS${idx}">${whhRvSub(it)}</span></div>
       <div class="whh-qty"><button type="button" ${ro ? 'disabled' : ''} onclick="whhRvStep(${idx}, -1)">−</button><input type="number" inputmode="decimal" min="0" step="any" id="whhRvQ${idx}" value="${it.counted == null ? '' : it.counted}" placeholder="?" ${ro ? 'disabled' : ''} onchange="whhRvSave(${idx})"><button type="button" ${ro ? 'disabled' : ''} onclick="whhRvStep(${idx}, 1)">+</button></div>
-      <div class="whh-diff">${diff}</div></div>`;
+      <div class="whh-diff" id="whhRvD${idx}">${whhRvDiff(it)}</div></div>`;
   }).join('') : `<div class="whh-mut" style="padding:12px 0;">${T.whh_nothing}</div>`;
+  whhRvFoot();
+}
+function whhRvSub(it) {
+  const sys = it.system !== undefined ? `${T.whh_rev_in_system} ${whhQ(it.system)} ${whhU(it.unit)}` : '';
+  return `${sys}${it.counted_by ? (sys ? ' · ' : '') + whhEsc(it.counted_by) : ''}`;
+}
+function whhRvDiff(it) {
+  const q = WHH.rvWait[it.product_id];
+  if (q && q.fail) return `<span style="color:#D97706" title="${whhEsc(whhErr({ error: 'net' }))}"><i class="fa-solid fa-triangle-exclamation"></i></span>`;
+  if (it.counted == null) return '<span style="color:#94A3B8">—</span>';
+  if (it.diff === undefined || Math.abs(it.diff) < 1e-9) return '<span style="color:#16A34A">✓</span>';
+  return `<span style="color:${it.diff < 0 ? '#DC2626' : '#2563EB'}">${it.diff > 0 ? '+' : '−'}${whhQ(Math.abs(it.diff))} ${whhU(it.unit)}${it.diff_value ? `<br><small>${it.diff < 0 ? '−' : '+'}${fmtShort(Math.abs(it.diff_value))}</small>` : ''}</span>`;
+}
+// ответ сервера вносим в строки на месте: список не перерисовываем, иначе у
+// того, кто уже печатает следующее число, поле «сбрасывалось» под пальцами
+function whhRvPaint() {
+  WHH.rv.items.forEach((it, idx) => {
+    const inp = document.getElementById('whhRvQ' + idx);
+    if (!inp) return;
+    document.getElementById('whhRvS' + idx).innerHTML = whhRvSub(it);
+    document.getElementById('whhRvD' + idx).innerHTML = whhRvDiff(it);
+    if (document.activeElement !== inp) inp.value = it.counted == null ? '' : it.counted;
+  });
   whhRvFoot();
 }
 function whhRvFoot() {
@@ -784,25 +804,68 @@ function whhRvStep(idx, s) {
   const step = it.unit === 'l' ? 0.5 : 1;
   const base = el.value === '' ? (it.system !== undefined ? it.system : 0) : (parseFloat(el.value) || 0);
   el.value = Math.max(0, Math.round((base + (el.value === '' ? 0 : s * step)) * 1000) / 1000);
-  whhRvSave(idx);
+  whhRvSave(idx, true);
 }
-async function whhRvSave(idx) {
+// Число запоминаем сразу, на сервер уходит последнее: раньше при медленной
+// сети ответ на первое нажатие «+» возвращал в поле старое число, и
+// следующие нажатия считались от него
+function whhRvSave(idx, quick) {
   const it = WHH.rv.items[idx];
   const el = document.getElementById('whhRvQ' + idx);
   const raw = el.value.trim();
   const qty = raw === '' ? null : parseFloat(raw);
   if (qty !== null && (isNaN(qty) || qty < 0)) { showMsg(T.whh_err_bad_qty, false); return; }
-  const d = await whhPost('/api/wh/revision/count', { shop: WHH.rvShop, id: WHH.rv.revision.id, product_id: it.product_id, qty });
-  if (!d.ok) { showMsg(whhErr(d), false); return; }
-  const fresh = await whhGet('/api/wh/revision' + whhRevShopParam(WHH.rvShop));
-  if (fresh.ok && fresh.revision) {
-    const scroll = document.getElementById('whhRvList').scrollTop;
-    WHH.rv = fresh;
-    whhRvList();
-    document.getElementById('whhRvList').scrollTop = scroll;
+  it.counted = qty;
+  if (it.system !== undefined) {
+    const per = it.diff ? (it.diff_value || 0) / it.diff : null;
+    it.diff = qty === null ? undefined : Math.round((qty - it.system) * 1000) / 1000;
+    it.diff_value = per === null ? null : Math.round(per * (it.diff || 0));
   }
+  const q = WHH.rvWait[it.product_id] || (WHH.rvWait[it.product_id] = {});
+  q.qty = qty; q.shop = WHH.rvShop; q.rid = WHH.rv.revision.id; q.fail = false;
+  clearTimeout(q.t);
+  q.t = setTimeout(() => whhRvSend(it.product_id), quick ? 500 : 0);
+  whhRvPaint();
+}
+async function whhRvSend(pid) {
+  const wait = WHH.rvWait, q = wait[pid];
+  if (!q || q.busy) return;  // уже отправляется: новое число уйдёт следом
+  q.busy = true; q.fail = false;
+  const sent = q.qty;
+  const d = await whhPost('/api/wh/revision/count', { shop: q.shop, id: q.rid, product_id: Number(pid), qty: sent });
+  q.busy = false;
+  if (q.qty !== sent) { whhRvSend(pid); return; }
+  if (!d.ok && (d.error === 'net' || !T['whh_err_' + d.error])) {
+    // не дошло (нет связи): число ждёт в очереди и уйдёт со следующим
+    // подсчётом, при сдаче ревизии или когда вернётся интернет
+    q.fail = true;
+    showMsg(whhErr(d), false);
+    if (WHH.rv) whhRvPaint();
+    return;
+  }
+  delete wait[pid];
+  if (!d.ok) showMsg(whhErr(d), false);
+  else Object.keys(wait).forEach(k => { if (wait[k].fail) whhRvSend(k); });
+  if (wait !== WHH.rvWait || Object.keys(wait).length) return;
+  const fresh = await whhGet('/api/wh/revision' + whhRevShopParam(q.shop));
+  if (wait !== WHH.rvWait || Object.keys(wait).length || !fresh.ok || !fresh.revision || !WHH.rv) return;
+  const same = fresh.items.length === WHH.rv.items.length && fresh.revision.status === WHH.rv.revision.status
+    && fresh.items.every((x, i) => x.product_id === WHH.rv.items[i].product_id);
+  WHH.rv = fresh;
+  if (same) whhRvPaint(); else whhRvList();
+}
+// перед сдачей и применением дожидаемся, пока уйдут все введённые числа
+async function whhRvFlush() {
+  const act = document.activeElement;
+  if (act && /^whhRvQ/.test(act.id || '')) act.blur();
+  Object.keys(WHH.rvWait).forEach(pid => { clearTimeout(WHH.rvWait[pid].t); whhRvSend(pid); });
+  for (let i = 0; i < 500 && Object.values(WHH.rvWait).some(q => q.busy); i++) await new Promise(r => setTimeout(r, 100));
+  if (!Object.keys(WHH.rvWait).length) return true;
+  showMsg(whhErr({ error: 'net' }), false);
+  return false;
 }
 async function whhRvSubmit() {
+  if (!(await whhRvFlush())) return;
   if (!confirm(T.whh_rev_submit_q)) return;
   const d = await whhPost('/api/wh/revision/submit', { shop: WHH.rvShop, id: WHH.rv.revision.id });
   if (!d.ok) { showMsg(whhErr(d), false); return; }
@@ -815,6 +878,7 @@ async function whhRvReopen() {
   whhOpenRev(WHH.rvShop);
 }
 async function whhRvApply() {
+  if (!(await whhRvFlush())) return;
   if (!confirm(T.whh_rev_apply_q)) return;
   const d = await whhPost('/api/wh/revision/apply', { shop: WHH.rvShop, id: WHH.rv.revision.id });
   if (!d.ok) { showMsg(whhErr(d), false); return; }
@@ -874,6 +938,7 @@ function whhWoFromEdit() {
   whhOpenWo(editingProduct.key === 'br' ? editingProduct.shopId : null, editingProduct.p);
 }
 
+window.addEventListener('online', () => Object.keys(WHH.rvWait).forEach(pid => whhRvSend(pid)));
 document.addEventListener('DOMContentLoaded', () => {
   whhNoticeLoad();
   if (typeof CURRENT_TAB !== 'undefined' && CURRENT_TAB === 'warehouse') whhInitSeg();
