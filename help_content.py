@@ -924,9 +924,10 @@ dict(id="stats", sec="stats", roles=NOT_EMP, go="stats",
 kw="статистика выручка средний чек клиенты новые повторные период statistika tushum o'rtacha chek",
 ru=("Как читать статистику", """
 <ul>
-<li><b>Сегодня</b> — выручка и визиты за день.</li>
-<li><b>Неделя, месяц, год</b> — услуги, средний чек, клиенты (новые и повторные), оплата наличными и картой[[MS]], прибыль[[/]]. Процент — сравнение с таким же отрезком прошлого периода.</li>
-<li><b>Средний чек</b> = выручка ÷ платные визиты. Визиты с ценой 0 не считаются.</li>
+<li><b>Сегодня</b> — выручка, машины и продажи без машины за день.</li>
+<li><b>Неделя, месяц, год</b> — машины, продажи без машины, средний чек, клиенты (новые и повторные), оплата наличными и картой[[MS]], прибыль[[/]]. Процент — сравнение с таким же отрезком прошлого периода.</li>
+<li><b>Средний чек</b> = выручка с машин ÷ число машин. Бесплатные визиты и продажи без машины в нём не участвуют.</li>
+<li><b>Продажи без машины</b> — клиент сам пришёл и купил товар. Они входят в выручку и прибыль, но машинами не считаются.</li>
 <li><b>Новые клиенты</b> пришли к вам впервые, <b>повторные</b> — уже бывали.</li>
 <li><b>Выручка за 30 дней</b> — столбики по дням. Красный — лучший день, пунктир — среднее за рабочий день.</li>
 <li><b>Бренды: что продаётся лучше всего</b> — топ-10 брендов в каждой категории за 30 дней, 3 месяца или год.</li>
@@ -936,9 +937,10 @@ ru=("Как читать статистику", """
 """),
 uz=("Statistikani qanday o'qish", """
 <ul>
-<li><b>Bugun</b> — kunlik tushum va tashriflar.</li>
-<li><b>Hafta, oy, yil</b> — xizmatlar, o'rtacha chek, mijozlar (yangi va takroriy), naqd va karta bilan to'lov[[MS]], foyda[[/]]. Foiz — o'tgan davrning xuddi shunday qismi bilan solishtirish.</li>
-<li><b>O'rtacha chek</b> = tushum ÷ pullik tashriflar. Narxi 0 bo'lgan tashriflar hisoblanmaydi.</li>
+<li><b>Bugun</b> — kunlik tushum, mashinalar va mashinasiz sotuvlar.</li>
+<li><b>Hafta, oy, yil</b> — mashinalar, mashinasiz sotuv, o'rtacha chek, mijozlar (yangi va takroriy), naqd va karta bilan to'lov[[MS]], foyda[[/]]. Foiz — o'tgan davrning xuddi shunday qismi bilan solishtirish.</li>
+<li><b>O'rtacha chek</b> = mashinalardan tushum ÷ mashinalar soni. Bepul tashrif va mashinasiz sotuv bunga kirmaydi.</li>
+<li><b>Mashinasiz sotuv</b> — mijoz o'zi kelib mahsulot sotib olgan. Tushum va foydaga kiradi, lekin mashina deb sanalmaydi.</li>
 <li><b>Yangi mijozlar</b> sizga birinchi marta kelgan, <b>takroriylar</b> — avval kelganlar.</li>
 <li><b>30 kunlik tushum</b> — kunlar bo'yicha ustunlar. Qizil — eng yaxshi kun, punktir — ish kuni uchun o'rtacha.</li>
 <li><b>Brendlar: nima ko'proq sotilmoqda</b> — har bir toifada 30 kun, 3 oy yoki yil bo'yicha top-10 brend.</li>

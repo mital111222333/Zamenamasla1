@@ -740,25 +740,27 @@ def build_workbook(data: dict, lang: str, hide_costs: bool, today: date = None) 
             sub = by_month.get((ym, sid)) or []
             money_rows = [oc for oc in sub if oc.get("cost") is not None]
             revenue = sum(oc["cost"] for oc in money_rows)
-            visits = [oc for oc in money_rows if (oc.get("service_type") or "") != "used_oil"]
-            cnt = len(visits)
-            # средний чек — как в «Отчётах»: без отработки и без бесплатных визитов
+            # как в «Отчётах»: машины и продажи без машины — отдельно, чек — по машинам
+            visits = [oc for oc in money_rows if oc.get("car_id") not in walkin_cars]
+            cnt = sum(1 for oc in sub if oc.get("car_id") not in walkin_cars)
+            sales_n = sum(1 for oc in sub if oc.get("car_id") in walkin_cars and oc.get("service_type") == "sale")
+            # средний чек — без бесплатных визитов
             avg = db._avg_check(sum(oc["cost"] for oc in visits), sum(1 for oc in visits if oc["cost"] > 0))
             cash = sum(oc.get("cash_amount") or 0 for oc in money_rows)
             card = sum(oc.get("card_amount") or 0 for oc in money_rows)
             new = new_month.get((ym, sid), 0)
             exp = exp_month.get((ym, sid), 0)
-            line = ([ym] + ([sname(sid)] if multi else []) + [cnt, revenue, cash, card,
+            line = ([ym] + ([sname(sid)] if multi else []) + [cnt, sales_n, revenue, cash, card,
                     avg or None, new, exp])
             if not hide_costs:
                 pb = db.get_profit_breakdown(sid, d_from, d_to)
                 line += [pb["goods_profit"], pb["services"], pb["profit"] - exp, pb["unpriced"] or None]
             rows.append(line)
-    h = [L["month"]] + br + [L["changes_n"], L["revenue"], L["cash"], L["card"],
+    h = [L["month"]] + br + [L["changes_n"], L["walkin"], L["revenue"], L["cash"], L["card"],
                              "Средний чек" if lang == "ru" else "O'rtacha chek", L["new_clients"], L["expenses"]]
     if not hide_costs:
         h += [L["goods_profit"], L["services"], L["net"], L["unpriced"]]
-    bk.sheet(L["sh_stats"], h, rows, money_cols=tuple(h[1 + len(br) + 1:]),
+    bk.sheet(L["sh_stats"], h, rows, money_cols=tuple(h[1 + len(br) + 2:]),
              widths={L["month"]: 10})
 
     # --- Товары (продажи за всё время и за 30 дней)

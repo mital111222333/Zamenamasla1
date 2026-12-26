@@ -18,6 +18,7 @@ TEXT = {
         "currency": "сум",
         "owner": "владелец",
         "dc_title": "🔒 Закрытие дня — {shop} · {date}",
+        "sales_n": "Продаж без машины: {n}",
         "dc_counts": "Замен: {count} · Выручка: {revenue} сум",
         "dc_none": "Замен не было.",
         "dc_float": "Размен утром: {sum} сум",
@@ -113,6 +114,7 @@ TEXT = {
         "currency": "so'm",
         "owner": "egasi",
         "dc_title": "🔒 Kunni yopish — {shop} · {date}",
+        "sales_n": "Mashinasiz sotuv: {n}",
         "dc_counts": "Almashtirish: {count} · Tushum: {revenue} so'm",
         "dc_none": "Almashtirish bo'lmadi.",
         "dc_float": "Ertalabki mayda pul: {sum} so'm",
@@ -322,6 +324,8 @@ def render_evening(shop: dict, f: dict, lang: str) -> str:
         lines.append(T["eve_none"])
     else:
         lines.append(T["eve_counts"].format(count=t.get("cars", t["count"]), revenue=money(t["revenue"])))
+        if t.get("sales"):
+            lines.append(T["sales_n"].format(n=t["sales"]))
         pay = [T[k].format(sum=money(t[v])) for k, v in (("eve_cash", "cash"), ("eve_card", "card"),
                                                           ("eve_debt_out", "debt_out")) if t[v]]
         if pay:
@@ -370,6 +374,8 @@ def render_morning(shop: dict, f: dict, lang: str) -> str:
         if f["y_profit"]["profit"] > 0:
             s += T["m_yesterday_profit"].format(profit=money(f["y_profit"]["profit"]))
         lines.append(s)
+        if y.get("sales"):
+            lines.append(T["sales_n"].format(n=y["sales"]))
     else:
         lines.append(T["m_yesterday_none"])
 
@@ -434,8 +440,10 @@ def render_day_close(shop: dict, c: dict, lang: str, profit=None, branch_name: s
     if branch_name:
         lines.append(T["dc_branch"].format(name=branch_name))
     lines.append("")
-    if c["services"]:
+    if c["services"] or c.get("sales") or c["revenue"]:
         lines.append(T["dc_counts"].format(count=c["services"], revenue=money(c["revenue"])))
+        if c.get("sales"):
+            lines.append(T["sales_n"].format(n=c["sales"]))
         pay = [T[k].format(sum=money(c[v])) for k, v in (("eve_cash", "cash"), ("eve_card", "card"),
                                                           ("eve_debt_out", "debt_out")) if c[v]]
         if pay:
