@@ -15,6 +15,7 @@ TOP_HTML = r"""
 <div class="whh-seg" id="whhSeg">
   {% if not is_branch %}<button type="button" data-s="hub" onclick="whhSeg('hub')"><i class="fa-solid fa-gauge-high"></i><span>{{ T.whh_seg_hub }}</span></button>{% endif %}
   <button type="button" data-s="goods" onclick="whhSeg('goods')"><i class="fa-solid fa-boxes-stacked"></i><span>{{ T.whh_seg_goods }}</span></button>
+  <!--__PRICES_SEG__-->
   <button type="button" data-s="journal" onclick="whhSeg('journal')"><i class="fa-solid fa-clock-rotate-left"></i><span>{{ T.whh_seg_journal }}</span></button>
   <button type="button" data-s="rev" onclick="whhSeg('rev')"><i class="fa-solid fa-clipboard-check"></i><span>{{ T.whh_seg_rev }}</span></button>
 </div>
@@ -265,7 +266,7 @@ function whhSeg(s) {
   try { sessionStorage.setItem('whh_seg', s); } catch (e) {}
   if (seg) seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
   view.classList.toggle('whh-x', WH_V2 || s !== 'goods');
-  [['hub', 'whhHubView'], ['journal', 'whhJournalView'], ['rev', 'whhRevView'], ['net', 'wnView']].forEach(([k, id]) => {
+  [['hub', 'whhHubView'], ['journal', 'whhJournalView'], ['rev', 'whhRevView'], ['net', 'wnView'], ['prices', 'ncView']].forEach(([k, id]) => {
     const el = document.getElementById(id); if (el) el.style.display = s === k ? 'block' : 'none';
   });
   whAddBarSync();
@@ -273,6 +274,7 @@ function whhSeg(s) {
   if (s === 'hub') whhLoadHub();
   if (s === 'journal') whhLoadJournal();
   if (s === 'rev') whhLoadRev();
+  if (s === 'prices') ncLoad();
   if (s === 'net') wnShow();
 }
 function whhGoods(kind, id) {

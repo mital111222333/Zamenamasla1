@@ -18,6 +18,7 @@ ERR_UZ = {
     "недоступно": "mavjud emas",
     "нет доступа к этой точке": "bu nuqtaga kirish huquqi yo'q",
     "это не ваша точка": "bu sizning nuqtangiz emas",
+    "цену продажи меняет главная точка": "sotuv narxini bosh nuqta o'zgartiradi",
     "это не ваш филиал": "bu sizning filialingiz emas",
     "только для главной точки": "faqat bosh nuqta uchun",
     "только главная или самостоятельная точка": "faqat bosh yoki mustaqil nuqta uchun",
