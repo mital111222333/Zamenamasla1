@@ -111,10 +111,10 @@ def test_monthly_stats_match_reports(net):
     ym = date.today().strftime("%Y-%m")
     mine = next(r for r in rows if r[0] == ym and r[1] == "FX Head")
     ref = db.get_revenue_range(net["hid"], f"{ym}-01", f"{ym}-31")
-    assert mine[2] == ref["count"] and mine[3] == ref["total"]
-    assert mine[4] == ref["cash"] and mine[5] == ref["card"]
+    assert mine[2] == ref["count"] and mine[3] == ref["sales"] and mine[4] == ref["total"]
+    assert mine[5] == ref["cash"] and mine[6] == ref["card"]
     pb = db.get_profit_breakdown(net["hid"], f"{ym}-01", f"{ym}-31")
-    assert mine[9] == pb["goods_profit"] and mine[10] == pb["services"]
+    assert mine[10] == pb["goods_profit"] and mine[11] == pb["services"]
 
 
 def test_settings_and_freq(net):

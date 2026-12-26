@@ -4833,7 +4833,7 @@ function hwNum(v, cls) {
 }
 function hwSub(text, cls) { return `<span class="hw-ts${cls ? ' ' + cls : ''}">${escapeHtml(text)}</span>`; }
 function hwChips(d) {
-  return `<span class="hw-nr"><span class="hw-chip new"><i></i>${escapeHtml(T.hw_new)} <b>${d.new || 0}</b></span><span class="hw-chip ret"><i></i>${escapeHtml(T.hw_ret)} <b>${d.returning || 0}</b></span></span>`;
+  return `<span class="hw-nr"><span class="hw-chip new"><i></i>${escapeHtml(T.hw_new)} <b>${d.new || 0}</b></span><span class="hw-chip ret"><i></i>${escapeHtml(T.hw_ret)} <b>${d.returning || 0}</b></span>${d.sales ? `<span class="hw-chip"><i></i>${escapeHtml(T.hw_sales)} <b>${d.sales}</b></span>` : ''}</span>`;
 }
 function hwBody(id, d) {
   if (d === undefined) return '<span class="hw-shim"></span><span class="hw-shim s"></span>';
@@ -5693,7 +5693,7 @@ function cashDateTime(d) {
 function cashParse(v) { const n = parseInt(String(v || '').replace(/[^0-9]/g, ''), 10); return isNaN(n) ? 0 : n; }
 function cashLines(c) {
   const rows = [];
-  if (c.services) rows.push(`<div class="cash-line"><span>${escapeHtml(staffFmt(T.cash_services_n, { n: c.services }))}${c.since ? ' · ' + escapeHtml(staffFmt(T.cash_since, { date: cashDate(c.since) })) : ''}</span><b></b></div>`);
+  if (c.services) rows.push(`<div class="cash-line"><span>${escapeHtml(stCars(c.cars, c.sales))}${c.since ? ' · ' + escapeHtml(staffFmt(T.cash_since, { date: cashDate(c.since) })) : ''}</span><b></b></div>`);
   if (c.services_cash) rows.push(`<div class="cash-line"><span>${escapeHtml(T.cash_from_services)}</span><b>${cashMoney(c.services_cash)}</b></div>`);
   if (c.debt_cash || c.debt_card) rows.push(`<div class="cash-line"><span>${escapeHtml(staffFmt(T.cash_from_debts, { n: c.debt_payments }))}</span><b>${cashMoney(c.debt_cash)}</b></div>`);
   if (c.carry) rows.push(`<div class="cash-line"><span>${escapeHtml(T.cash_carry)}</span><b>${c.carry > 0 ? '' : '−'}${cashMoney(Math.abs(c.carry))}</b></div>`);
@@ -9286,12 +9286,12 @@ function drawRevenueBars(canvasId, summaryId, dailyData, prevInstance) {
   const avg = workDays ? Math.round(sum / workDays) : 0;
   const maxVal = Math.max(0, ...totals);
   const bestIdx = maxVal > 0 ? totals.indexOf(maxVal) : -1;
-  const visits = dailyData.reduce((a, d) => a + (d.count || 0), 0);
+  const visits = dailyData.reduce((a, d) => a + (d.count || 0), 0), noCar = dailyData.reduce((a, d) => a + (d.sales || 0), 0);
 
   const summaryEl = document.getElementById(summaryId);
   if (summaryEl) {
     summaryEl.innerHTML = `
-      <div class="rv-box"><b>${fmtShort(sum)}</b><span>${T.rv_total} · ${visits} ${T.brands_visits}</span></div>
+      <div class="rv-box"><b>${fmtShort(sum)}</b><span>${T.rv_total} · ${stCars(visits, noCar)}</span></div>
       <div class="rv-box"><b>${fmtShort(avg)}</b><span>${T.rv_avg_day}</span></div>
       <div class="rv-box"><b>${workDays} / ${dailyData.length}</b><span>${T.rv_work_days}</span></div>
       ${bestIdx >= 0 ? `<div class="rv-box best"><b>${fmtShort(maxVal)}</b><span>${T.rv_best_day}: ${rvDateLabel(dailyData[bestIdx].date, false)}</span></div>` : ''}
@@ -9362,7 +9362,7 @@ function drawRevenueBars(canvasId, summaryId, dailyData, prevInstance) {
             label: item => `${fmtNum(item.raw)} ${T.currency}`,
             afterLabel: item => {
               const d = dailyData[item.dataIndex];
-              return d.count ? `${d.count} ${T.brands_visits}` : T.rv_no_sales;
+              return d.count || d.sales ? stCars(d.count, d.sales) : (d.total ? '' : T.rv_no_sales);
             },
           }
         }
@@ -9675,6 +9675,8 @@ function stMoneyNote(d) {
   return txt.charAt(0).toUpperCase() + txt.slice(1);
 }
 
+// «10 машин · 5 без машины»: купившие без машины — отдельно, они не машины
+function stCars(n, sales) { return `${n || 0} ${T.st_n_cars}${sales ? ` · ${sales} ${T.st_n_sales}` : ''}`; }
 function renderStatCard(o) {
   // o = { label, d: {total,count,avg,paid_count,cash,card,repaid,debt_out,clients}, cmp, cmpNote, profit, orange }
   const d = o.d || {};
@@ -9686,7 +9688,7 @@ function renderStatCard(o) {
   const clSum = cl.total || 1;
   const badgeLine = cmp && cmp.pct !== null && cmp.pct !== undefined
     ? `${stBadge(cmp.pct)}<span class="st-badge-note">${o.cmpNote || ''}</span>` : '';
-  const empty = !d.count;
+  const empty = !d.count && !d.sales && !d.total;
   const note = stMoneyNote(d);
   return `
     <div class="st-card ${o.orange ? 'orange' : ''}"${o.id ? ` id="${o.id}"` : ''}>
@@ -9701,6 +9703,7 @@ function renderStatCard(o) {
       ${o.chart || ''}
       ${empty ? `<div class="st-empty">${T.st_no_visits}</div>` : `
       <div class="st-row"><span>${T.st_services}</span><b>${d.count}</b></div>
+      ${d.sales ? `<div class="st-row"><span>${T.st_sales}</span><b>${d.sales} · ${fmtNum(d.sales_total)} ${T.currency}</b></div>` : ''}
       ${d.paid_count ? `<div class="st-row"><span>${T.st_avg}</span><b>${fmtNum(d.avg)} ${T.currency}${cmp ? stBadge(cmp.avg_pct) : ''}</b></div>` : ''}
       ${cl.total ? `
       <div class="st-block">
@@ -9723,9 +9726,10 @@ function renderStatCard(o) {
 function renderTodayStrip(d, profit, withDetails) {
   d = d || {};
   const cl = d.clients || {};
-  const chips = d.count ? `
+  const chips = d.count || d.sales || d.total ? `
     <div class="st-today-chips">
       <span class="st-chip">${T.st_services}: <b>${d.count}</b></span>
+      ${d.sales ? `<span class="st-chip">${T.st_sales}: <b>${d.sales}</b></span>` : ''}
       ${d.paid_count ? `<span class="st-chip">${T.st_avg}: <b>${fmtShort(d.avg)}</b></span>` : ''}
       ${cl.total ? `<span class="st-chip">${T.st_clients}: <b>${cl.total}</b> (${cl.new} ${T.st_new})</span>` : ''}
       ${profit !== null && profit !== undefined ? `<span class="st-chip" style="background:#DCFCE7;">${T.st_profit}: <b style="color:#15803D;">${fmtShort(profit)}</b></span>` : ''}
@@ -9859,6 +9863,7 @@ function renderTodayPulse(s, profit, o) {
       <div class="dp-cmp" id="${px}dpCmp"></div>
       <div id="${px}dpChart"><div class="dp-skel"></div></div>
       <div class="dp-tiles">${tiles}</div>
+      ${d.sales ? `<div class="st-row"><span>${T.st_sales}</span><b>${d.sales} · ${fmtNum(d.sales_total)} ${T.currency}</b></div>` : ''}
       <div id="${px}dpMix"></div>
       ${(cash || card || debtOut) ? `
       <div>
@@ -10052,9 +10057,9 @@ function nsRenderRating(data) {
   const sub = r => {
     if (NET.period === 'today') {
       const m = r.top_master ? ` · ${escapeHtml(r.top_master.name)} ${r.top_master.count}` : '';
-      return `${r.count} ${T.dp_cars}${m}`;
+      return `${stCars(r.count, r.sales)}${m}`;
     }
-    return `${r.count} ${T.dp_cars}${r.paid_count ? ` · ${T.st_avg.toLowerCase()} ${fmtShort(r.avg)}` : ''}`;
+    return `${stCars(r.count, r.sales)}${r.paid_count ? ` · ${T.st_avg.toLowerCase()} ${fmtShort(r.avg)}` : ''}`;
   };
   const warns = NET.period === 'today' ? rows.filter(r => r.idle).map(r => {
     const t = r.idle.since ? T.ns_idle_since.replace('{t}', r.idle.since) : T.ns_idle_none;
@@ -10161,7 +10166,7 @@ async function loadNetworkCompare() {
   const sum = f => rows.reduce((a, r) => a + f(r), 0);
   const totPaid = sum(r => r.paid_count);
   const tot = {
-    total: sum(r => r.total), count: sum(r => r.count),
+    total: sum(r => r.total), count: sum(r => r.count), sales: sum(r => r.sales || 0),
     clients: sum(r => r.clients.total), newc: sum(r => r.clients.new),
     profit: sum(r => r.profit), expenses: sum(r => r.expenses), net: sum(r => r.net_profit),
   };
@@ -10172,7 +10177,7 @@ async function loadNetworkCompare() {
     <div class="table-wrap"><table class="net-cmp">
       <thead><tr>
         <th>${T.net_col_shop}</th><th>${T.net_col_revenue}</th><th>${T.net_col_change}</th>
-        <th>${T.net_col_services}</th><th>${T.net_col_avg}</th><th>${T.net_col_clients}</th>
+        <th>${T.net_col_services}</th><th>${T.net_col_sales}</th><th>${T.net_col_avg}</th><th>${T.net_col_clients}</th>
         <th>${T.net_col_profit}</th><th>${T.net_col_expenses}</th><th>${T.net_col_net}</th>
       </tr></thead>
       <tbody>${rows.map((r, i) => `
@@ -10181,6 +10186,7 @@ async function loadNetworkCompare() {
           <td class="${cls(r.total, best.total)}">${fmtNum(r.total)}</td>
           <td>${r.pct === null || r.pct === undefined ? '—' : stBadge(r.pct)}</td>
           <td class="${cls(r.count, best.count)}">${r.count}</td>
+          <td>${r.sales || 0}</td>
           <td class="${cls(r.avg, best.avg)}">${r.paid_count ? fmtNum(r.avg) : '—'}</td>
           <td class="${cls(r.clients.total, best.clients)}">${r.clients.total} <span class="hint-text">(${r.clients.new})</span></td>
           <td class="${cls(r.profit, best.profit)}">${r.unpriced > 0 ? `<span title="${T.np_row_unpriced} ${fmtNum(r.unpriced)} ${T.currency}" style="cursor:help;">⚠️</span> ` : ''}${fmtNum(r.profit)}</td>
@@ -10189,7 +10195,7 @@ async function loadNetworkCompare() {
         </tr>`).join('')}
       </tbody>
       <tfoot><tr>
-        <td>${T.net_total_row}</td><td>${fmtNum(tot.total)}</td><td></td><td>${tot.count}</td>
+        <td>${T.net_total_row}</td><td>${fmtNum(tot.total)}</td><td></td><td>${tot.count}</td><td>${tot.sales}</td>
         <td>${totPaid ? fmtNum(totAvg) : '—'}</td><td>${tot.clients} <span class="hint-text">(${tot.newc})</span></td>
         <td>${fmtNum(tot.profit)}</td><td>${fmtNum(tot.expenses)}</td>
         <td class="${tot.net < 0 ? 'neg' : ''}">${fmtNum(tot.net)}</td>
@@ -10602,7 +10608,7 @@ async function loadDayDetails(day) {
     ${t.repaid ? tile(T.dd_repaid, t.repaid, '#15803D') : ''}
   </div>`;
 
-  html += `<div class="dd-sec"><span>🚗 ${T.dd_services}</span><small>${t.count} · ${money(t.revenue)}</small></div>`;
+  html += `<div class="dd-sec"><span>🚗 ${T.dd_services}</span><small>${stCars(t.cars, t.sales)} · ${money(t.revenue)}</small></div>`;
   html += data.services.length ? data.services.map(s => {
     const car = [s.car_brand, s.car_model].filter(Boolean).join(' ');
     const owner = [s.owner_name, s.owner_phone].filter(Boolean).join(' · ');
@@ -13640,6 +13646,7 @@ function dcRenderReceipt(c) {
   body.innerHTML = `<div class="dc-card">
     <div class="dc-rc-top"><div><b>${escapeHtml(T.dc_rc_title)}</b><div class="dc-lbl">${dcDayLabel(c.day)}</div></div>${dcPillHtml(c.diff)}</div>
     <div class="dc-row"><span>${escapeHtml(T.dc_rc_services)}</span><b>${c.services}</b></div>
+    ${c.sales ? `<div class="dc-row"><span>${escapeHtml(T.st_sales)}</span><b>${c.sales}</b></div>` : ''}
     <div class="dc-row"><span>${escapeHtml(T.dc_rc_revenue)}</span><b>${dcMoney(c.revenue)}</b></div>
     ${c.expenses ? `<div class="dc-row"><span>${escapeHtml(T.dc_rc_expenses)}</span><b class="minus">− ${dcMoney(c.expenses)}</b></div>` : ''}
     ${profit !== undefined && profit !== null && profit > 0 ? `<div class="dc-row"><span>${escapeHtml(T.dc_rc_profit)}</span><b style="color:#166534;">+ ${dcMoney(profit)}</b></div>` : ''}

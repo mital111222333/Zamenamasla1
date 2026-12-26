@@ -3465,20 +3465,24 @@ def get_daily_revenue_range(shop_id: int, date_from: str, date_to: str):
     total=0, чтобы график не 'перепрыгивал' через пропуски."""
     with get_conn() as conn:
         rows = conn.execute("""
-            SELECT oc.change_date as date, COALESCE(SUM(oc.cost), 0) as total, COUNT(*) as cnt
+            SELECT oc.change_date as date, COALESCE(SUM(oc.cost), 0) as total,
+                   SUM(CASE WHEN c.plate_number <> '#SALE' THEN 1 ELSE 0 END) as cnt,
+                   SUM(CASE WHEN c.plate_number = '#SALE' AND oc.service_type = 'sale' THEN 1 ELSE 0 END) as sales
             FROM oil_changes oc JOIN cars c ON c.id = oc.car_id
-            WHERE c.shop_id=? AND oc.cost IS NOT NULL AND oc.change_date >= ? AND oc.change_date <= ?
+            WHERE c.shop_id=? AND oc.change_date >= ? AND oc.change_date <= ?
             GROUP BY oc.change_date
         """, (shop_id, date_from, date_to)).fetchall()
     by_date = {r["date"]: r["total"] for r in rows}
     count_by_date = {r["date"]: r["cnt"] for r in rows}
+    sales_by_date = {r["date"]: r["sales"] for r in rows}
     start = datetime.strptime(date_from, "%Y-%m-%d")
     end = datetime.strptime(date_to, "%Y-%m-%d")
     result = []
     d = start
     while d <= end:
         d_str = d.strftime("%Y-%m-%d")
-        result.append({"date": d_str, "total": by_date.get(d_str, 0), "count": count_by_date.get(d_str, 0)})
+        result.append({"date": d_str, "total": by_date.get(d_str, 0), "count": count_by_date.get(d_str, 0),
+                       "sales": sales_by_date.get(d_str, 0)})
         d += timedelta(days=1)
     return result
 
@@ -4488,6 +4492,17 @@ def get_recent_broadcasts(shop_id: int, limit: int = 10):
 
 # ---------- Экспорт/бэкап (для кнопки «скачать базу» у точки) ----------
 
+# «Сколько машин» — только машины. Продажа без машины (клиент сам пришёл и
+# купил литр масла) — отдельная цифра; мелкие услуги за день и отработка — не
+# машины и не продажи. Деньги всех этих записей в выручке и прибыли остаются.
+# Средний чек — по машинам: иначе покупки по литру занижали бы его.
+_SQL_COUNTS = """COALESCE(SUM(CASE WHEN c.plate_number <> '#SALE' AND COALESCE(oc.service_type, '') <> 'used_oil' THEN 1 ELSE 0 END), 0) as cnt,
+                       COALESCE(SUM(CASE WHEN c.plate_number = '#SALE' AND oc.service_type = 'sale' THEN 1 ELSE 0 END), 0) as sales,
+                       COALESCE(SUM(CASE WHEN c.plate_number = '#SALE' AND oc.service_type = 'sale' THEN oc.cost ELSE 0 END), 0) as sales_total,"""
+_SQL_PAID = """SUM(CASE WHEN oc.cost > 0 AND c.plate_number <> '#SALE' AND COALESCE(oc.service_type, '') <> 'used_oil' THEN 1 ELSE 0 END) as paid_cnt,
+                       COALESCE(SUM(CASE WHEN c.plate_number <> '#SALE' AND COALESCE(oc.service_type, '') <> 'used_oil' THEN oc.cost ELSE 0 END), 0) as avg_base"""
+
+
 def _avg_check(total: int, paid_count: int) -> int:
     """Средний чек = выручка / число ПЛАТНЫХ визитов. Визиты с ценой 0
     (бесплатная проверка, гарантия) не учитываются — иначе они занижали бы
@@ -4547,14 +4562,13 @@ def get_revenue_stats(shop_id: int) -> dict:
     with get_conn() as conn:
         def agg(date_filter, param):
             row = conn.execute(f"""
-                SELECT COALESCE(SUM(oc.cost), 0) as total, COALESCE(SUM(CASE WHEN COALESCE(oc.service_type, '') <> 'used_oil' THEN 1 ELSE 0 END), 0) as cnt,
+                SELECT COALESCE(SUM(oc.cost), 0) as total, {_SQL_COUNTS}
                        COALESCE(SUM(oc.cash_amount), 0) as cash, COALESCE(SUM(oc.card_amount), 0) as card,
-                       SUM(CASE WHEN oc.cost > 0 AND COALESCE(oc.service_type, '') <> 'used_oil' THEN 1 ELSE 0 END) as paid_cnt,
-                       COALESCE(SUM(CASE WHEN COALESCE(oc.service_type, '') <> 'used_oil' THEN oc.cost ELSE 0 END), 0) as avg_base
+                       {_SQL_PAID}
                 FROM oil_changes oc JOIN cars c ON c.id = oc.car_id
-                WHERE c.shop_id=? AND oc.cost IS NOT NULL AND {date_filter}
+                WHERE c.shop_id=? AND {date_filter}
             """, (shop_id, param)).fetchone()
-            return _with_avg({"total": row["total"], "count": row["cnt"], "cash": row["cash"], "card": row["card"],
+            return _with_avg({"total": row["total"], "count": row["cnt"], "sales": row["sales"], "sales_total": row["sales_total"], "cash": row["cash"], "card": row["card"],
                               "paid_count": row["paid_cnt"] or 0, "avg_base": row["avg_base"]})
 
         result = {
@@ -4652,6 +4666,7 @@ def get_day_details(shop_id: int, day: str) -> dict:
         "count": sum(1 for s in services if s["walkin"] != "used_oil"),
         # «Замен» — только машины (без продажи без машины и мелких услуг за день)
         "cars": sum(1 for s in services if not s["walkin"]),
+        "sales": sum(1 for s in services if s["walkin"] == "sale"),
         "cash": cash, "card": card, "debt_out": sum(s["debt"] for s in services),
         "repaid": repaid_sum, "repaid_card": repaid_card, "income": cash + card + repaid_sum,
         "expenses": expenses_sum, "suppliers": suppliers_sum, "outcome": expenses_sum + suppliers_sum,
@@ -4701,10 +4716,9 @@ def get_revenue_comparison(shop_id: int) -> dict:
         """Возвращает (выручка, число платных визитов) за диапазон; cutoff —
         последний день диапазона учитывается только до этого времени."""
         with get_conn() as conn:
-            row = conn.execute("""
+            row = conn.execute(f"""
                 SELECT COALESCE(SUM(oc.cost), 0) as total,
-                       SUM(CASE WHEN oc.cost > 0 AND COALESCE(oc.service_type, '') <> 'used_oil' THEN 1 ELSE 0 END) as paid_cnt,
-                       COALESCE(SUM(CASE WHEN COALESCE(oc.service_type, '') <> 'used_oil' THEN oc.cost ELSE 0 END), 0) as avg_base
+                       {_SQL_PAID}
                 FROM oil_changes oc JOIN cars c ON c.id = oc.car_id
                 WHERE c.shop_id=? AND oc.cost IS NOT NULL AND oc.change_date >= ? AND oc.change_date <= ?
                   AND (? IS NULL OR oc.change_date < ? OR oc.created_at IS NULL
@@ -4762,17 +4776,15 @@ def get_revenue_range(shop_id: int, date_from: str, date_to: str) -> dict:
     """Выручка и число услуг за произвольный период (включительно с обеих
     сторон), например для выбора дат через календарь на сайте."""
     with get_conn() as conn:
-        row = conn.execute("""
+        row = conn.execute(f"""
             SELECT COALESCE(SUM(oc.cost), 0) as total,
-                   COALESCE(SUM(CASE WHEN COALESCE(oc.service_type, '') <> 'used_oil' THEN 1 ELSE 0 END), 0) as cnt,
+                   {_SQL_COUNTS}
                    COALESCE(SUM(oc.cash_amount), 0) as cash, COALESCE(SUM(oc.card_amount), 0) as card,
-                   SUM(CASE WHEN oc.cost > 0 AND COALESCE(oc.service_type, '') <> 'used_oil' THEN 1 ELSE 0 END) as paid_cnt,
-                   COALESCE(SUM(CASE WHEN COALESCE(oc.service_type, '') <> 'used_oil' THEN oc.cost ELSE 0 END), 0) as avg_base
+                   {_SQL_PAID}
             FROM oil_changes oc JOIN cars c ON c.id = oc.car_id
-            WHERE c.shop_id=? AND oc.cost IS NOT NULL
-              AND oc.change_date >= ? AND oc.change_date <= ?
+            WHERE c.shop_id=? AND oc.change_date >= ? AND oc.change_date <= ?
         """, (shop_id, date_from, date_to)).fetchone()
-        result = _with_avg({"total": row["total"], "count": row["cnt"], "cash": row["cash"], "card": row["card"],
+        result = _with_avg({"total": row["total"], "count": row["cnt"], "sales": row["sales"], "sales_total": row["sales_total"], "cash": row["cash"], "card": row["card"],
                             "paid_count": row["paid_cnt"] or 0, "avg_base": row["avg_base"]})
         result["clients"] = _client_split(conn, shop_id, date_from, date_to)
         result.update(_debt_flow(conn, shop_id, date_from, date_to))
@@ -4788,7 +4800,7 @@ def get_direction_range(shop_id: int, date_from: str, date_to: str) -> dict:
     out = {d: {"total": 0, "visits": 0, "qty": 0} for d in ("oil", "tire", "part", "used")}
     with get_conn() as conn:
         rows = conn.execute("""
-            SELECT oc.cost, oc.items_json FROM oil_changes oc JOIN cars c ON c.id = oc.car_id
+            SELECT oc.cost, oc.items_json, oc.service_type FROM oil_changes oc JOIN cars c ON c.id = oc.car_id
             WHERE c.shop_id=? AND oc.cost IS NOT NULL AND oc.change_date >= ? AND oc.change_date <= ?
         """, (shop_id, date_from, date_to)).fetchall()
     for r in rows:
@@ -4810,7 +4822,8 @@ def get_direction_range(shop_id: int, date_from: str, date_to: str) -> dict:
             sub = 1
         for d, v in sums.items():
             out[d]["total"] += cost * v / sub
-            out[d]["visits"] += 1
+            if r["service_type"] != "day_svc":   # сумма за весь день — не один чек
+                out[d]["visits"] += 1
     for d in out.values():
         d["total"] = int(round(d["total"]))
         d["qty"] = round(d["qty"], 1)
@@ -4977,14 +4990,14 @@ def get_aggregated_revenue_stats(parent_shop_id: int) -> dict:
     """Выручка главного аккаунта, сложенная со всеми его филиалами — по тем
     же периодам, что и обычная статистика."""
     shop_ids = [parent_shop_id] + [b["id"] for b in get_branches(parent_shop_id)]
-    combined = {p: {"total": 0, "count": 0, "cash": 0, "card": 0, "paid_count": 0, "repaid": 0, "debt_out": 0,
+    combined = {p: {"total": 0, "count": 0, "sales": 0, "sales_total": 0, "cash": 0, "card": 0, "paid_count": 0, "repaid": 0, "debt_out": 0,
                     "avg_base": 0}
                 for p in ("today", "yesterday", "week", "month", "year")}
     client_parts = {p: [] for p in combined}
     for sid in shop_ids:
         stats = get_revenue_stats(sid)
         for period in combined:
-            for k in ("total", "count", "cash", "card", "paid_count", "repaid", "debt_out", "avg_base"):
+            for k in ("total", "count", "sales", "sales_total", "cash", "card", "paid_count", "repaid", "debt_out", "avg_base"):
                 combined[period][k] += stats[period].get(k) or 0
             client_parts[period].append(stats[period]["clients"])
     for period in combined:
@@ -5030,7 +5043,7 @@ def get_aggregated_revenue_range(parent_shop_id: int, date_from: str, date_to: s
     """Выручка за произвольный период, сложенная по главному аккаунту и всем
     его филиалам вместе."""
     shop_ids = [parent_shop_id] + [b["id"] for b in get_branches(parent_shop_id)]
-    keys = ("total", "count", "cash", "card", "paid_count", "repaid", "debt_out", "avg_base")
+    keys = ("total", "count", "sales", "sales_total", "cash", "card", "paid_count", "repaid", "debt_out", "avg_base")
     result = {k: 0 for k in keys}
     client_parts = []
     for sid in shop_ids:
@@ -5207,7 +5220,7 @@ def network_shops(parent_shop_id: int):
 
 
 def _sum_revenue_period(parts) -> dict:
-    out = {"total": 0, "count": 0, "cash": 0, "card": 0, "paid_count": 0, "repaid": 0, "debt_out": 0, "avg_base": 0}
+    out = {"total": 0, "count": 0, "sales": 0, "sales_total": 0, "cash": 0, "card": 0, "paid_count": 0, "repaid": 0, "debt_out": 0, "avg_base": 0}
     for p in parts:
         for k in out:
             out[k] += p.get(k) or 0
@@ -5254,6 +5267,7 @@ def get_network_overview(shop_ids) -> dict:
             for a, b in zip(daily, d):
                 a["total"] += b["total"]
                 a["count"] += b["count"]
+                a["sales"] += b["sales"]
 
     debt = {"total_remaining": 0, "count": 0, "overdue_count": 0}
     low_stock = []
@@ -5306,7 +5320,7 @@ def get_network_compare(parent_shop_id: int, period: str) -> dict:
         expenses = sum(e["amount"] for e in get_expenses(sid, date_from, today))
         rows.append({
             **shop,
-            "total": r["total"], "count": r["count"], "avg": r["avg"], "paid_count": r["paid_count"],
+            "total": r["total"], "count": r["count"], "sales": r["sales"], "avg": r["avg"], "paid_count": r["paid_count"],
             "avg_base": r.get("avg_base", r["total"]),
             "clients": r["clients"], "pct": cmp["pct"],
             "profit": profit, "goods_profit": pb["goods_profit"], "services": pb["services"],
@@ -10674,6 +10688,8 @@ def _cash_state(conn, shop_id: int, employee_id: int) -> dict:
     # что пришло ПОСЛЕ последней сдачи — для расшифровки «за что эти деньги»
     since = conn.execute("""
         SELECT COUNT(*) AS n, COALESCE(SUM(oc.cash_amount), 0) AS cash,
+               COALESCE(SUM(CASE WHEN c.plate_number <> '#SALE' THEN 1 ELSE 0 END), 0) AS cars,
+               COALESCE(SUM(CASE WHEN c.plate_number = '#SALE' AND oc.service_type = 'sale' THEN 1 ELSE 0 END), 0) AS sales,
                COALESCE(SUM(oc.card_amount), 0) AS card, COALESCE(SUM(oc.cost), 0) AS total,
                MIN(oc.change_date) AS d_from
         FROM oil_changes oc JOIN cars c ON c.id = oc.car_id
@@ -10693,6 +10709,8 @@ def _cash_state(conn, shop_id: int, employee_id: int) -> dict:
         "balance": balance,
         "carry": carry,
         "services": since["n"] or 0,
+        "cars": since["cars"] or 0,
+        "sales": since["sales"] or 0,
         "services_cash": int(since["cash"] or 0),
         "services_card": int(since["card"] or 0),
         "services_total": int(since["total"] or 0),
@@ -11809,6 +11827,9 @@ def _migrate_day_close(conn):
     """)
     if "repaid_card" not in {r[1] for r in conn.execute("PRAGMA table_info(day_closings)").fetchall()}:
         conn.execute("ALTER TABLE day_closings ADD COLUMN repaid_card INTEGER NOT NULL DEFAULT 0")
+    if "sales" not in {r[1] for r in conn.execute("PRAGMA table_info(day_closings)").fetchall()}:
+        # продажи без машины — отдельно от машин (services)
+        conn.execute("ALTER TABLE day_closings ADD COLUMN sales INTEGER NOT NULL DEFAULT 0")
     conn.commit()
 
 
@@ -11887,7 +11908,7 @@ def close_day(shop_id: int, day: str, counted: int, float_start: int = 0, exp_fr
     vals = (float_start, t["cash"], t["card"], t["repaid"], t["repaid_card"], t["expenses"],
             1 if exp_from_cash else 0,
             t["suppliers"], 1 if sup_from_cash else 0, expected, counted, counted - expected,
-            t["revenue"], t["count"], t["debt_out"], note, (closed_by or "")[:80] or None,
+            t["revenue"], t["cars"], t["debt_out"], note, (closed_by or "")[:80] or None,
             1 if by_employee else 0)
     with get_conn() as conn:
         old = conn.execute("SELECT id FROM day_closings WHERE shop_id=? AND day=?", (shop_id, day)).fetchone()
@@ -11901,6 +11922,7 @@ def close_day(shop_id: int, day: str, counted: int, float_start: int = 0, exp_fr
                 expenses_from_cash, suppliers, suppliers_from_cash, expected, counted, diff,
                 revenue, services, debt_out, note, closed_by, by_employee, shop_id, day, created_at, updated_at)
                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", vals + (shop_id, day, now, now))
+        conn.execute("UPDATE day_closings SET sales=? WHERE shop_id=? AND day=?", (t["sales"], shop_id, day))
         conn.commit()
     return {"ok": True, "closing": get_day_closing(shop_id, day), "reclosed": bool(old)}
 
@@ -12508,7 +12530,7 @@ def dir_analytics(shop_id: int, dr: str, today=None, with_profit: bool = False) 
         if any(item_dir(i) == dr for i in items):
             first_dir.setdefault(r["car_id"], r["change_date"])
 
-    agg = {k: {"cur": [0.0, 0, 0.0, 0.0], "prev": [0.0, 0, 0.0, 0.0]} for k in periods}  # сумма, визиты, прибыль, непосчитано
+    agg = {k: {"cur": [0.0, 0, 0.0, 0.0, 0.0], "prev": [0.0, 0, 0.0, 0.0, 0.0]} for k in periods}  # сумма, чеки, прибыль, непосчитано, сумма чеков
     all_month = 0
     cur30, prev30 = {}, {}
     top = {}
@@ -12551,7 +12573,9 @@ def dir_analytics(shop_id: int, dr: str, today=None, with_profit: bool = False) 
                 if a <= day <= b:
                     s = agg[p][side]
                     s[0] += amount
-                    s[1] += 1
+                    if r["service_type"] != "day_svc":   # сумма за весь день — не один чек
+                        s[1] += 1
+                        s[4] += amount
                     s[2] += profit
                     s[3] += unpriced
         if day >= d(t30):
@@ -12594,7 +12618,7 @@ def dir_analytics(shop_id: int, dr: str, today=None, with_profit: bool = False) 
     def pack(p):
         c, pv = agg[p]["cur"], agg[p]["prev"]
         out = {"total": int(round(c[0])), "prev": int(round(pv[0])), "pct": _pct_change(round(c[0]), round(pv[0])),
-               "visits": c[1], "avg": int(round(c[0] / c[1])) if c[1] else 0}
+               "visits": c[1], "avg": int(round(c[4] / c[1])) if c[1] else 0}
         if with_profit:
             out["profit"] = int(round(c[2]))
             out["unpriced"] = int(round(c[3]))

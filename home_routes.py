@@ -103,7 +103,7 @@ def _week(shop_id: int) -> list:
             SELECT oc.change_date AS d, COALESCE(SUM(oc.cost), 0) AS t,
                    SUM(CASE WHEN COALESCE(oc.service_type, '') <> 'used_oil' AND c.plate_number <> ? THEN 1 ELSE 0 END) AS n
             FROM oil_changes oc JOIN cars c ON c.id = oc.car_id
-            WHERE c.shop_id=? AND oc.cost IS NOT NULL AND oc.change_date >= ?
+            WHERE c.shop_id=? AND oc.change_date >= ?
             GROUP BY oc.change_date
         """, (db.WALKIN_PLATE, shop_id, days[0])).fetchall()
     got = {r["d"]: (r["t"] or 0, r["n"] or 0) for r in rows}
@@ -217,7 +217,7 @@ def _data(w: str, c: dict, cache: dict):
         t = r.get("today") or {}
         yd, wk, mo = r.get("yesterday") or {}, r.get("week") or {}, r.get("month") or {}
         out = {"cars": t.get("count") or 0, **_split(t.get("clients")),
-               "y_cars": yd.get("count") or 0, "wk_cars": wk.get("count") or 0, "mo_cars": mo.get("count") or 0}
+               "y_cars": yd.get("count") or 0, "wk_cars": wk.get("count") or 0, "mo_cars": mo.get("count") or 0, "sales": t.get("sales") or 0}
         if not emp:
             y = yd.get("total") or 0
             tot = t.get("total") or 0
