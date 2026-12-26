@@ -6556,6 +6556,9 @@ UZ.update({
 
 # ---------- Цены: одна цена продажи на сеть (prices_ui.py) ----------
 RU.update({
+    "nc_bulk": "Поднять много сразу", "nc_b_what": "Какие товары", "nc_b_brand": "Бренд", "nc_b_how": "На сколько изменить",
+    "nc_b_up": "Поднять", "nc_b_down": "Снизить", "nc_b_custom": "Своя цифра", "nc_b_net": "Вся сеть. Филиалы со своей ценой не изменятся.",
+    "nc_b_go": "Посмотреть новые цены: {n}", "nc_b_below": "Ниже закупки: {n}", "nc_b_done": "Проверьте новые цены и нажмите «Сохранить»",
     "nc_tab": "Цены", "nc_title": "Цены продажи", "nc_save": "Сохранить", "nc_cancel": "Отмена", "nc_all_net": "Вся сеть",
     "nc_hint_one": "Измените нужные цены и один раз нажмите «Сохранить». Прошлые продажи не изменятся.",
     "nc_hint_net": "Цена меняется сразу у главной и во всех филиалах. Прошлые продажи не изменятся.",
@@ -6577,6 +6580,9 @@ RU.update({
     "nc_note_br": "Цена изменится только здесь: {p}.", "nc_locked": "Цену продажи меняет главная точка.",
 })
 UZ.update({
+    "nc_bulk": "Ko'pini birdan oshirish", "nc_b_what": "Qaysi mahsulotlar", "nc_b_brand": "Brend", "nc_b_how": "Qanchaga o'zgartirish",
+    "nc_b_up": "Oshirish", "nc_b_down": "Tushirish", "nc_b_custom": "O'z raqamingiz", "nc_b_net": "Butun tarmoq. O'z narxi bor filiallar o'zgarmaydi.",
+    "nc_b_go": "Yangi narxlarni ko'rish: {n}", "nc_b_below": "Kirim narxidan past: {n}", "nc_b_done": "Yangi narxlarni tekshirib, «Saqlash»ni bosing",
     "nc_tab": "Narxlar", "nc_title": "Sotuv narxlari", "nc_save": "Saqlash", "nc_cancel": "Bekor qilish", "nc_all_net": "Butun tarmoq",
     "nc_hint_one": "Kerakli narxlarni o'zgartiring va bir marta «Saqlash»ni bosing. Avvalgi sotuvlar o'zgarmaydi.",
     "nc_hint_net": "Narx bosh nuqtada va barcha filiallarda birdan o'zgaradi. Avvalgi sotuvlar o'zgarmaydi.",

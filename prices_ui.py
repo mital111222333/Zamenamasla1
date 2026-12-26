@@ -14,6 +14,7 @@ VIEW_HTML = r"""
     <div class="nc-h">{{ T.nc_title }}</div>
     <div class="hint-text" id="ncHint" style="margin-bottom:10px;"></div>
     <div class="whh-chips" id="ncScopes"></div>
+    <button type="button" class="wh-tbtn wh-tbtn-primary wh-tbtn-wide" id="ncBulkBtn" style="margin:0 0 10px;" onclick="ncBulkOpen()"><i class="fa-solid fa-arrow-trend-up"></i> {{ T.nc_bulk }}</button>
     <div class="wh-search" style="margin-bottom:8px;"><i class="fa-solid fa-magnifying-glass"></i><input id="ncSearch" placeholder="{{ T.whs_search }}" oninput="ncRows(true)" autocomplete="off"></div>
     <div class="whh-chips whh-chips-sm" id="ncCats"></div>
     <div id="ncRows"><div class="hint-text">{{ T.stats_loading }}</div></div>
@@ -41,6 +42,23 @@ MODALS_HTML = r"""
     <div class="hint-text" id="ncMNote" style="margin:6px 0 12px;"></div>
     <button class="submit" id="ncMBtn" onclick="ncMSave()">{{ T.nc_save }}</button>
     <button class="close-btn" onclick="closeWhModal('ncModal')">{{ T.modal_close }}</button>
+  </div>
+</div>
+<div class="modal-overlay" id="ncBulkModal">
+  <div class="modal modal-wide nc-bulk" style="text-align:left;">
+    <h3 style="text-align:center; margin:0 0 4px;">{{ T.nc_bulk }}</h3>
+    <div class="hint-text" style="text-align:center; margin-bottom:12px;" id="ncBScope"></div>
+    <div class="nc-l">{{ T.nc_b_what }}</div>
+    <div class="nc-wrap" id="ncBCats"></div>
+    <div class="nc-l" id="ncBBrandL">{{ T.nc_b_brand }}</div>
+    <div class="nc-wrap" id="ncBBrands"></div>
+    <div class="nc-l">{{ T.nc_b_how }}</div>
+    <div class="nc-seg" id="ncBDir"></div>
+    <div class="nc-wrap" id="ncBAmt"></div>
+    <div class="nc-own"><input id="ncBVal" type="text" inputmode="decimal" autocomplete="off" placeholder="{{ T.nc_b_custom }}" oninput="ncBulkVal()"><div class="nc-seg" id="ncBUnit"></div></div>
+    <div class="nc-prev" id="ncBPrev"></div>
+    <button class="submit" id="ncBGo" onclick="ncBulkApply()"></button>
+    <button class="close-btn" onclick="closeWhModal('ncBulkModal')">{{ T.modal_close }}</button>
   </div>
 </div>
 <div class="modal-overlay" id="ncAskModal">
@@ -91,6 +109,19 @@ CSS = r"""<style>
 .nc-earn { text-align:center; font-size:14px; font-weight:700; min-height:20px; }
 .nc-asklist { max-height:38vh; overflow-y:auto; margin-bottom:12px; font-size:14px; }
 .nc-asklist div { display:flex; justify-content:space-between; gap:10px; padding:8px 0; border-top:1px solid rgba(148,163,184,.22); }
+.nc-bulk { max-height:88vh; overflow-y:auto; }
+.nc-l { font-size:13px; font-weight:700; color:#64748B; margin:12px 0 6px; }
+.nc-wrap { display:flex; flex-wrap:wrap; gap:6px; }
+.nc-wrap button, .nc-seg button { border:1px solid var(--border); background:var(--card, #fff); color:var(--text); border-radius:18px; padding:9px 13px; font:inherit; font-size:13.5px; font-weight:600; cursor:pointer; }
+.nc-wrap button.on, .nc-seg button.on { background:#0F52BA; border-color:#0F52BA; color:#fff; }
+.nc-seg { display:flex; gap:6px; margin-bottom:8px; }
+.nc-seg button { flex:1; border-radius:12px; }
+.nc-own { display:flex; gap:8px; margin-top:8px; }
+.nc-own input { flex:1; min-width:0; margin:0 !important; }
+.nc-own .nc-seg { margin:0; flex:none; }
+.nc-prev { margin:14px 0 12px; font-size:13.5px; }
+.nc-prev div { display:flex; justify-content:space-between; gap:10px; padding:7px 0; border-top:1px solid rgba(148,163,184,.22); }
+.nc-prev div span:last-child { white-space:nowrap; }
 .nc-tap { border:1px solid #BFD4F5; background:#EFF5FF; color:#0F52BA; border-radius:10px; padding:7px 10px; font:inherit; font-size:14px; font-weight:800; cursor:pointer; white-space:nowrap; }
 .nc-tap i { font-size:11px; margin-left:4px; opacity:.75; }
 html.gl .nc-tap { background:rgba(255,255,255,.08); border-color:rgba(255,255,255,.2); color:#8FC1FF; }
@@ -239,6 +270,88 @@ async function ncAfter(conf) {
   if (WHCTX.br.shopId) selectWhBranch(WHCTX.br.shopId);
   if (WHH.seg === 'prices') ncLoad();
   if (conf && conf.length) ncAsk(conf);
+}
+
+// ---------- поднять (снизить) цены сразу у многих ----------
+// Только подставляет новые цены в список: сохраняет их человек кнопкой «Сохранить».
+const NCB = { cat: 'all', brand: '', dir: 1, val: 2000, pct: false };
+function ncBrandOf(p) { return (p.name || '').trim().split(/\s+/)[0].toUpperCase(); }
+function ncBulkOpen() {
+  if (!NC.d) return;
+  NCB.cat = NC.cat; NCB.brand = ''; NCB.dir = 1; NCB.val = 2000; NCB.pct = false;
+  document.getElementById('ncBVal').value = '';
+  const b = ncBranch();
+  document.getElementById('ncBScope').textContent = b ? b.name : (NC.d.branches.length ? T.nc_b_net : '');
+  ncBulkRender();
+  whhOpen('ncBulkModal');
+}
+function ncBulkNew(p) {
+  const s = p.sell;
+  if (!NCB.pct) return Math.max(0, s + NCB.dir * NCB.val);
+  // проценты — ровными цифрами: до 1 000, у дешёвых товаров до 500
+  const step = s < 20000 ? 500 : 1000;
+  let v = Math.round(s * (1 + NCB.dir * NCB.val / 100) / step) * step;
+  if (NCB.dir > 0 && v <= s) v = Math.floor(s / step) * step + step;
+  if (NCB.dir < 0 && v >= s) v = Math.ceil(s / step) * step - step;
+  return Math.max(0, v);
+}
+function ncBulkList() {
+  return ncList().filter(p => p.sell && (NCB.cat === 'all' || p.category === NCB.cat) && (!NCB.brand || ncBrandOf(p) === NCB.brand));
+}
+function ncBulkSet(k, v) {
+  NCB[k] = v;
+  if (k === 'cat') NCB.brand = '';
+  ncBulkRender();
+}
+function ncBulkPick(v, pct) { NCB.val = v; NCB.pct = pct; document.getElementById('ncBVal').value = ''; ncBulkRender(); }
+function ncBulkVal() {
+  const el = document.getElementById('ncBVal');
+  if (NCB.pct) el.value = el.value.replace(',', '.').replace(/[^0-9.]/g, ''); else ncFmtInput(el);
+  const n = NCB.pct ? parseFloat(el.value) : ncNum(el.value);
+  NCB.val = n > 0 ? n : 0;
+  ncBulkRender();
+}
+function ncBulkUnit(pct) {
+  NCB.pct = pct; NCB.val = 0;
+  const el = document.getElementById('ncBVal'); el.value = ''; el.focus();
+  ncBulkRender();
+}
+function ncBulkRender() {
+  const priced = ncList().filter(p => p.sell), cats = {}, brands = {};
+  priced.forEach(p => { cats[p.category] = (cats[p.category] || 0) + 1; });
+  if (NCB.cat !== 'all' && !cats[NCB.cat]) NCB.cat = 'all';
+  const order = FLUID_KEYS.concat(FILTER_KEYS).filter(k => cats[k]).concat(Object.keys(cats).filter(k => !FLUID_KEYS.includes(k) && !FILTER_KEYS.includes(k)));
+  const btn = (on, js, t) => `<button type="button" class="${on ? 'on' : ''}" onclick="${js}">${t}</button>`;
+  document.getElementById('ncBCats').innerHTML = btn(NCB.cat === 'all', "ncBulkSet('cat', 'all')", T.whs_all) + order.map(k => btn(NCB.cat === k, `ncBulkSet('cat', '${k}')`, `${whhEsc(whCatName(k))} ${cats[k]}`)).join('');
+  priced.filter(p => NCB.cat === 'all' || p.category === NCB.cat).forEach(p => { const b = ncBrandOf(p); if (b) brands[b] = (brands[b] || 0) + 1; });
+  NCB.brands = Object.keys(brands).sort((a, b) => brands[b] - brands[a] || a.localeCompare(b)).slice(0, 14);
+  const many = NCB.brands.length > 1;
+  document.getElementById('ncBBrandL').style.display = many ? '' : 'none';
+  document.getElementById('ncBBrands').innerHTML = many ? btn(!NCB.brand, "ncBulkSet('brand', '')", T.whs_all) + NCB.brands.map((b, i) => btn(NCB.brand === b, `ncBulkSet('brand', NCB.brands[${i}])`, `${whhEsc(b)} ${brands[b]}`)).join('') : '';
+  document.getElementById('ncBDir').innerHTML = btn(NCB.dir > 0, "ncBulkSet('dir', 1)", T.nc_b_up) + btn(NCB.dir < 0, "ncBulkSet('dir', -1)", T.nc_b_down);
+  const typed = document.getElementById('ncBVal').value, sg = NCB.dir > 0 ? '+' : '−';
+  document.getElementById('ncBAmt').innerHTML = [1000, 2000, 3000, 5000].map(v => btn(!typed && !NCB.pct && NCB.val === v, `ncBulkPick(${v}, false)`, sg + fmtNum(v))).join('')
+    + [3, 5, 10].map(v => btn(!typed && NCB.pct && NCB.val === v, `ncBulkPick(${v}, true)`, `${sg}${v}%`)).join('');
+  document.getElementById('ncBUnit').innerHTML = btn(!NCB.pct, 'ncBulkUnit(false)', T.currency) + btn(NCB.pct, 'ncBulkUnit(true)', '%');
+  const list = NCB.val > 0 ? ncBulkList().filter(p => ncBulkNew(p) !== p.sell) : [];
+  const below = list.filter(p => p.buy && ncBulkNew(p) < p.buy).length;
+  document.getElementById('ncBPrev').innerHTML = list.slice(0, 4).map(p => `<div><span>${whhEsc(p.name)}</span><span>${fmtNum(p.sell)} → <b>${fmtNum(ncBulkNew(p))}</b></span></div>`).join('')
+    + (list.length > 4 ? `<div class="whh-mut"><span>${ncFill(T.nc_more, { n: list.length - 4 })}</span></div>` : '')
+    + (below ? `<div style="color:#B91C1C; font-weight:700;"><span>${ncFill(T.nc_b_below, { n: below })}</span></div>` : '');
+  const go = document.getElementById('ncBGo');
+  go.disabled = !list.length;
+  go.textContent = ncFill(T.nc_b_go, { n: list.length });
+}
+function ncBulkApply() {
+  const list = ncBulkList();
+  if (!(NCB.val > 0)) return;
+  list.forEach(p => { const v = ncBulkNew(p); if (v === p.sell) delete NC.edit[p.id]; else NC.edit[p.id] = v; });
+  // в списке остаётся то, что выбрали, — чтобы сразу проверить «было → стало»
+  NC.cat = NCB.cat;
+  document.getElementById('ncSearch').value = NCB.brand ? NCB.brand.toLowerCase() : '';
+  whhClose('ncBulkModal');
+  ncRows(true);
+  showMsg(T.nc_b_done, true);
 }
 
 // ---------- в филиалах другая цена ----------
