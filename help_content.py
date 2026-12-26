@@ -719,6 +719,7 @@ ru=("Как менять цены продажи", """
 <ol class="hp-steps">
 <li><b>Одна цена:</b> «Склад» → «Товары», нажмите на цену товара, поставьте новую и сохраните.</li>
 <li><b>Много цен:</b> «Склад» → «Цены». Измените нужные и один раз нажмите «Сохранить».</li>
+<li><b>Целую группу:</b> там же «Поднять много сразу». Выберите товары или бренд и сумму либо процент, проверьте новые цены и сохраните.</li>
 </ol>
 [[M]]<p>Цена меняется сразу и во всех филиалах. Если в филиале цена уже отличается, OilBook спросит: поставить новую или оставить филиалу свою. Там же можно разрешить филиалу самому менять цены.</p>[[/]]
 [[B]]<p>Цены меняет главная точка. Вкладка «Цены» появится, если она вам это разрешит.</p>[[/]]
@@ -728,6 +729,7 @@ uz=("Sotuv narxini qanday o'zgartirish", """
 <ol class="hp-steps">
 <li><b>Bitta narx:</b> «Ombor» → «Mahsulotlar», mahsulot narxini bosing, yangisini yozing va saqlang.</li>
 <li><b>Ko'p narx:</b> «Ombor» → «Narxlar». Keraklilarini o'zgartirib, bir marta «Saqlash»ni bosing.</li>
+<li><b>Butun guruh:</b> shu yerda «Ko'pini birdan oshirish». Mahsulot yoki brendni va summa yoki foizni tanlang, yangi narxlarni tekshirib, saqlang.</li>
 </ol>
 [[M]]<p>Narx barcha filiallarda ham birdan o'zgaradi. Filialda narx oldindan boshqacha bo'lsa, OilBook so'raydi: yangisini qo'yish yoki filialning o'z narxini qoldirish. Filialga narxni o'zi o'zgartirishga ruxsatni ham shu yerda berasiz.</p>[[/]]
 [[B]]<p>Narxlarni bosh nuqta o'zgartiradi. U ruxsat bersa, «Narxlar» bo'limi paydo bo'ladi.</p>[[/]]
