@@ -324,6 +324,8 @@ def init_db():
         _migrate_carhist(conn)
         _migrate_points(conn)
         _migrate_wh_hub(conn)
+        import prices
+        prices.migrate(conn)
         _migrate_noncash_expenses(conn)
         _repair_writeoff_cash(conn)
         _migrate_plate_letters(conn)
@@ -1697,6 +1699,8 @@ def create_product(shop_id: int, category: str, name: str, unit: str = "l",
         new_id = cur.lastrowid
     # главный завёл товар с ценой — она у филиалов; филиал завёл — берёт цену главного
     sync_network_purchase(shop_id, [new_id])
+    import prices
+    prices.fill(shop_id, [new_id])
     return get_product(new_id, shop_id)
 
 
@@ -1742,7 +1746,7 @@ def list_products(shop_id: int, category: str = None, active_only: bool = True):
 
 @_serialized
 def update_product(product_id: int, shop_id: int, name=None, sell_price=None, purchase_price=None,
-                   clear_purchase_price=False, purchase_currency=None, purchase_usd=None):
+                   clear_purchase_price=False, purchase_currency=None, purchase_usd=None, by_shop_id=None):
     """Меняет название и цены товара. Возвращает (ok, error).
     Важно: прошлые продажи НЕ пересчитываются — в каждой записи о замене
     уже сохранена цена закупки на момент продажи (cost_price), поэтому
@@ -1765,7 +1769,8 @@ def update_product(product_id: int, shop_id: int, name=None, sell_price=None, pu
     if sell_price is not None:
         if sell_price < 0:
             return False, "bad_price"
-        fields["sell_price"] = sell_price
+        if sell_price == existing.get("sell_price"):
+            sell_price = None
     if purchase_price is not None:
         if purchase_price < 0:
             return False, "bad_price"
@@ -1778,7 +1783,7 @@ def update_product(product_id: int, shop_id: int, name=None, sell_price=None, pu
                 return False, "bad_price"
         except (TypeError, ValueError):
             return False, "bad_price"
-    if not fields and purchase_currency not in ("USD", "UZS"):
+    if not fields and sell_price is None and purchase_currency not in ("USD", "UZS"):
         return True, None
     with get_conn() as conn:
         if fields:
@@ -1794,6 +1799,12 @@ def update_product(product_id: int, shop_id: int, name=None, sell_price=None, pu
         backfill_cost_price(shop_id, product_id, fields["purchase_price"])
     if "purchase_price" in fields or purchase_currency in ("USD", "UZS") or "name" in fields:
         sync_network_purchase(shop_id, [product_id])
+    # цена продажи — через prices: уходит в филиалы и пишется в историю цен
+    import prices
+    if "name" in fields:
+        prices.fill(shop_id)
+    if sell_price is not None:
+        prices.change(by_shop_id or shop_id, [(product_id, sell_price)])
     return True, None
 
 
@@ -5667,6 +5678,8 @@ def transfer_stock(parent_shop_id: int, from_shop_id: int, product_id: int, to_s
         conn.commit()
     if dst and dst.get("purchase_price") is None and src.get("purchase_price") is not None:
         backfill_cost_price(to_shop_id, dst_id, src["purchase_price"])
+    import prices
+    prices.fill(to_shop_id, [] if dst else [dst_id])
     return {"ok": True, "to_product_id": dst_id}
 
 
@@ -5921,6 +5934,8 @@ def copy_catalog_to_branch(parent_shop_id: int, branch_id: int, categories=None)
         conn.commit()
     # уже бывшие у филиала товары без цены закупки — берут цену главного
     sync_network_purchase(branch_id)
+    import prices
+    prices.fill(branch_id)
     return {"ok": True, "created": created, "skipped": skipped}
 
 
@@ -6005,6 +6020,8 @@ def bulk_transfer(parent_shop_id: int, from_shop_id: int, to_shop_id: int, lines
             raise
     for dst_id, price in backfills:
         backfill_cost_price(to_shop_id, dst_id, price)
+    import prices
+    prices.fill(to_shop_id)
     return {"ok": True, "batch": batch, "lines": len(qty_by_pid)}
 
 
@@ -6018,6 +6035,11 @@ def _transfer_lines(conn, parent_shop_id: int, from_shop_id: int, to_shop_id: in
     dst_by_key = {_norm_key(r["category"], r["name"]): dict(r) for r in dst_rows}
     backfills = []
     tr_ids = []
+    # новый для получателя товар заводим по цене продажи главной, а не того
+    # филиала, откуда он едет (там может быть «своя цена»)
+    head_sell = {_norm_key(r["category"], r["name"]): r["sell_price"] for r in conn.execute(
+        "SELECT category, name, sell_price FROM products WHERE shop_id=? AND is_active=1 AND sell_price IS NOT NULL",
+        (parent_shop_id,)).fetchall()}
     for pid, q in qty_by_pid.items():
         src = src_products[pid]
         key = _norm_key(src["category"], src["name"])
@@ -6026,8 +6048,8 @@ def _transfer_lines(conn, parent_shop_id: int, from_shop_id: int, to_shop_id: in
             cur = conn.execute("""
                 INSERT INTO products (shop_id, category, name, unit, stock_qty, sell_price, purchase_price, is_active, dir)
                 VALUES (?, ?, ?, ?, 0, ?, ?, 1, ?)
-            """, (to_shop_id, src["category"], src["name"], src["unit"], src["sell_price"], src["purchase_price"],
-                  dict(src).get("dir") or ""))
+            """, (to_shop_id, src["category"], src["name"], src["unit"], head_sell.get(key, src["sell_price"]),
+                  src["purchase_price"], dict(src).get("dir") or ""))
             _copy_currency(conn, dict(src), cur.lastrowid)
             dst = {"id": cur.lastrowid, "purchase_price": src["purchase_price"], "_new": True}
             dst_by_key[key] = dst
@@ -6194,6 +6216,9 @@ def apply_import(shop_id: int, rows: list, allow_purchase: bool) -> dict:
     закупки партии, если она есть), цена продажи обновляется, если указана."""
     existing = {_norm_key(p["category"], p["name"]): p for p in list_products(shop_id)}
     created = restocked = updated = 0
+    import prices
+    may_price = prices.may_edit(shop_id)   # филиалу без разрешения цена из файла не меняет прежнюю
+    new_ids, new_prices = [], {}
     today = datetime.now().strftime("%Y-%m-%d")
     backfills = []
     with get_conn() as conn:
@@ -6215,10 +6240,11 @@ def apply_import(shop_id: int, rows: list, allow_purchase: bool) -> dict:
                             INSERT INTO stock_restocks (product_id, shop_id, quantity, purchase_price, restock_date, actor)
                             VALUES (?, ?, ?, ?, ?, ?)
                         """, (cur.lastrowid, shop_id, r["quantity"], buy, today, current_actor()))
+                    new_ids.append(cur.lastrowid)
                     created += 1
                     continue
-                if r.get("sell_price") is not None and r["sell_price"] != p.get("sell_price"):
-                    conn.execute("UPDATE products SET sell_price=? WHERE id=?", (r["sell_price"], p["id"]))
+                if may_price and r.get("sell_price") is not None and r["sell_price"] != p.get("sell_price"):
+                    new_prices[p["id"]] = r["sell_price"]
                     updated += 1
                 if buy is not None:
                     if p.get("purchase_price") is None:
@@ -6238,6 +6264,8 @@ def apply_import(shop_id: int, rows: list, allow_purchase: bool) -> dict:
     for pid, price in backfills:
         backfill_cost_price(shop_id, pid, price)
     sync_network_purchase(shop_id)
+    prices.change(shop_id, list(new_prices.items()), "excel")
+    prices.fill(shop_id, new_ids)
     return {"ok": True, "created": created, "restocked": restocked, "updated": updated}
 
 
@@ -9936,10 +9964,14 @@ def price_suggestions(head_id: int, old_rate, new_rate):
     ids = _network_ids(head_id)
     with get_conn() as conn:
         rows = _network_usd_products(conn, ids)
+    # филиал с ценой как у главной пойдёт за ней сам — вторая строка не нужна
+    head_sell = {_norm_product_key(p): p["sell_price"] for p in rows if p["shop_id"] == head_id}
     out = []
     for p in rows:
         sell = p["sell_price"]
         if not sell:
+            continue
+        if p["shop_id"] != head_id and not dict(p).get("sell_own") and head_sell.get(_norm_product_key(p)) == sell:
             continue
         proposed = int(round(sell * k / 1000.0)) * 1000
         if proposed <= sell:
@@ -9987,23 +10019,8 @@ def set_network_usd_rate(head_id: int, rate: float) -> dict:
 @_serialized
 def apply_price_suggestions(head_id: int, items) -> int:
     """Поднять цены продажи, выбранные в окне после смены курса (только товары сети)."""
-    ids = set(_network_ids(head_id))
-    n = 0
-    with get_conn() as conn:
-        for it in items or []:
-            try:
-                pid, price = int(it["product_id"]), int(round(float(it["sell_price"])))
-            except (KeyError, TypeError, ValueError):
-                continue
-            if price < 0:
-                continue
-            row = conn.execute("SELECT shop_id FROM products WHERE id=? AND is_active=1", (pid,)).fetchone()
-            if not row or row["shop_id"] not in ids:
-                continue
-            conn.execute("UPDATE products SET sell_price=? WHERE id=?", (price, pid))
-            n += 1
-        conn.commit()
-    return n
+    import prices
+    return prices.change(head_id, [i for i in items or [] if isinstance(i, dict)], "rate")["updated"]
 
 
 def usd_setup_products(head_id: int):

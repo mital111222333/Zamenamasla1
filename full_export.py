@@ -52,7 +52,8 @@ SHOP_TABLES = ["clients", "cars", "products", "installment_plans", "expense_entr
                "stock_requests", "stock_request_lines", "suppliers",
                "supplier_orders", "supplier_payments", "shop_users", "cash_handovers", "salary_ops",
                "team_settings", "team_terms", "day_closings", "used_oil_checks", "reviews", "car_queue",
-               "broadcasts", "call_log", "nudge_log", "action_log", "usd_rate_history"]
+               "broadcasts", "call_log", "nudge_log", "action_log", "usd_rate_history",
+               "price_log"]
 BRANCH_HIDDEN_TABLES = {"suppliers", "supplier_orders", "supplier_order_lines", "supplier_payments",
                         "usd_rate_history"}
 

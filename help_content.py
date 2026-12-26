@@ -713,6 +713,27 @@ uz=("Dollar kursi", """
 [[B]]<p>O'z kursingiz kiritilmagan bo'lsa, filial bosh nuqtaning kursini oladi — bu maydon ostida yozilgan. O'zingiznikini kiritishingiz mumkin. Yana bosh nuqta kursini olish uchun maydonni tozalab saqlang.</p>[[/]]
 """)),
 
+dict(id="wh_prices", sec="warehouse", roles=NOT_EMP, need="warehouse", go="warehouse",
+kw="цены цена продажи поднять изменить филиал история вернуть narx narxlar sotuv narxi o'zgartirish filial",
+ru=("Как менять цены продажи", """
+<ol class="hp-steps">
+<li><b>Одна цена:</b> «Склад» → «Товары», нажмите на цену товара, поставьте новую и сохраните.</li>
+<li><b>Много цен:</b> «Склад» → «Цены». Измените нужные и один раз нажмите «Сохранить».</li>
+</ol>
+[[M]]<p>Цена меняется сразу и во всех филиалах. Если в филиале цена уже отличается, OilBook спросит: поставить новую или оставить филиалу свою. Там же можно разрешить филиалу самому менять цены.</p>[[/]]
+[[B]]<p>Цены меняет главная точка. Вкладка «Цены» появится, если она вам это разрешит.</p>[[/]]
+<p>Ошиблись — внизу «История цен» → «Вернуть как было». Прошлые продажи не меняются.</p>
+"""),
+uz=("Sotuv narxini qanday o'zgartirish", """
+<ol class="hp-steps">
+<li><b>Bitta narx:</b> «Ombor» → «Mahsulotlar», mahsulot narxini bosing, yangisini yozing va saqlang.</li>
+<li><b>Ko'p narx:</b> «Ombor» → «Narxlar». Keraklilarini o'zgartirib, bir marta «Saqlash»ni bosing.</li>
+</ol>
+[[M]]<p>Narx barcha filiallarda ham birdan o'zgaradi. Filialda narx oldindan boshqacha bo'lsa, OilBook so'raydi: yangisini qo'yish yoki filialning o'z narxini qoldirish. Filialga narxni o'zi o'zgartirishga ruxsatni ham shu yerda berasiz.</p>[[/]]
+[[B]]<p>Narxlarni bosh nuqta o'zgartiradi. U ruxsat bersa, «Narxlar» bo'limi paydo bo'ladi.</p>[[/]]
+<p>Xato bo'lsa, pastda «Narxlar tarixi» → «Avvalgisini qaytarish». Avvalgi sotuvlar o'zgarmaydi.</p>
+""")),
+
 dict(id="wh_moves", sec="warehouse", roles=NOT_EMP, need="warehouse", go="warehouse",
 kw="движение товара история пополнений перемещения куда делся mahsulot harakati tarix",
 ru=("Движение товара: куда делся товар", """

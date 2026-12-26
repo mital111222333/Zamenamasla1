@@ -4125,6 +4125,7 @@ if ('serviceWorker' in navigator) {
               <input id="ep_sell_usd" type="number" step="0.01" placeholder="$" oninput="onUsdFieldEdited('ep_sell_usd', 'ep_sell')">
             </div>
           </div>
+          <div class="hint-text" id="ep_sell_lock" style="display:none; margin:-4px 0 10px;"><i class="fa-solid fa-lock"></i> {{ T.nc_locked }}</div>
           <div id="ep_cur_wrap">
             <div class="cur-switch" id="ep_cur"><button type="button" data-cur="UZS" class="on" onclick="curSet('ep', 'UZS')">{{ T.usd_cur_uzs }}</button><button type="button" data-cur="USD" onclick="curSet('ep', 'USD')">{{ T.usd_cur_usd }}</button></div>
             <div class="hint-text" id="ep_cur_hint" style="margin:-2px 0 8px;">{{ T.usd_cur_hint_uzs }}</div>
@@ -7100,7 +7101,8 @@ function renderProductCards(key) {
     const color = st === 'out' ? '#DC2626' : st === 'low' ? '#F59E0B' : (p.dead ? '#CBD5E1' : '#22C55E');
     const missingPrice = key === 'br' && p.purchase_price == null;
     const price = [
-      p.sell_price ? `${fmtNum(p.sell_price)} ${T.currency}` : '',
+      PRICE_EDIT ? `<button type="button" class="nc-tap" title="${T.wh_sell_price}" onclick="ncTap('${key}', ${p.id})">${p.sell_price != null ? `${fmtNum(p.sell_price)} ${T.currency}` : T.wh_sell_price}<i class="fa-solid fa-pen"></i></button>`
+        : (p.sell_price ? `${fmtNum(p.sell_price)} ${T.currency}` : ''),
       ctx.showCost && p.purchase_price ? `${T.whs_buy} ${fmtNum(p.purchase_price)}${p.purchase_currency === 'USD' && p.purchase_usd_cents != null ? `<span class="usd-tag">${fmtUsdShort(p.purchase_usd_cents / 100)}</span>` : ''}` : '',
       ctx.showCost && p.margin_pct !== null && p.margin_pct !== undefined
         ? (p.margin_pct < 0 ? `<span style="color:#B91C1C; font-weight:700;">⚠️ ${p.margin_pct}% ${T.whs_below_cost}</span>` : `<span class="mg">+${p.margin_pct}%</span>`) : '',
@@ -8641,6 +8643,11 @@ function openEditProductModal(key, productId) {
   document.getElementById('ep_dir_wrap').style.display = showDir ? '' : 'none';
   if (showDir) document.getElementById('ep_dir').value = p.dir || '';
   document.getElementById('ep_sell').value = p.sell_price ?? '';
+  // филиалу без разрешения прежняя цена продажи закрыта — её меняет главная точка
+  const lockSell = !PRICE_EDIT && p.sell_price != null;
+  document.getElementById('ep_sell').disabled = lockSell;
+  document.getElementById('ep_sell_usd').disabled = lockSell;
+  document.getElementById('ep_sell_lock').style.display = lockSell ? '' : 'none';
   document.getElementById('ep_buy').value = canBuy ? (p.purchase_price ?? '') : '';
   const isUsd = canBuy && p.purchase_currency === 'USD' && p.purchase_usd_cents != null;
   document.getElementById('ep_buy_usd').value = isUsd ? p.purchase_usd_cents / 100 : '';
@@ -8720,6 +8727,7 @@ async function submitEditProduct() {
     showMsg(T.whe_saved, true);
     if (shopId) { selectWhBranch(shopId); WH.net = null; }
     loadWarehouse();
+    if (data.conflicts && data.conflicts.length) ncAsk(data.conflicts);
   } else {
     showMsg(T.msg_error + ' ' + data.error, false);
   }

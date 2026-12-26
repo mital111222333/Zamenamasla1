@@ -35,6 +35,7 @@ _ALLOWED = [
     ("POST", r"/api/stats/plan"),
     ("POST", r"/api/cash/staff/\d+/accept"),
     ("POST", r"/api/products/\d+/restock"),
+    ("POST", r"/api/prices"), ("POST", r"/api/prices/(resolve|undo)"), ("POST", r"/api/prices/branch/\d+"),
     # новый «Склад»: всё остаётся внутри демо-сети и ночью собирается заново
     ("POST", r"/api/wh/net/send"), ("POST", r"/api/wh/net/order"), ("POST", r"/api/store/move"),
     ("POST", r"/api/branches/\d+/products/\d+/restock"), ("POST", r"/api/wh/writeoff"),
