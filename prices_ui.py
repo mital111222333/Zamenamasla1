@@ -252,7 +252,7 @@ async function ncSend(items) {
   const d = await whhPost('/api/prices', { items });
   NC.busy = false;
   if (!d.ok) { showMsg(T.msg_error + ' ' + whhEsc(whhErr(d)), false); return null; }
-  showMsg(d.branch_rows ? ncFill(T.nc_saved_net, { n: d.branch_rows }) : T.nc_saved, true);
+  showMsg((d.branch_rows ? ncFill(T.nc_saved_net, { n: d.branch_rows }) : T.nc_saved) + (d.kept ? '. ' + ncFill(T.nc_kept_n, { n: d.kept }) : ''), true);
   return d;
 }
 async function ncSave() {

@@ -4185,7 +4185,8 @@ def _apply_product_edit(shop_id: int, product_id: int, data: dict, allow_purchas
             return jsonify({"ok": False, "error": PRODUCT_EDIT_ERRORS.get(err, err)}), 400
     # в каких филиалах цена другая и никто не решил, своя ли она, — спросит окно
     conf = prices.conflicts(shop_id, [product_id]) if sell_price is not None and not g.is_branch else []
-    return jsonify({"ok": True, "conflicts": conf})
+    kept = prices.kept(shop_id, [product_id]) if sell_price is not None and not g.is_branch and shop_id == g.shop_id else 0
+    return jsonify({"ok": True, "conflicts": conf, "kept": kept})
 
 
 @app.route("/api/products/<int:product_id>", methods=["PUT"])

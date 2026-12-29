@@ -59,22 +59,67 @@ def test_head_change_reaches_all_branches(net):
     assert [price(net, ids, k) for k in ("h", "b1", "b2")] == [55000] * 3
 
 
-def test_old_difference_is_asked_not_overwritten(net):
+def test_old_difference_follows_head_unless_named_own(net):
+    """Жалоба клиента 29.12.2026: главный меняет цену, а в филиале старая."""
     ids = seed(net, b2=45000)
     h = cl(net, net["h"])
+    # пока главная цену не меняла — отличие видно на экране «Цены»
+    assert [c["product_id"] for c in h.get("/api/prices").get_json()["conflicts"]] == [ids["b2"]]
     r = h.post("/api/prices", json={"items": [{"product_id": ids["h"], "sell_price": 60000}]}).get_json()
-    assert r["branch_rows"] == 1
-    assert [c["product_id"] for c in r["conflicts"]] == [ids["b2"]]
-    assert price(net, ids, "b1") == 60000 and price(net, ids, "b2") == 45000
-    # «оставить свою» — больше не спрашивает и не трогает
+    assert r["branch_rows"] == 2 and r["conflicts"] == [] and r["kept"] == 0
+    assert [price(net, ids, k) for k in ("h", "b1", "b2")] == [60000] * 3
+    # вернуть как было — у филиала снова его прежняя цена
+    h.post("/api/prices/undo", json={"batch": r["batch"]})
+    assert price(net, ids, "b2") == 45000
+    # владелец сказал «оставить свою» — главная её не перезаписывает и сообщает об этом
     h.post("/api/prices/resolve", json={"product_ids": [ids["b2"]], "mode": "own"})
-    r = h.post("/api/prices", json={"items": [{"product_id": ids["h"], "sell_price": 45000}]}).get_json()
     r = h.post("/api/prices", json={"items": [{"product_id": ids["h"], "sell_price": 65000}]}).get_json()
-    assert r["conflicts"] == [] and price(net, ids, "b2") == 45000 and price(net, ids, "b1") == 65000
+    assert r["kept"] == 1 and price(net, ids, "b2") == 45000 and price(net, ids, "b1") == 65000
     # «как у главной» — снова идёт за главной
     h.post("/api/prices/resolve", json={"product_ids": [ids["b2"]], "mode": "head"})
     h.post("/api/prices", json={"items": [{"product_id": ids["h"], "sell_price": 70000}]})
     assert price(net, ids, "b2") == 70000
+
+
+def test_edit_window_updates_stale_branch(net):
+    ids = seed(net, b1=48000, b2=45000)
+    r = cl(net, net["h"]).put(f"/api/products/{ids['h']}", json={"sell_price": 61000}).get_json()
+    assert r["ok"] and r["conflicts"] == [] and [price(net, ids, k) for k in ("b1", "b2")] == [61000] * 2
+
+
+def test_rename_in_head_keeps_branches_linked(net):
+    ids = seed(net)
+    h = cl(net, net["h"])
+    assert h.put(f"/api/products/{ids['h']}", json={"name": "Oil A New", "sell_price": 52000}).get_json()["ok"]
+    assert db.get_product(ids["b1"], net["b1"])["name"] == db.get_product(ids["b2"], net["b2"])["name"] == "Oil A New"
+    assert [price(net, ids, k) for k in ("h", "b1", "b2")] == [52000] * 3
+    # в филиале уже есть товар с новым названием — дубль не создаём
+    two, other = seed(net, "Oil B"), seed(net, "Oil C")
+    db.delete_product(other["h"], net["h"])
+    h.put(f"/api/products/{two['h']}", json={"name": "Oil C"})
+    assert db.get_product(two["b2"], net["b2"])["name"] == "Oil B"
+
+
+def test_similar_spelling_is_same_product(net):
+    ids = seed(net, "MITANOL 5W-30 SL")
+    with db.get_conn() as c:
+        c.execute("UPDATE products SET name='Mitanol 5w30 sl' WHERE id=?", (ids["b1"],))
+        c.execute("UPDATE products SET name='МITANОL 5W-30 SL' WHERE id=?", (ids["b2"],))   # кириллические М и О
+        c.commit()
+    h = cl(net, net["h"])
+    h.post("/api/prices", json={"items": [{"product_id": ids["h"], "sell_price": 77000}]})
+    assert [price(net, ids, k) for k in ("b1", "b2")] == [77000] * 2
+
+
+def test_different_products_are_not_mixed(net):
+    a, b = seed(net, "Oil 3.5 L"), seed(net, "Oil 4 SN")
+    with db.get_conn() as c:
+        c.execute("UPDATE products SET name='Oil 35 L' WHERE id=?", (a["b1"],))
+        c.execute("UPDATE products SET name='Oil 4 SN+' WHERE id=?", (b["b1"],))
+        c.commit()
+    cl(net, net["h"]).post("/api/prices", json={"items": [{"product_id": a["h"], "sell_price": 1},
+                                                          {"product_id": b["h"], "sell_price": 2}]})
+    assert price(net, a, "b1") == 50000 and price(net, b, "b1") == 50000
 
 
 def test_saving_same_price_asks_about_stale_branch(net):
