@@ -8724,7 +8724,7 @@ async function submitEditProduct() {
   const data = await res.json();
   if (data.ok) {
     closeWhModal('editProductModal');
-    showMsg(T.whe_saved, true);
+    showMsg(T.whe_saved + (data.kept ? '. ' + T.nc_kept_n.replace('{n}', data.kept) : ''), true);
     if (shopId) { selectWhBranch(shopId); WH.net = null; }
     loadWarehouse();
     if (data.conflicts && data.conflicts.length) ncAsk(data.conflicts);

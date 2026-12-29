@@ -1795,12 +1795,14 @@ def update_product(product_id: int, shop_id: int, name=None, sell_price=None, pu
             if price is not None:
                 fields["purchase_price"] = price
         conn.commit()
+    import prices
+    if "name" in fields:   # главная переименовала — филиалы не теряют связь с товаром
+        prices.rename(shop_id, existing, fields["name"])
     if existing.get("purchase_price") is None and fields.get("purchase_price") is not None:
         backfill_cost_price(shop_id, product_id, fields["purchase_price"])
     if "purchase_price" in fields or purchase_currency in ("USD", "UZS") or "name" in fields:
         sync_network_purchase(shop_id, [product_id])
     # цена продажи — через prices: уходит в филиалы и пишется в историю цен
-    import prices
     if "name" in fields:
         prices.fill(shop_id)
     if sell_price is not None:

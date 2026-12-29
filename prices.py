@@ -4,8 +4,13 @@
 Главная точка меняет цену продажи — тот же товар (тип + название) в филиалах
 получает её сразу. Правила:
 - sell_own=1 у товара филиала — «своя цена»: главный её не перезаписывает;
-- у филиала цена уже отличалась (с прежних времён) и никто не решил, своя
-  она или просто устарела, — не трогаем, а спрашиваем владельца (conflicts);
+- у филиала цена отличалась, но «своей» её никто не называл — это устаревшая
+  цена: новая цена главной её заменяет (с 29.12.2026; раньше только спрашивали,
+  и клиенты видели, что «цена в филиале не меняется»). Пока главная цену не
+  меняла, отличие видно в списке conflicts;
+- товар узнаём по типу и названию; если точного совпадения нет, «5W30» и
+  «5W-30», кириллическая «М» и латинская «M» — одно и то же (_pairs);
+- главная переименовала товар — он переименован и в филиалах (rename);
 - филиал сам цену не меняет, пока главный не включит ему переключатель
   shops.branch_can_price;
 - каждая смена цены записывается в price_log, последнюю можно вернуть.
@@ -14,6 +19,8 @@
 Колонки и таблица — в database._migrate_prices (init_db).
 """
 from datetime import datetime
+
+import re
 
 import database as db
 from database import _serialized, get_conn
@@ -76,6 +83,39 @@ def _branch_ids(conn, head_id: int) -> list:
         "SELECT id FROM shops WHERE parent_shop_id=? AND role='branch' ORDER BY id", (head_id,)).fetchall()]
 
 
+_LOOKALIKE = str.maketrans("АВЕКМНОРСТХУЁ", "ABEKMHOPCTXYE")
+
+
+def _loose_key(p) -> tuple:
+    """Ключ «на глаз»: без пробелов, дефисов и кавычек, похожие буквы — одна.
+    Точки, запятые, дроби и плюсы остаются: 3.5 L и 35 L — разные товары."""
+    name = (p["name"] or "").upper().translate(_LOOKALIKE)
+    return p["category"], p.get("unit"), re.sub(r"[\s\-–—_'\"«»`ʻʼ‘’]+", "", name)
+
+
+def _pairs(head: list, rows: list) -> dict:
+    """Товар филиала → тот же товар главной: {id товара филиала: строка главной}.
+    Сначала точное совпадение, потом «на глаз» — только если пара однозначна."""
+    exact = {db._norm_product_key(p): p for p in head}
+    out, left = {}, {}
+    for d in rows:
+        h = exact.get(db._norm_product_key(d))
+        if h:
+            out[d["id"]] = h
+        else:
+            left.setdefault(_loose_key(d), []).append(d)
+    if left:
+        used = {h["id"] for h in out.values()}
+        loose = {}
+        for p in head:
+            loose.setdefault(_loose_key(p), []).append(p)
+        for k, ds in left.items():
+            hs = loose.get(k) or []
+            if len(ds) == 1 and len(hs) == 1 and hs[0]["id"] not in used:
+                out[ds[0]["id"]] = hs[0]
+    return out
+
+
 class _Batch:
     """Одна операция смены цен: пишет цену и строку истории."""
 
@@ -123,7 +163,7 @@ def change(by_shop_id: int, items, source: str = "edit") -> dict:
     главной уходит в филиалы, цена, поставленная именно филиалу и не равная
     цене главной, становится «своей ценой» филиала. Всё одной транзакцией."""
     want = _clean(items)
-    out = {"ok": True, "batch": None, "updated": 0, "branch_rows": 0, "conflicts": []}
+    out = {"ok": True, "batch": None, "updated": 0, "branch_rows": 0, "conflicts": [], "kept": 0}
     if not want:
         return out
     shop = db.get_shop(by_shop_id)
@@ -138,29 +178,32 @@ def change(by_shop_id: int, items, source: str = "edit") -> dict:
             branches = {b: _products(conn, b) for b in _branch_ids(conn, head_id)}
             batch = _Batch(conn, by_shop_id, source)
             if not by_branch:
-                maps = {b: {db._norm_product_key(p): p for p in rows} for b, rows in branches.items()}
+                touched = {}
                 for p in head:
                     if p["id"] not in want:
                         continue
-                    old, new = p.get("sell_price"), want[p["id"]]
+                    new = touched[p["id"]] = want[p["id"]]
                     head_pids.append(p["id"])
                     if batch.write(p, new):
                         out["updated"] += 1
-                    key = db._norm_product_key(p)
-                    for b, m in maps.items():
-                        d = m.get(key)
-                        # цена филиала пуста или совпадала с прежней ценой главной — идёт за ней
-                        if d and not d.get("sell_own") and d.get("sell_price") in (None, old) \
-                                and d["id"] not in want and batch.write(d, new):
+                # две строки с одним названием у главной: в пару берём ту, что меняют
+                ordered = sorted(head, key=lambda p: p["id"] in want)
+                for rows in branches.values():
+                    pair = _pairs(ordered, rows)
+                    for d in rows:
+                        h = pair.get(d["id"])
+                        # всё, что не названо «своей ценой», идёт за главной
+                        if h and h["id"] in touched and not d.get("sell_own") and d["id"] not in want \
+                                and batch.write(d, touched[h["id"]]):
                             out["branch_rows"] += 1
-            head_by_key = {db._norm_product_key(p): p for p in head}
             for b, rows in branches.items():
                 if by_branch and b != by_shop_id:
                     continue
+                pair = _pairs(head, rows)
                 for d in rows:
                     if d["id"] not in want:
                         continue
-                    h = head_by_key.get(db._norm_product_key(d))
+                    h = pair.get(d["id"])
                     own = int(bool(h and h.get("sell_price") is not None and h["sell_price"] != want[d["id"]]))
                     if batch.write(d, want[d["id"]], own):
                         out["updated"] += 1
@@ -172,6 +215,7 @@ def change(by_shop_id: int, items, source: str = "edit") -> dict:
         out["batch"] = batch.id
     if head_pids:
         out["conflicts"] = conflicts(head_id, head_pids)
+        out["kept"] = kept(head_id, head_pids)
     return out
 
 
@@ -188,10 +232,12 @@ def fill(shop_id: int, new_ids=()) -> int:
     head_id = shop["parent_shop_id"] if is_br else shop_id
     new_ids, n = set(new_ids or ()), 0
     with get_conn() as conn:
-        head = {db._norm_product_key(p): p for p in _products(conn, head_id) if p.get("sell_price") is not None}
+        head = [p for p in _products(conn, head_id) if p.get("sell_price") is not None]
         for b in ([shop_id] if is_br else _branch_ids(conn, head_id)):
-            for d in _products(conn, b):
-                h = head.get(db._norm_product_key(d))
+            rows = _products(conn, b)
+            pair = _pairs(head, rows)
+            for d in rows:
+                h = pair.get(d["id"])
                 if not h or d.get("sell_price") == h["sell_price"]:
                     continue
                 if d.get("sell_price") is None or (d["id"] in new_ids and not shop.get("branch_can_price")):
@@ -203,6 +249,43 @@ def fill(shop_id: int, new_ids=()) -> int:
     return n
 
 
+def kept(head_id: int, head_pids) -> int:
+    """Сколько товаров филиалов остались при «своей цене», отличной от главной."""
+    ids = set(head_pids)
+    n = 0
+    with get_conn() as conn:
+        head = _products(conn, head_id)
+        for b in _branch_ids(conn, head_id):
+            rows = _products(conn, b)
+            pair = _pairs(head, rows)
+            n += sum(1 for d in rows if d.get("sell_own") and d["id"] in pair and pair[d["id"]]["id"] in ids
+                     and d.get("sell_price") != pair[d["id"]].get("sell_price"))
+    return n
+
+
+@_serialized
+def rename(head_id: int, old: dict, new_name: str) -> int:
+    """Главная переименовала товар — тот же товар в филиалах получает новое
+    название, иначе цены (продажи и закупки) перестали бы до него доходить.
+    Если в филиале уже есть товар с новым названием, ничего не трогаем."""
+    shop = db.get_shop(head_id)
+    if not shop or _is_branch(shop):
+        return 0
+    n, new_key = 0, db._norm_product_key({"category": old["category"], "name": new_name})
+    with get_conn() as conn:
+        head = [dict(p, name=old["name"]) if p["id"] == old["id"] else p for p in _products(conn, head_id)]
+        for b in _branch_ids(conn, head_id):
+            rows = _products(conn, b)
+            pair = _pairs(head, rows)
+            same = [d for d in rows if d["id"] in pair and pair[d["id"]]["id"] == old["id"]]
+            busy = any(db._norm_product_key(d) == new_key and d not in same for d in rows)
+            if len(same) == 1 and not busy:
+                conn.execute("UPDATE products SET name=? WHERE id=?", (new_name, same[0]["id"]))
+                n += 1
+        conn.commit()
+    return n
+
+
 def conflicts(head_id: int, head_pids=None) -> list:
     """Филиалы, где цена отличается от главной, а «своей» её никто не назвал:
     владелец решает — выровнять или оставить."""
@@ -210,12 +293,13 @@ def conflicts(head_id: int, head_pids=None) -> list:
     out = []
     names = {s["id"]: s["name"] for s in db.network_shops(head_id)}
     with get_conn() as conn:
-        head = {db._norm_product_key(p): p for p in _products(conn, head_id)
-                if p.get("sell_price") is not None and (ids is None or p["id"] in ids)}
+        head = _products(conn, head_id)
         for b in _branch_ids(conn, head_id):
-            for d in _products(conn, b):
-                h = head.get(db._norm_product_key(d))
-                if h and not d.get("sell_own") and d.get("sell_price") is not None \
+            rows = _products(conn, b)
+            pair = _pairs(head, rows)
+            for d in rows:
+                h = pair.get(d["id"])
+                if h and h.get("sell_price") is not None and (ids is None or h["id"] in ids) and not d.get("sell_own") and d.get("sell_price") is not None \
                         and d["sell_price"] != h["sell_price"]:
                     out.append({"head_product_id": h["id"], "product_id": d["id"], "shop_id": b,
                                 "shop_name": names.get(b) or "", "name": h["name"], "category": h["category"],
@@ -235,11 +319,13 @@ def resolve(head_id: int, branch_pids, own: bool) -> dict:
     n = 0
     with get_conn() as conn:
         try:
-            head = {db._norm_product_key(p): p for p in _products(conn, head_id) if p.get("sell_price") is not None}
+            head = [p for p in _products(conn, head_id) if p.get("sell_price") is not None]
             batch = _Batch(conn, head_id, "align")
             for b in _branch_ids(conn, head_id):
-                for d in _products(conn, b):
-                    h = head.get(db._norm_product_key(d)) if d["id"] in ids else None
+                rows = _products(conn, b)
+                pair = _pairs(head, rows)
+                for d in rows:
+                    h = pair.get(d["id"]) if d["id"] in ids else None
                     if not h:
                         continue
                     if own:
@@ -336,11 +422,11 @@ def screen(shop_id: int) -> dict:
 
     out["products"] = rows(shop_id, buy=not is_br)
     if not is_br:
-        keys = {db._norm_key(p["category"], p["name"]): p for p in out["products"]}
         for b in db.get_branches(shop_id):
             items = rows(b["id"], buy=True)
+            pair = _pairs(out["products"], items)
             for r in items:
-                h = keys.get(db._norm_key(r["category"], r["name"]))
+                h = pair.get(r["id"])
                 r["head_id"] = h["id"] if h else None
             out["branches"].append({"id": b["id"], "name": b.get("shop_name") or b["username"],
                                     "can_price": bool(b.get("branch_can_price")), "products": items})
