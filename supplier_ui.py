@@ -48,6 +48,7 @@ MODALS_HTML = r"""
     <h3 style="text-align:center; margin:0 0 8px;" id="svAskT"></h3>
     <div class="hint-text" style="text-align:center; margin-bottom:12px;" id="svAskD"></div>
     <button class="submit" id="svAskYes"></button>
+    <button class="wh-tbtn wh-tbtn-wide" id="svAskPaid" style="min-height:46px;"></button>
     <button class="close-btn" id="svAskNo" onclick="closeWhModal('svAskModal')"></button>
   </div>
 </div>
@@ -177,12 +178,12 @@ async function svOpening() {
     <div class="sv-btns"><button type="button" class="wh-tbtn wh-tbtn-primary" onclick="svOpenAll(this)">${T.sv_open_all}</button><button type="button" class="wh-tbtn" onclick="svOpenPart()">${T.sv_open_part}</button><button type="button" class="wh-tbtn" onclick="svOpenNo()">${T.sv_open_no}</button></div></div>`;
 }
 function svOpenDone() { SV.op = null; const el = document.getElementById('svOpen'); if (el) el.innerHTML = ''; }
-async function svCharge(id, amount, cur, note) {
-  const body = { kind: 'charge', currency: cur, rate: USD_RATE || null, note, token: supNewToken() };
+async function svCharge(id, amount, cur, note, kind) {
+  const body = { kind: kind || 'charge', currency: cur, rate: USD_RATE || null, note, method: kind === 'payment' ? 'cash' : null, token: supNewToken() };
   if (cur === 'USD') body.amount_usd = amount; else body.amount = amount;
   const d = await ordFetch(`/api/suppliers/${id}/payments`, 'POST', body);
   if (!d.ok) { showMsg(ordErr(d), false); return false; }
-  showMsg(T.sd_charge_saved, true);
+  showMsg(kind === 'payment' ? T.sd_payment_saved : T.sd_charge_saved, true);
   return true;
 }
 async function svOpenAll(btn) {
@@ -209,7 +210,17 @@ function svAfterRestock(p, qty, price, usd) {
   const y = document.getElementById('svAskYes');
   y.textContent = T.sv_rs_yes; y.disabled = false;
   document.getElementById('svAskNo').textContent = T.sv_rs_no;
-  y.onclick = async () => { y.disabled = true; if (await svCharge(s.id, amount, cur, `${T.whs_mv_restock}: ${p.name}, ${whQty(qty)} ${whUnit(p.unit)}`)) { closeWhModal('svAskModal'); loadSuppliers(); } else y.disabled = false; };
+  const paid = document.getElementById('svAskPaid'), note = `${T.whs_mv_restock}: ${p.name}, ${whQty(qty)} ${whUnit(p.unit)}`.slice(0, 200);
+  paid.textContent = T.sv_rs_paid; paid.disabled = false;
+  // «оплатил сразу» — приход и оплата вместе: долг не меняется, а покупка остаётся в истории фирмы
+  const go = async withPay => {
+    y.disabled = paid.disabled = true;
+    if (!await svCharge(s.id, amount, cur, note)) { y.disabled = paid.disabled = false; return; }
+    if (withPay) await svCharge(s.id, amount, cur, note, 'payment');
+    closeWhModal('svAskModal'); loadSuppliers();
+  };
+  y.onclick = () => go(false);
+  paid.onclick = () => go(true);
   document.getElementById('svAskModal').classList.add('open');
 }
 

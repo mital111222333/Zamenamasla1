@@ -28,7 +28,7 @@ def s():
         c.commit()
     db.set_feature_mode("supplier_v2", "all")
     yield {"w": webapp, "id": sid, "c": client(webapp, sid)}
-    db.set_feature_mode("supplier_v2", "beta")
+    db.set_feature_mode("supplier_v2", "all")
 
 
 def client(webapp, sid, emp=False):
@@ -223,3 +223,31 @@ def test_currency_switch_and_rate_required(s):
     set_rate(s, None)
     assert c.post("/api/suppliers", json={"name": "N", "debt_currency": "USD"}).get_json()["error"] == "no_rate"
     assert debt(s, f)["cur_balance"] == 1000      # курс убрали — долг не пропал
+
+
+def test_history_never_disappears(s):
+    """Просьба владельца: покупки, оплаты, возвраты и графики остаются навсегда."""
+    import full_export
+    c, f, pid = s["c"], firm(s), product(s)
+    c.post(f"/api/suppliers/{f}/products", json={"product_ids": [pid]})
+    pay(s, f, 1000, "charge"), pay(s, f, 300)
+    gone = pay(s, f, 50)
+    c.post(f"/api/suppliers/{f}/payments/{gone}/cancel", json={"reason": "xato"})
+    c.post(f"/api/suppliers/{f}/returns", json={"lines": [{"product_id": pid, "qty": 4, "price": 25}]})
+    c.post(f"/api/suppliers/{f}/plan", json={"rows": [{"due": day(9), "amount": 600}]})
+    c.post(f"/api/suppliers/{f}/plan", json={"rows": []})
+    hist = lambda: [(e["type"], e["amount"], e["status"]) for e in c.get(f"/api/suppliers/{f}/card").get_json()["entries"]]
+    before = hist()
+    assert len(before) == 4 and sum(1 for e in before if e[2] == "cancelled") == 1
+    db.set_feature_mode("supplier_v2", "off")          # выключили функцию — история видна
+    assert hist() == before
+    db.set_feature_mode("supplier_v2", "all")
+    db.delete_product(pid, s["id"])                    # удалили товар
+    c.delete(f"/api/suppliers/{f}")                    # фирма в архиве
+    db.init_db()                                       # перезапуск сайта
+    assert hist() == before
+    assert c.post(f"/api/suppliers/{f}/restore").get_json()["ok"] and hist() == before
+    with db.get_conn() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM supplier_plan WHERE supplier_id=? AND archived_at IS NOT NULL", (f,)).fetchone()[0] == 1
+    names = full_export.SHOP_TABLES
+    assert {"supplier_payments", "supplier_returns", "supplier_plan", "supplier_orders"} <= set(names)
