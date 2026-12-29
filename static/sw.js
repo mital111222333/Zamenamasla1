@@ -20,10 +20,16 @@ const ASSET_CACHE = 'oilbook-assets-v2';
 const OFFLINE_URL = '/static/offline.html';
 const PANEL_CACHE = 'oilbook-panel-v1';
 const PANEL_KEY = '/__panel';
+// экран «OilBook обновляется»: показываем вместо страницы «502» хостинга,
+// пока на сервере меняется версия (подробно — updates.py)
+const UPDATE_URL = '/updating';
 const KEEP = [OFFLINE_CACHE, ASSET_CACHE, PANEL_CACHE];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(OFFLINE_CACHE).then((cache) => cache.add(OFFLINE_URL)));
+  event.waitUntil(caches.open(OFFLINE_CACHE).then((cache) => Promise.all([
+    cache.add(OFFLINE_URL),
+    cache.add(new Request(UPDATE_URL, { cache: 'reload' })).catch(() => {}),
+  ])));
   self.skipWaiting();
 });
 
@@ -41,6 +47,8 @@ self.addEventListener('activate', (event) => {
 // раз, дальше берётся из кэша телефона; при новой модели меняется v1 → v2
 function isImmutable(url) {
   if (url.origin === self.location.origin && url.pathname.startsWith('/ocr/')) return true;
+  // оформление панели: версия — в адресе; без него копия панели открывалась «голой»
+  if (url.origin === self.location.origin && url.pathname.startsWith('/ui/') && url.search) return true;
   return url.hostname === 'cdnjs.cloudflare.com' || url.hostname === 'fonts.gstatic.com';
 }
 // свои иконки/manifest и CSS шрифтов — показываем из кэша, а в фоне обновляем
@@ -57,7 +65,13 @@ async function cacheFirst(request) {
   const hit = await cache.match(request);
   if (hit) return hit;
   const res = await fetch(request);
-  if (res && (res.ok || res.type === 'opaque')) cache.put(request, res.clone());
+  if (res && (res.ok || res.type === 'opaque')) {
+    cache.put(request, res.clone());
+    const path = new URL(request.url).pathname;
+    if (path.startsWith('/ui/')) {  // прошлые версии оформления больше не нужны
+      for (const k of await cache.keys()) if (new URL(k.url).pathname === path && k.url !== request.url) cache.delete(k);
+    }
+  }
   return res;
 }
 
@@ -75,8 +89,18 @@ async function staleWhileRevalidate(event) {
 // панель: «/» и вход из Telegram/ярлыка «/tg»
 function isPanelPath(p) { return p === '/' || p === '/tg'; }
 
+// ответил хостинг, а не программа: программы сейчас нет (идёт обновление)
+function serverAway(res) {
+  return (res.status === 502 || res.status === 503 || res.status === 504) && !res.headers.get('X-OB');
+}
+
 async function navigate(req) {
   const url = new URL(req.url);
+  // «Внести замену сейчас» с экрана обновления — сразу копия панели
+  if (url.origin === self.location.origin && url.pathname === '/' && url.searchParams.has('copy')) {
+    const copy = await (await caches.open(PANEL_CACHE)).match(PANEL_KEY);
+    if (copy) return copy;
+  }
   if (url.origin === self.location.origin && url.pathname === '/logout') {
     await caches.delete(PANEL_CACHE);
     return fetch(req);
@@ -91,6 +115,9 @@ async function navigate(req) {
       if (copy) return copy;
     }
     return (await caches.match(OFFLINE_URL)) || Response.error();
+  }
+  if (url.origin === self.location.origin && serverAway(res)) {
+    return (await caches.match(UPDATE_URL)) || res;
   }
   if (panel) {
     try {
