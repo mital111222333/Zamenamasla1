@@ -326,6 +326,8 @@ def init_db():
         _migrate_wh_hub(conn)
         import prices
         prices.migrate(conn)
+        import supplier_ledger
+        supplier_ledger.migrate(conn)
         _migrate_noncash_expenses(conn)
         _repair_writeoff_cash(conn)
         _migrate_plate_letters(conn)
@@ -5895,6 +5897,10 @@ def delete_branch_with_data(branch_id: int) -> bool:
                          "(SELECT id FROM supplier_orders WHERE shop_id=?)", (branch_id,))
             conn.execute("DELETE FROM supplier_orders WHERE shop_id=?", (branch_id,))
             conn.execute("DELETE FROM supplier_payments WHERE shop_id=?", (branch_id,))
+            conn.execute("DELETE FROM supplier_return_lines WHERE return_id IN "
+                         "(SELECT id FROM supplier_returns WHERE shop_id=?)", (branch_id,))
+            conn.execute("DELETE FROM supplier_returns WHERE shop_id=?", (branch_id,))
+            conn.execute("DELETE FROM supplier_plan WHERE shop_id=?", (branch_id,))
             conn.execute("DELETE FROM suppliers WHERE shop_id=?", (branch_id,))
             conn.execute("DELETE FROM add_request_tokens WHERE shop_id=?", (branch_id,))
             conn.execute("DELETE FROM course_progress WHERE shop_id=?", (branch_id,))
@@ -6319,6 +6325,7 @@ def list_suppliers(shop_id: int, archived: bool = False) -> list:
             d = supplier_debt(shop_id, sup["id"], sup.get("pay_days"), entries)
             sup["balance"], sup["overdue"] = d["balance"], d["overdue"]
             sup["next_due"], sup["oldest_overdue"] = d["next_due"], d["oldest_overdue"]
+            sup["cur"], sup["cur_balance"], sup["has_plan"] = d["cur"], d["cur_balance"], bool(d["plan"])
         return out
 
 
@@ -6860,6 +6867,8 @@ def _supplier_charges(conn, shop_id: int, supplier_id: int) -> list:
                     "amount_usd": (r["amount_usd_cents"] / 100) if r["amount_usd_cents"] is not None else None,
                     "method": r["method"], "status": r["status"] or "active",
                     "cancel_reason": r["cancel_reason"], "cancelled_at": r["cancelled_at"]})
+    import supplier_ledger
+    out += supplier_ledger.return_entries(conn, shop_id, supplier_id)
     for e in out:
         # введено в $ — показываем ровно введённую сумму, иначе пересчёт по курсу дня
         e["usd"] = e.get("amount_usd") if e.get("amount_usd") is not None else _usd(e["amount"], e.get("usd_rate"))
@@ -6871,59 +6880,20 @@ def _live(entries):
 
 
 def supplier_debt(shop_id: int, supplier_id: int, pay_days=None, entries=None) -> dict:
-    if entries is None:
-        with get_conn() as conn:
-            entries = _supplier_charges(conn, shop_id, supplier_id)
-    entries = _live(entries)
-    charges = sorted([e for e in entries if e["type"] in ("order", "charge") and e["amount"] > 0],
-                     key=lambda e: (e["date"], e["id"]))
-    paid = sum(e["amount"] for e in entries if e["type"] == "payment")
-    charged = sum(e["amount"] for e in charges)
-    today = datetime.now().date()
-    # оплата «сразу при приёмке» гасит именно свой заказ, остальные оплаты —
-    # самые старые долги первыми
-    rest_of = {(c["type"], c["id"]): c["amount"] for c in charges}
-    left = 0
-    for e in entries:
-        if e["type"] != "payment":
-            continue
-        key = ("order", e.get("order_id"))
-        if e.get("order_id") and key in rest_of:
-            cover = min(rest_of[key], e["amount"])
-            rest_of[key] -= cover
-            left += e["amount"] - cover
-        else:
-            left += e["amount"]
-    overdue = 0
-    next_due = None
-    oldest_overdue = None
-    for c in charges:
-        amount = rest_of[(c["type"], c["id"])]
-        cover = min(left, amount)
-        left -= cover
-        rest = amount - cover
-        if rest <= 0 or pay_days is None:
-            continue
-        try:
-            due = datetime.strptime(c["date"], "%Y-%m-%d").date() + timedelta(days=int(pay_days))
-        except ValueError:
-            continue
-        if due < today:
-            overdue += rest
-            oldest_overdue = oldest_overdue or due.isoformat()
-        elif next_due is None or due.isoformat() < next_due["date"]:
-            next_due = {"date": due.isoformat(), "amount": rest}
-    return {"charged": charged, "paid": paid, "balance": charged - paid, "overdue": overdue,
-            "oldest_overdue": oldest_overdue, "next_due": next_due,
-            "unpriced_orders": sum(1 for e in entries if e["type"] == "order" and e.get("unpriced"))}
+    """Долг поставщику — в валюте фирмы и в сумах, с графиком оплаты и
+    возвратами. Вся логика — в supplier_ledger.py."""
+    import supplier_ledger
+    return supplier_ledger.debt(shop_id, supplier_id, pay_days, entries)
 
 
 def _period_totals(entries) -> dict:
     """Итоги за период: сколько взяли товара и сколько оплатили — в сумах и в $
     по курсу каждой операции."""
-    t = {"bought": 0, "bought_usd": 0.0, "paid": 0, "paid_usd": 0.0, "no_rate": 0}
+    t = {"bought": 0, "bought_usd": 0.0, "paid": 0, "paid_usd": 0.0, "returned": 0, "returned_usd": 0.0, "no_rate": 0}
     for e in _live(entries):
-        k = "paid" if e["type"] == "payment" else "bought"
+        if e["type"] == "refund":
+            continue
+        k = {"payment": "paid", "return": "returned"}.get(e["type"], "bought")
         t[k] += e["amount"]
         if e.get("usd") is None:
             t["no_rate"] += 1
@@ -6931,6 +6901,7 @@ def _period_totals(entries) -> dict:
             t[k + "_usd"] += e["usd"]
     t["bought_usd"] = round(t["bought_usd"], 2)
     t["paid_usd"] = round(t["paid_usd"], 2)
+    t["returned_usd"] = round(t["returned_usd"], 2)
     return t
 
 
@@ -6970,7 +6941,8 @@ def supplier_price_history(shop_id: int, supplier_id: int) -> list:
 
 
 def _entry_sort_key(e):
-    return (e["date"] or "", e.get("created_at") or "", e["id"])
+    # в одну секунду: сначала то, что увеличило долг, потом оплата и возврат
+    return (e["date"] or "", e.get("created_at") or "", e["type"] in ("payment", "return"), e["id"])
 
 
 def supplier_card(shop_id: int, supplier_id: int, year=None, offset: int = 0, limit: int = 100):
@@ -7007,15 +6979,17 @@ def supplier_statement(shop_id: int, supplier_id: int, date_from: str = None, da
     with get_conn() as conn:
         entries = _live(_supplier_charges(conn, shop_id, supplier_id))
     entries.sort(key=_entry_sort_key)
-    sign = lambda e: -e["amount"] if e["type"] == "payment" else e["amount"]
+    import supplier_ledger as sl
+    cur, rate = sl.ledger(shop_id, sup, entries)
+    sign = lambda e: sl.sign(e) * sl.units(e, cur, rate)
     opening = sum(sign(e) for e in entries if date_from and e["date"] < date_from)
     rows, bal = [], opening
     for e in entries:
         if (date_from and e["date"] < date_from) or (date_to and e["date"] > date_to):
             continue
         bal += sign(e)
-        rows.append({**e, "balance": bal})
-    return {"supplier": sup, "opening": opening, "closing": bal, "rows": rows,
+        rows.append({**e, "balance": sl.shown(bal, cur), "value": sl.shown(sl.units(e, cur, rate), cur), "minus": sl.sign(e) < 0})
+    return {"supplier": sup, "opening": sl.shown(opening, cur), "closing": sl.shown(bal, cur), "rows": rows, "cur": cur,
             "date_from": date_from, "date_to": date_to}
 
 
@@ -7038,7 +7012,7 @@ def add_supplier_payment(shop_id: int, supplier_id: int, kind: str, amount=None,
     сумма введена в долларах — переводим по указанному курсу и сохраняем
     и сумы, и доллары, и курс. Курс по умолчанию — курс точки (как на складе).
     client_token защищает от двойной записи при повторной отправке."""
-    if kind not in ("payment", "charge"):
+    if kind not in ("payment", "charge", "refund"):   # refund — фирма вернула нам переплату деньгами
         return {"ok": False, "error": "bad_request"}
     if not get_supplier(shop_id, supplier_id):
         return {"ok": False, "error": "not_found"}
@@ -7131,7 +7105,8 @@ def get_overdue_supplier_debts() -> list:
         rows = conn.execute("""
             SELECT s.*, sh.notify_telegram_id, sh.language, sh.shop_name, sh.username
             FROM suppliers s JOIN shops sh ON sh.id = s.shop_id
-            WHERE s.is_active=1 AND s.pay_days IS NOT NULL AND sh.notify_telegram_id IS NOT NULL
+            WHERE s.is_active=1 AND (s.pay_days IS NOT NULL OR EXISTS (SELECT 1 FROM supplier_plan p WHERE p.supplier_id=s.id AND p.done=0))
+              AND sh.notify_telegram_id IS NOT NULL
               AND sh.notify_telegram_id != '' AND (s.debt_reminded_at IS NULL OR s.debt_reminded_at < ?)
         """, (since,)).fetchall()
     out = []

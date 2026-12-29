@@ -32,6 +32,7 @@ import apple_theme
 import theme_a3d
 import errors_uz
 import prices
+import supplier_ledger
 import features
 import carhist  # пункт 3: честный пробег и «Продаю машину»
 import winback  # «Возврат клиентов»: обещанная ботом скидка
@@ -2021,6 +2022,8 @@ import prices_ui  # noqa: E402  (экран «Цены» и смена цены 
 PAGE = PAGE.replace("<!--__PRICES_VIEW__-->", prices_ui.VIEW_HTML, 1)
 PAGE = PAGE.replace("<!--__PRICES_SEG__-->", prices_ui.SEG_HTML, 1)
 PAGE = PAGE.replace("</body>", prices_ui.MODALS_HTML + prices_ui.CSS + prices_ui.JS + "</body>", 1)
+import supplier_ui  # noqa: E402  (карточка фирмы: возврат, график, долг в $)
+PAGE = PAGE.replace("</body>", supplier_ui.MODALS_HTML + supplier_ui.CSS + supplier_ui.JS + "</body>", 1)
 PAGE = PAGE.replace("</body>", HELP_JS + "</body>", 1)
 from panel_template import VIN_SCAN_HTML  # noqa: E402  (сам текст — в panel_template.py)
 
@@ -2098,6 +2101,7 @@ def index():
         freq_in_search=_ff["freq_in_search"],
         receipt_print=_ff["receipt_print"],
         car_sticker=_ff["car_sticker"],
+        supplier_v2=_ff["supplier_v2"] and not g.is_employee and not g.is_branch,
         stock_values=_ff["stock_values"] and not g.is_employee and not g.is_branch,
         price_edit=not g.is_employee and prices.may_edit(g.shop_id),
         wh_v2=bool(_ff["warehouse_v2"] and shop and shop.get("warehouse_enabled") and not g.is_employee),
@@ -4722,9 +4726,15 @@ def api_save_supplier(supplier_id=None):
     denied = _orders_allowed()
     if denied:
         return denied
-    ok, err, sid = db.save_supplier(g.shop_id, request.get_json(force=True) or {}, supplier_id)
+    data = request.get_json(force=True) or {}
+    cur = data.get("debt_currency") if features.enabled("supplier_v2", db.get_shop(g.shop_id) or {}) else None
+    if cur == "USD" and not db.shop_usd_rate(g.shop_id):
+        return jsonify({"ok": False, "error": "no_rate"}), 400
+    ok, err, sid = db.save_supplier(g.shop_id, data, supplier_id)
     if not ok:
         return jsonify({"ok": False, "error": err}), (404 if err == "not_found" else 400)
+    if cur:
+        supplier_ledger.set_currency(g.shop_id, sid, cur)
     return jsonify({"ok": True, "id": sid})
 
 
@@ -4748,7 +4758,13 @@ def api_assign_supplier_products(supplier_id):
     if denied:
         return denied
     data = request.get_json(force=True) or {}
+    before = {p["id"] for p in db.list_products(g.shop_id) if p.get("supplier_id") == supplier_id}
     result = db.assign_supplier_products(g.shop_id, supplier_id, data.get("product_ids") or [])
+    if result.get("ok") and features.enabled("supplier_v2", db.get_shop(g.shop_id) or {}):
+        # товар уже лежал на складе — окно спросит, должны ли ещё за него
+        fresh = {p["id"] for p in db.list_products(g.shop_id) if p.get("supplier_id") == supplier_id} - before
+        if fresh:
+            result["opening"] = supplier_ledger.opening(g.shop_id, supplier_id, fresh)
     return jsonify(result), (200 if result.get("ok") else 404)
 
 
@@ -5001,7 +5017,10 @@ def api_supplier_statement(supplier_id):
     ws.append([])
     ws.append([T["ss_opening"], "", "", "", "", "", st["opening"]])
     ws.cell(ws.max_row, 1).font = Font(bold=True)
-    head = [T["ss_date"], T["ss_op"], T["ss_debit"], T["ss_credit"], T["ss_rate"], T["ss_usd"], T["ss_balance"], T["ss_note"]]
+    usd_led = st["cur"] == "USD"
+    m = lambda t: t.rsplit(",", 1)[0] + ", $" if usd_led else t
+    head = [T["ss_date"], T["ss_op"], m(T["ss_debit"]), m(T["ss_credit"]), T["ss_rate"],
+            T["sv_ss_uzs"] if usd_led else T["ss_usd"], m(T["ss_balance"]), T["ss_note"]]
     ws.append(head)
     hr = ws.max_row
     for c in range(1, len(head) + 1):
@@ -5014,28 +5033,33 @@ def api_supplier_statement(supplier_id):
             op = T["ord_title_n"].replace("{n}", str(e["number"]))
         elif e["type"] == "payment":
             op = T["sd_payment"] + (f" ({methods[e['method']]})" if e.get("method") in methods else "")
+        elif e["type"] == "return":
+            op = T["sv_return"]
+        elif e["type"] == "refund":
+            op = T["sv_refund"]
         else:
             op = T["sd_charge"]
-        pay = e["type"] == "payment"
+        pay = e["minus"]
         note = e.get("note") or ""
         if e.get("currency") == "USD" and e.get("amount_usd") is not None:
             note = (f"${e['amount_usd']:,.2f} " + note).strip()
-        ws.append([fmt_d(e["date"]), op, None if pay else e["amount"], e["amount"] if pay else None,
-                   e.get("usd_rate"), e.get("usd"), e["balance"], note])
+        # доллар — валюта долга: суммы и остаток в $, а в столбце эквивалента — сумы
+        ws.append([fmt_d(e["date"]), op, None if pay else e["value"], e["value"] if pay else None,
+                   e.get("usd_rate"), e["amount"] if usd_led else e.get("usd"), e["balance"], note])
     ws.append([])
     ws.append([T["ss_closing"], "", "", "", "", "", st["closing"]])
     ws.cell(ws.max_row, 1).font = Font(bold=True)
     ws.cell(ws.max_row, 7).font = Font(bold=True)
     rate_now = db.shop_usd_rate(g.shop_id)
-    if rate_now:
+    if rate_now and not usd_led:
         ws.append([T["ss_closing_usd"].replace("{rate}", f"{rate_now:g}"), "", "", "", "", "", round(st["closing"] / rate_now, 2)])
     for row in ws.iter_rows(min_row=hr + 1):
         if len(row) >= 7 and row[2].value is not None or row[3].value is not None or row[6].value is not None:
             for idx in (2, 3, 6):
-                row[idx].number_format = "#,##0"
-            row[5].number_format = "#,##0.00"
+                row[idx].number_format = "#,##0.00" if usd_led else "#,##0"
+            row[5].number_format = "#,##0" if usd_led else "#,##0.00"
             row[4].number_format = "#,##0.##"
-    ws.cell(5, 7).number_format = "#,##0"
+    ws.cell(5, 7).number_format = "#,##0.00" if usd_led else "#,##0"
     for col, w in zip("ABCDEFGH", (12, 26, 16, 16, 10, 12, 16, 34)):
         ws.column_dimensions[col].width = w
     buf = io.BytesIO()
@@ -7189,6 +7213,7 @@ import home_routes  # noqa: E402,F401  («Главная»: сводка точ�
 import returned_routes  # noqa: E402,F401  («Возврат клиентов»: «OilBook вам вернул» и авто-возврат)
 import full_export_routes  # noqa: E402,F401  («Экспорт» → полный архив всех данных и авто-отправка в Telegram)
 import points_routes  # noqa: E402,F401  (карта точек OilBook и отзывы водителей)
+import supplier_routes  # noqa: E402,F401  (возврат фирме, график оплаты)
 import prices_routes  # noqa: E402,F401  (экран «Цены»: одна цена продажи на сеть)
 import wh_routes  # noqa: E402,F401  (склад: обзор сети, приёмка, ревизия, списание, журнал)
 

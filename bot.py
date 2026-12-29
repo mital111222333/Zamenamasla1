@@ -1093,10 +1093,27 @@ async def check_supplier_debts(context: ContextTypes.DEFAULT_TYPE):
     if not _daytime():
         return
     fmt = lambda n: f"{int(n):,}".replace(",", " ")
+    import supplier_ledger as sl
+    for sup in sl.upcoming():   # платёж по графику сегодня или завтра
+        lang, d = sup.get("language") or "ru", sup["debt"]
+        due = d["next_due"]
+        unit = "" if d["cur"] == "USD" else " " + i18n.t("currency", lang)
+        text = i18n.t("bot_supplier_plan", lang, supplier=sup["name"], date=f"{due['date'][8:10]}.{due['date'][5:7]}.{due['date'][:4]}",
+                      amount=sl.money(due["cur_amount"], d["cur"]) + unit, balance=sl.money(d["cur_balance"], d["cur"]) + unit)
+        try:
+            await context.bot.send_message(chat_id=sup["notify_telegram_id"], text=text)
+            sl.mark_upcoming(sup["id"], due["date"])
+        except Forbidden:
+            sl.mark_upcoming(sup["id"], due["date"])
+        except Exception as e:
+            logger.error(f"Не удалось напомнить о платеже поставщику {sup['id']}: {e}")
     for sup in db.get_overdue_supplier_debts():
-        lang = sup.get("language") or "ru"
-        text = i18n.t("bot_supplier_debt", lang, supplier=sup["name"], overdue=fmt(sup["debt"]["overdue"]),
-                      balance=fmt(sup["debt"]["balance"]))
+        lang, d = sup.get("language") or "ru", sup["debt"]
+        if d["cur"] == "USD":
+            text = i18n.t("bot_supplier_debt_usd", lang, supplier=sup["name"], overdue=sl.money(d["cur_overdue"], "USD"),
+                          balance=sl.money(d["cur_balance"], "USD"))
+        else:
+            text = i18n.t("bot_supplier_debt", lang, supplier=sup["name"], overdue=fmt(d["overdue"]), balance=fmt(d["balance"]))
         try:
             await context.bot.send_message(chat_id=sup["notify_telegram_id"], text=text)
             db.mark_supplier_debt_reminded(sup["id"])

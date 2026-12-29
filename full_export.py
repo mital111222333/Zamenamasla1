@@ -50,12 +50,12 @@ COST_COLS = {"purchase_price", "cost_price", "purchase_usd_cents", "purchase_cur
 SHOP_TABLES = ["clients", "cars", "products", "installment_plans", "expense_entries", "recurring_expenses",
                "stock_restocks", "stock_adjustments", "store_moves", "stock_revisions",
                "stock_requests", "stock_request_lines", "suppliers",
-               "supplier_orders", "supplier_payments", "shop_users", "cash_handovers", "salary_ops",
+               "supplier_orders", "supplier_payments", "supplier_returns", "supplier_plan", "shop_users", "cash_handovers", "salary_ops",
                "team_settings", "team_terms", "day_closings", "used_oil_checks", "reviews", "car_queue",
                "broadcasts", "call_log", "nudge_log", "action_log", "usd_rate_history",
                "price_log"]
 BRANCH_HIDDEN_TABLES = {"suppliers", "supplier_orders", "supplier_order_lines", "supplier_payments",
-                        "usd_rate_history"}
+                        "supplier_returns", "supplier_return_lines", "supplier_plan", "usd_rate_history"}
 
 TEXT = {
     "ru": {
@@ -252,6 +252,9 @@ def collect(shop_ids: list, hide_costs: bool) -> dict:
         if "supplier_order_lines" in existing and not hide_costs:
             data["supplier_order_lines"] = q(f"""SELECT l.* FROM supplier_order_lines l
                 JOIN supplier_orders o ON o.id = l.order_id WHERE o.shop_id IN ({ph}) ORDER BY l.id""", shop_ids)
+        if "supplier_return_lines" in existing and not hide_costs:
+            data["supplier_return_lines"] = q(f"""SELECT l.* FROM supplier_return_lines l
+                JOIN supplier_returns r ON r.id = l.return_id WHERE r.shop_id IN ({ph}) ORDER BY l.id""", shop_ids)
         if "stock_revision_lines" in existing:
             data["stock_revision_lines"] = q(f"""SELECT l.* FROM stock_revision_lines l
                 JOIN stock_revisions r ON r.id = l.revision_id WHERE r.shop_id IN ({ph})""", shop_ids)
@@ -620,6 +623,13 @@ def build_workbook(data: dict, lang: str, hide_costs: bool, today: date = None) 
             rows.append([p.get("pay_date") or p.get("created_at"), L["k_payment"] + (f" ({p['kind']})" if p.get("kind") else ""),
                          suppliers.get(p.get("supplier_id")) or "", _st(p.get("status"), lang), p.get("amount"),
                          p.get("method") or "", p.get("note") or ""])
+        ret_lines = {}
+        for ln in data.get("supplier_return_lines") or []:
+            ret_lines.setdefault(ln["return_id"], []).append(f"{ln.get('name')} × {_num(ln.get('qty'))}")
+        for r in data.get("supplier_returns") or []:
+            rows.append([r.get("return_date"), "Возврат фирме" if lang == "ru" else "Firmaga qaytarish",
+                         suppliers.get(r.get("supplier_id")) or "", _st(r.get("status"), lang), r.get("amount"),
+                         "; ".join(ret_lines.get(r["id"]) or []), r.get("note") or ""])
         rows.sort(key=lambda x: str(x[0] or ""), reverse=True)
         bk.sheet(L["sh_sup_ops"], [L["date"], L["kind"], L["supplier"], L["status"], L["amount"], L["items"], L["notes"]],
                  rows, money_cols=(L["amount"],), widths={L["items"]: 50, L["supplier"]: 24, L["kind"]: 26})
