@@ -2097,6 +2097,7 @@ def index():
         steps_on=_ff["add_steps"],
         freq_in_search=_ff["freq_in_search"],
         receipt_print=_ff["receipt_print"],
+        car_sticker=_ff["car_sticker"],
         stock_values=_ff["stock_values"] and not g.is_employee and not g.is_branch,
         price_edit=not g.is_employee and prices.may_edit(g.shop_id),
         wh_v2=bool(_ff["warehouse_v2"] and shop and shop.get("warehouse_enabled") and not g.is_employee),
@@ -7181,6 +7182,7 @@ import admin_routes  # noqa: E402,F401
 import beta_routes  # noqa: E402,F401  (админка → «Бета-тест»: переключатели и пробные точки)
 import jumavoy_api  # noqa: E402,F401  (вход для ИИ-ассистента JUMAVOY по токену)
 import print_receipt  # noqa: E402,F401  (печать чека на принтер 80 мм)
+import print_sticker  # noqa: E402,F401  (наклейка в машину 120×80 мм)
 import queue_routes  # noqa: E402,F401  («Машина готова» и живая очередь)
 import demo_routes  # noqa: E402,F401  (живой демо-аккаунт для посетителей сайта: /demo)
 import home_routes  # noqa: E402,F401  («Главная»: сводка точки, вариант A «Светлый 3D»)

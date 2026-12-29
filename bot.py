@@ -244,6 +244,15 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await update.message.reply_text(i18n.t("bot_owner_link_invalid", user_lang(user)))
         return ConversationHandler.END
 
+    if token and token.startswith("st_"):
+        # QR с наклейки в машине: висит там годами, его видят посторонние —
+        # уже привязанную машину он другому Telegram не отдаёт
+        token = token[len("st_"):]
+        owner = db.get_client_by_token(token)
+        if owner and owner.get("telegram_id") and str(owner["telegram_id"]) != str(user.id):
+            await update.message.reply_text(i18n.t("bot_sticker_taken", user_lang(user)))
+            return ConversationHandler.END
+
     if token:
         client = db.link_client_by_token(user.id, token, tg_full_name=user.full_name)
         if client:

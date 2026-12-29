@@ -66,12 +66,12 @@ def _date(s) -> str:
     return s
 
 
-def _qr_svg(link: str) -> str:
+def _qr_svg(link: str, error: str = "m") -> str:
     if not link or segno is None:
         return ""
     try:
         buf = io.BytesIO()
-        segno.make(link, error="m").save(buf, kind="svg", scale=3, border=0, xmldecl=False, svgns=True,
+        segno.make(link, error=error).save(buf, kind="svg", scale=3, border=0, xmldecl=False, svgns=True,
                                          svgclass="qr", lineclass=None, omitsize=True)
         return buf.getvalue().decode("utf-8")
     except Exception:
@@ -283,15 +283,18 @@ body { width: 72mm; margin: 0 auto; padding: 2mm 0 6mm;
 </body></html>"""
 
 
+# шрифты печатных страниц (чек и наклейка) — свои файлы, без внешних сервисов
+FONTS_HEAD = """{% for f in ('onest-latin', 'unbounded-latin', 'onest-cyrillic', 'unbounded-cyrillic') %}<link rel="preload" as="font" type="font/woff2" crossorigin href="/static/receipt/{{ f }}.woff2">
+{% endfor %}<style>
+{% for fam in ('Onest', 'Unbounded') %}@font-face { font-family: "{{ fam }}"; font-weight: 200 900; font-display: block; src: url(/static/receipt/{{ fam|lower }}-cyrillic.woff2) format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "{{ fam }}"; font-weight: 200 900; font-display: block; src: url(/static/receipt/{{ fam|lower }}-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+{% endfor %}"""
+
 PREMIUM_PAGE = """<!doctype html>
 <html lang="{{ lang }}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ T.rp_title }} №{{ r.id }}</title>
-{% for f in ('onest-latin', 'unbounded-latin', 'onest-cyrillic', 'unbounded-cyrillic') %}<link rel="preload" as="font" type="font/woff2" crossorigin href="/static/receipt/{{ f }}.woff2">
-{% endfor %}<style>
-{% for fam in ('Onest', 'Unbounded') %}@font-face { font-family: "{{ fam }}"; font-weight: 200 900; font-display: block; src: url(/static/receipt/{{ fam|lower }}-cyrillic.woff2) format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
-@font-face { font-family: "{{ fam }}"; font-weight: 200 900; font-display: block; src: url(/static/receipt/{{ fam|lower }}-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
-{% endfor %}@page { size: 80mm auto; margin: 0; }
+%%FONTS%%@page { size: 80mm auto; margin: 0; }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: #fff; color: #000; }
 body { width: 72mm; margin: 0 auto; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -390,7 +393,7 @@ body { width: 72mm; margin: 0 auto; -webkit-print-color-adjust: exact; print-col
   </div>
   <div class="noprint"><button type="button" onclick="window.print()">{{ T.rp_print }}</button></div>
   {% if auto %}<script>window.addEventListener('load', function () { document.fonts.ready.then(function () { setTimeout(function () { window.print(); }, 150); }); });</script>{% endif %}
-</body></html>"""
+</body></html>""".replace("%%FONTS%%", FONTS_HEAD)
 
 
 @app.route("/print/receipt/<int:oc_id>")
