@@ -320,6 +320,7 @@ def purge(shop_ids: list):
         q = ",".join("?" * len(ids))
         conn.execute(f"DELETE FROM oil_changes WHERE car_id IN (SELECT id FROM cars WHERE shop_id IN ({q}))", ids)
         conn.execute(f"DELETE FROM installment_payments WHERE plan_id IN (SELECT id FROM installment_plans WHERE shop_id IN ({q}))", ids)
+        conn.execute(f"DELETE FROM supplier_return_lines WHERE return_id IN (SELECT id FROM supplier_returns WHERE shop_id IN ({q}))", ids)
         conn.execute(f"DELETE FROM supplier_order_lines WHERE order_id IN (SELECT id FROM supplier_orders WHERE shop_id IN ({q}))", ids)
         conn.execute(f"DELETE FROM stock_transfers WHERE from_shop_id IN ({q}) OR to_shop_id IN ({q}) OR parent_shop_id IN ({q})", ids * 3)
         conn.execute(f"DELETE FROM stock_receipts WHERE from_shop_id IN ({q}) OR to_shop_id IN ({q}) OR parent_shop_id IN ({q})", ids * 3)

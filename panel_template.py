@@ -4045,6 +4045,11 @@ if ('serviceWorker' in navigator) {
               <input id="sup_note" maxlength="300">
             </div>
           </div>
+          {% if supplier_v2 %}<div class="field">
+            <label>{{ T.sv_cur }}</label>
+            <select id="sup_debt_currency"><option value="USD">{{ T.sp_cur_usd }}</option><option value="UZS">{{ T.sp_cur_uzs }}</option></select>
+            <div class="hint-text" style="margin-top:4px;">{{ T.sv_cur_hint }}</div>
+          </div>{% endif %}
           <div id="supTgBlock" class="sup-tg" style="display:none;"></div>
           <button class="submit" onclick="saveSupplier()">{{ T.sup_save }}</button>
           <button class="submit" id="supDeleteBtn" onclick="deleteSupplierBtn()" style="background:#FEE2E2; color:#B91C1C;">{{ T.sup_delete }}</button>
@@ -4404,6 +4409,7 @@ const LANG = {{ lang|tojson }};
 const WAREHOUSE_ENABLED = {{ warehouse_enabled|tojson }};
 const STORE_ENABLED = {{ store_enabled|tojson }};
 const FREQ_IN_SEARCH = {{ freq_in_search|tojson }};
+const SUP_V2 = {{ supplier_v2|tojson }};  // расчёты с фирмой: возврат, график, долг в $ (supplier_ui.py)
 const STOCK_VALUES = {{ stock_values|tojson }};  // суммы склада по местам + остатки поставщика (бета-переключатель)
 const RECEIPT_PRINT = {{ receipt_print|tojson }};
 const BONUS_ON = {{ bonus_items|tojson }};  // бонус клиенту товаром со склада (бета-переключатель)  // печать чека на принтер 80 мм (бета-переключатель)  // частые товары — внутри поиска (бета-переключатель)
@@ -7332,7 +7338,7 @@ function renderSuppliers() {
   const list = SUP.list.slice().sort((a, b) => (b.overdue > 0) - (a.overdue > 0) || b.balance - a.balance || a.name.localeCompare(b.name));
   el.innerHTML = list.length ? list.map(s => {
     const st = supStatus(s);
-    const amt = s.balance ? `<b>${supShort(Math.abs(s.balance))}</b><span>${USD_RATE ? '≈ ' + fmtUsd(Math.abs(s.balance) / USD_RATE) : T.currency}</span>` : `<b>0</b><span>${T.currency}</span>`;
+    const amt = s.cur === 'USD' && s.cur_balance ? `<b>${fmtUsd(Math.abs(s.cur_balance))}</b><span>≈ ${supShort(Math.abs(s.balance))}</span>` : s.balance ? `<b>${supShort(Math.abs(s.balance))}</b><span>${USD_RATE ? '≈ ' + fmtUsd(Math.abs(s.balance) / USD_RATE) : T.currency}</span>` : `<b>0</b><span>${T.currency}</span>`;
     const stk = STOCK_VALUES && s.stock && s.stock.items ? `<span class="sup-stk"><i class="fa-solid fa-boxes-stacked"></i>${T.sps_list_stock.replace('{sum}', fmtShort(s.stock.value) + ' ' + T.currency)}${USD_RATE > 0 && s.stock.value ? ' · ≈ ' + fmtUsdShort(Math.round(s.stock.value / USD_RATE)) : ''}</span>` : '';
     return `<div class="sp-row" onclick="openSupplierCard(${s.id})">
       <div class="sp-av ${st.c}">${escapeHtml(supInitials(s.name))}</div>
@@ -7380,13 +7386,14 @@ async function restoreSupplier(id) {
   openSupplierCard(id);
 }
 
-const SUP_FIELDS = ['name', 'phone', 'telegram', 'contact', 'delivery_days', 'note', 'pay_days'];
+const SUP_FIELDS = ['name', 'phone', 'telegram', 'contact', 'delivery_days', 'note', 'pay_days'].concat(SUP_V2 ? ['debt_currency'] : []);
 
 function openSupplierModal(id) {
   const s = id ? SUP.list.find(x => x.id === id) : null;
   SUP.editId = s ? s.id : null;
   document.getElementById('supModalTitle').textContent = s ? T.sup_edit : T.sup_add;
   SUP_FIELDS.forEach(k => { document.getElementById('sup_' + k).value = s && s[k] != null && s[k] !== '' ? (k === 'telegram' ? '@' + s[k] : s[k]) : ''; });
+  if (SUP_V2) document.getElementById('sup_debt_currency').value = s ? (s.debt_currency || 'UZS') : (USD_RATE ? 'USD' : 'UZS');
   document.getElementById('supDeleteBtn').style.display = s ? '' : 'none';
   renderSupTgBlock(s);
   document.getElementById('supplierModal').classList.add('open');
@@ -7515,6 +7522,7 @@ async function saveSupplierProducts() {
   });
   closeWhModal('supProductsModal');
   showMsg(T.sup_assign_saved, true);
+  if (SUP_V2 && d.opening && d.opening.amount > 0) SV.op = { id, ...d.opening };
   await loadSuppliers();
   if (ordDraftOpen() && ORD.cur.supplier_id === id) loadOrderSuggestion();
   // сразу показываем, сколько товара этого поставщика сейчас на складе
@@ -8033,21 +8041,24 @@ const SUP_METHODS = ['cash', 'card', 'transfer'];
 function supMethodName(m) { return SUP_METHODS.includes(m) ? T['sp_m_' + m] : ''; }
 
 function supEntryLine(e) {
-  const pay = e.type === 'payment';
+  const ret = e.type === 'return', usdLed = SUP.card.debt.cur === 'USD';
+  const pay = e.type === 'payment' || ret;   // уменьшает долг
   const off = e.status === 'cancelled';
-  const title = e.type === 'order' ? T.ord_title_n.replace('{n}', e.number) : pay ? T.sd_payment : T.sd_charge;
-  const click = e.type === 'order' ? `onclick="closeWhModal('supCardModal'); openOrder(${e.id});" style="cursor:pointer;"` : '';
+  const title = e.type === 'order' ? T.ord_title_n.replace('{n}', e.number) : ret ? T.sv_return : e.type === 'refund' ? T.sv_refund : pay ? T.sd_payment : T.sd_charge;
+  const click = e.type === 'order' ? `onclick="closeWhModal('supCardModal'); openOrder(${e.id});" style="cursor:pointer;"` : ret && SUP_V2 ? `onclick="svRetInfo(${e.id}, this)" style="cursor:pointer;"` : '';
   const act = SUP.card.supplier.is_active;
-  const x = e.type !== 'order' && !off && act ? `<button class="ord-x" onclick="cancelSupPayment(${e.id})" aria-label="${T.sp_cancel}"><i class="fa-solid fa-xmark"></i></button>` : '';
-  const meta = [ordDate(e.date), e.type === 'order' && e.positions ? e.positions + ' ' + T.ord_positions : '', supMethodName(e.method),
+  const x = e.type !== 'order' && !off && act && (!ret || SUP_V2) ? `<button class="ord-x" onclick="event.stopPropagation(); ${ret ? 'svRetCancel' : 'cancelSupPayment'}(${e.id})" aria-label="${T.sp_cancel}"><i class="fa-solid fa-xmark"></i></button>` : '';
+  const meta = [ordDate(e.date), (e.type === 'order' || ret) && e.positions ? e.positions + ' ' + T.ord_positions : '', supMethodName(e.method),
+    e.refund ? T.sv_refund_part.replace('{sum}', usdLed ? fmtUsd(e.refund_usd) : fmtSum(e.refund)) : '',
     e.note ? escapeHtml(e.note) : '', e.unpriced ? '⚠️ ' + T.sd_unpriced_short : '',
     off ? `<span style="color:#B91C1C;">${T.sp_cancelled}${e.cancel_reason ? ': ' + escapeHtml(e.cancel_reason) : ''}</span>` : ''].filter(Boolean).join(' · ');
-  const usd = e.currency === 'USD' && e.amount_usd != null
+  const big = usdLed && e.usd != null ? fmtUsd(e.usd) : fmtNum(e.amount);
+  const usd = usdLed && e.usd != null ? `${fmtNum(e.amount)} · ${T.sp_rate_short} ${supRateStr(e.usd_rate)}` : e.currency === 'USD' && e.amount_usd != null
     ? `${fmtUsd(e.amount_usd)} · ${T.sp_rate_short} ${supRateStr(e.usd_rate)}`
     : e.usd != null && e.amount ? `≈ ${fmtUsd(e.usd)} · ${T.sp_rate_short} ${supRateStr(e.usd_rate)}` : (e.amount ? T.sp_no_rate : '');
   return `<div class="ord-line ${off ? 'cancelled' : ''}" ${click}>
     <div class="pl-name"><b>${title}</b><span>${meta}</span></div>
-    <div><b style="white-space:nowrap; display:block; text-align:right; color:${off ? '#94A3B8' : pay ? '#15803D' : '#B91C1C'};">${pay ? '−' : '+'}${fmtNum(e.amount)}</b><div class="sp-sub">${usd}</div></div>${x}
+    <div><b style="white-space:nowrap; display:block; text-align:right; color:${off ? '#94A3B8' : pay ? '#15803D' : '#B91C1C'};">${pay ? '−' : '+'}${big}</b><div class="sp-sub">${usd}</div></div>${x}
   </div>`;
 }
 
@@ -8135,6 +8146,7 @@ function renderSupplierCard() {
       </div>
     </details>`;
   renderSupCardFoot();
+  if (SUP_V2) svCard();
 }
 
 // ---- остатки товаров поставщика (основной склад, магазин, филиалы) ----
@@ -8147,6 +8159,7 @@ async function loadSupStock(id) {
   if (box) box.innerHTML = supStockHtml();
   const sum = document.getElementById('supStockSum');
   if (sum) sum.textContent = supStockSumText();
+  if (SUP_V2) svTiles();
 }
 
 function supStockSumText() {
@@ -8220,7 +8233,7 @@ function renderSupCardFoot() {
   if (!s.is_active) { foot.innerHTML = `<button class="main" onclick="restoreSupplier(${s.id})">${T.sp_restore}</button>`; return; }
   if (SUP.pay) {
     foot.innerHTML = `<button class="sec" onclick="closeSupPayForm()">${T.sp_cancel_form}</button>
-      <button class="main" onclick="saveSupPayment('${SUP.pay.kind}')">${SUP.pay.kind === 'payment' ? T.sp_save_payment : T.sp_save_charge}</button>`;
+      <button class="main" onclick="saveSupPayment('${SUP.pay.kind}')">${SUP.pay.kind === 'payment' ? T.sp_save_payment : SUP.pay.kind === 'refund' ? T.sup_save : T.sp_save_charge}</button>`;
     return;
   }
   foot.innerHTML = `<button class="main" onclick="openSupPayForm('payment')"><i class="fa-solid fa-money-bill-wave"></i> ${T.sp_pay_btn}</button>`;
@@ -8246,21 +8259,22 @@ function supNewToken() {
 
 function openSupPayForm(kind) {
   const el = document.getElementById('supPayForm');
-  const d = SUP.card.debt;
+  const d = SUP.card.debt, inc = kind === 'refund';   // refund — фирма вернула нам переплату
   // один token на одну открытую форму: повторная отправка (плохая связь,
   // двойное нажатие) не создаст вторую оплату
   SUP.pay = { kind, cur: 'UZS', method: kind === 'payment' ? 'cash' : null, token: supNewToken() };
+  const due = d.next_due && d.plan && d.overdue <= 0 ? d.next_due.amount : d.plan && d.overdue > 0 ? d.overdue : d.balance;
   el.style.display = '';
   el.className = 'sp-form';
   el.innerHTML = `
-    <div class="sp-form-t">${kind === 'payment' ? T.sp_pay_title : T.sp_charge_title}</div>
-    <div class="sp-form-now">${T.sp_debt_now}: <b>${d.balance < 0 ? T.sp_st_overpaid + ' ' : ''}${fmtSum(Math.abs(d.balance))}</b>${usdTail(Math.abs(d.balance))}</div>
+    <div class="sp-form-t">${kind === 'payment' ? T.sp_pay_title : inc ? T.sv_refund : T.sp_charge_title}</div>
+    <div class="sp-form-now">${T.sp_debt_now}: <b>${d.balance < 0 ? T.sp_st_overpaid + ' ' : ''}${d.cur === 'USD' ? fmtUsd(Math.abs(d.cur_balance)) : fmtSum(Math.abs(d.balance))}</b>${d.cur === 'USD' ? ' · ≈ ' + fmtSum(Math.abs(d.balance)) : usdTail(Math.abs(d.balance))}</div>
     <div class="sp-seg">
       <button type="button" id="sp_cur_UZS" class="on" onclick="spSetCur('UZS')">${T.sp_cur_uzs}</button>
       <button type="button" id="sp_cur_USD" onclick="spSetCur('USD')">${T.sp_cur_usd}</button>
     </div>
     <div class="ord-recv-grid">
-      <label><span id="sp_amount_lbl">${kind === 'payment' ? T.sd_pay_amount : T.sd_charge_amount}</span><input type="number" inputmode="decimal" min="0" step="any" id="sp_amount" oninput="spRecalc()" value="${kind === 'payment' && d.balance > 0 ? Math.round(d.balance) : ''}"></label>
+      <label><span id="sp_amount_lbl">${kind === 'payment' ? T.sd_pay_amount : T.sd_charge_amount}</span><input type="number" inputmode="decimal" min="0" step="any" id="sp_amount" oninput="spRecalc()" value="${kind === 'payment' && d.balance > 0 ? Math.round(due) : inc ? Math.round(-d.balance) : ''}"></label>
       <label>${T.sp_rate_label}<input type="number" inputmode="decimal" min="0" step="any" id="sp_rate" oninput="spRecalc()" value="${USD_RATE || ''}" placeholder="12700"></label>
     </div>
     <div class="sp-eq" id="sp_eq"></div>
@@ -8270,6 +8284,11 @@ function openSupPayForm(kind) {
       <label>${T.sd_note}<input id="sp_note" maxlength="200" placeholder="${kind === 'payment' ? T.sp_note_ph_pay : T.sd_note_ph_charge}"></label>
     </div>
     <div class="sp-after" id="sp_after"></div>`;
+  if (d.cur === 'USD') {   // долг в долларах — и форма сразу в долларах
+    spSetCur('USD');
+    const v = kind === 'payment' && d.cur_balance > 0 ? (d.plan && d.cur_overdue > 0 ? d.cur_overdue : d.plan && d.next_due ? d.next_due.cur_amount : d.cur_balance) : inc ? -d.cur_balance : '';
+    document.getElementById('sp_amount').value = v;
+  }
   spRecalc();
   renderSupCardFoot();
   el.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -8292,7 +8311,13 @@ function spRecalc() {
   if (SUP.pay.cur === 'USD') eq.textContent = a.rate ? (a.usd ? `= ${fmtSum(a.sum)}` : T.sp_eq_hint_usd) : T.sp_err_rate;
   else eq.textContent = a.sum ? (a.rate ? `≈ ${fmtUsd(a.usd)}` : T.sp_no_rate_set) : T.sp_eq_hint_uzs;
   const after = document.getElementById('sp_after');
-  const bal = SUP.card.debt.balance + (SUP.pay.kind === 'payment' ? -a.sum : a.sum);
+  const L = SUP.card.debt, sg = SUP.pay.kind === 'payment' ? -1 : 1;
+  if (L.cur === 'USD') {
+    const u = a.usd != null ? Math.round((L.cur_balance + sg * a.usd) * 100) / 100 : null;
+    after.innerHTML = a.sum && u != null ? `${T.sp_debt_after}: <b style="color:${u > 0 ? '#B91C1C' : '#15803D'};">${u < 0 ? T.sp_st_overpaid + ' ' : ''}${fmtUsd(Math.abs(u))}</b>` : '';
+    return;
+  }
+  const bal = L.balance + sg * a.sum;
   after.innerHTML = a.sum ? `${T.sp_debt_after}: <b style="color:${bal > 0 ? '#B91C1C' : '#15803D'};">${bal < 0 ? T.sp_st_overpaid + ' ' : ''}${fmtSum(Math.abs(bal))}</b>${usdTail(Math.abs(bal))}` : '';
 }
 
@@ -8325,7 +8350,7 @@ async function saveSupPayment(kind) {
   const d = await ordFetch(`/api/suppliers/${SUP.cardId}/payments`, 'POST', body);
   if (!d.ok) { showMsg(ordErr(d), false); return; }
   SUP.pay = null;
-  showMsg(kind === 'payment' ? T.sd_payment_saved : T.sd_charge_saved, true);
+  showMsg(kind === 'payment' ? T.sd_payment_saved : kind === 'refund' ? T.sv_refund_ok : T.sd_charge_saved, true);
   loadSuppliers();
   reloadSupplierCard();
 }
@@ -9213,6 +9238,10 @@ async function submitRestock() {
     showMsg(T.wh_restocked, true);
     if (restockingShopId) { selectWhBranch(restockingShopId); WH.net = null; loadNetworkStock(); }
     loadWarehouse();
+    if (SUP_V2 && !restockingShopId) {
+      if (!SUP.loaded) await loadSuppliers();
+      svAfterRestock(WHCTX.own.products.find(p => p.id === restockingProductId), parseFloat(payload.quantity), parseFloat(payload.purchase_price), parseFloat(payload.purchase_usd));
+    }
   } else {
     showMsg(T.msg_error + ' ' + data.error, false);
   }

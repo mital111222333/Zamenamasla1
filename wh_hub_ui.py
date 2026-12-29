@@ -622,7 +622,7 @@ function whhJRow(e) {
     transfer_in: ['fa-right-to-bracket', 'b', T.whh_j_tin], transfer_out: ['fa-right-from-bracket', 's', T.whh_j_tout],
     to_store: ['fa-store', 's', T.whh_j_tostore], from_store: ['fa-warehouse', 's', T.whh_j_fromstore],
     manual: ['fa-hand', 'a', T.whh_j_manual], revision: ['fa-clipboard-check', 'b', T.whh_j_revision],
-    writeoff: ['fa-trash-can', 'r', T.whh_j_writeoff], receipt: ['fa-triangle-exclamation', 'r', T.whh_j_receipt],
+    writeoff: ['fa-trash-can', 'r', T.whh_j_writeoff], sup_return: ['fa-rotate-left', 'a', T.sv_return], receipt: ['fa-triangle-exclamation', 'r', T.whh_j_receipt],
   };
   const m = M[e.type] || ['fa-circle', 's', e.type];
   const sub = [whhTime(e.ts)];
