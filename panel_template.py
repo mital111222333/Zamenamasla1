@@ -4410,6 +4410,7 @@ const WAREHOUSE_ENABLED = {{ warehouse_enabled|tojson }};
 const STORE_ENABLED = {{ store_enabled|tojson }};
 const FREQ_IN_SEARCH = {{ freq_in_search|tojson }};
 const SUP_V2 = {{ supplier_v2|tojson }};  // расчёты с фирмой: возврат, график, долг в $ (supplier_ui.py)
+const SUP_LOOK = {{ supplier_look|tojson }};  // карточка фирмы в стиле остальных разделов
 const STOCK_VALUES = {{ stock_values|tojson }};  // суммы склада по местам + остатки поставщика (бета-переключатель)
 const RECEIPT_PRINT = {{ receipt_print|tojson }};
 const BONUS_ON = {{ bonus_items|tojson }};  // бонус клиенту товаром со склада (бета-переключатель)  // печать чека на принтер 80 мм (бета-переключатель)  // частые товары — внутри поиска (бета-переключатель)
@@ -7333,13 +7334,13 @@ function renderSuppliers() {
   }
   const heroCard = hero && hero.querySelector('.sp-hero');
   if (heroCard && STOCK_VALUES && SUP.stockTotal > 0) {
-    heroCard.insertAdjacentHTML('beforeend', `<div class="sup-stk-h"><i class="fa-solid fa-boxes-stacked"></i> ${T.sps_hero_stock.replace('{sum}', fmtShort(SUP.stockTotal) + ' ' + T.currency)}${USD_RATE > 0 ? ' · ≈ ' + fmtUsdShort(Math.round(SUP.stockTotal / USD_RATE)) : ''}</div>`);
+    heroCard.insertAdjacentHTML('beforeend', SUP_LOOK ? `<div class="sup-stk-h"><span>${T.sv_stock}</span><b>${fmtShort(SUP.stockTotal)} ${T.currency}${USD_RATE > 0 ? ' · ' + fmtUsdShort(Math.round(SUP.stockTotal / USD_RATE)) : ''}</b></div>` : `<div class="sup-stk-h"><i class="fa-solid fa-boxes-stacked"></i> ${T.sps_hero_stock.replace('{sum}', fmtShort(SUP.stockTotal) + ' ' + T.currency)}${USD_RATE > 0 ? ' · ≈ ' + fmtUsdShort(Math.round(SUP.stockTotal / USD_RATE)) : ''}</div>`);
   }
   const list = SUP.list.slice().sort((a, b) => (b.overdue > 0) - (a.overdue > 0) || b.balance - a.balance || a.name.localeCompare(b.name));
   el.innerHTML = list.length ? list.map(s => {
     const st = supStatus(s);
     const amt = s.cur === 'USD' && s.cur_balance ? `<b>${fmtUsd(Math.abs(s.cur_balance))}</b><span>≈ ${supShort(Math.abs(s.balance))}</span>` : s.balance ? `<b>${supShort(Math.abs(s.balance))}</b><span>${USD_RATE ? '≈ ' + fmtUsd(Math.abs(s.balance) / USD_RATE) : T.currency}</span>` : `<b>0</b><span>${T.currency}</span>`;
-    const stk = STOCK_VALUES && s.stock && s.stock.items ? `<span class="sup-stk"><i class="fa-solid fa-boxes-stacked"></i>${T.sps_list_stock.replace('{sum}', fmtShort(s.stock.value) + ' ' + T.currency)}${USD_RATE > 0 && s.stock.value ? ' · ≈ ' + fmtUsdShort(Math.round(s.stock.value / USD_RATE)) : ''}</span>` : '';
+    const stk = STOCK_VALUES && s.stock && s.stock.items ? `<span class="sup-stk"><i class="fa-solid fa-boxes-stacked"></i>${T.sps_list_stock.replace('{sum}', fmtShort(s.stock.value) + ' ' + T.currency)}${USD_RATE > 0 && s.stock.value && !SUP_LOOK ? ' · ≈ ' + fmtUsdShort(Math.round(s.stock.value / USD_RATE)) : ''}</span>` : '';
     return `<div class="sp-row" onclick="openSupplierCard(${s.id})">
       <div class="sp-av ${st.c}">${escapeHtml(supInitials(s.name))}</div>
       <div class="sp-mid"><div class="sp-nm">${escapeHtml(s.name)}${s.tg_connected ? ' <i class="fa-brands fa-telegram" style="color:#229ED9; font-size:13px;"></i>' : ''}</div><span class="sp-chip ${st.c}">${st.t}</span>${stk}</div>
