@@ -1196,6 +1196,9 @@ if ('serviceWorker' in navigator) {
   .sv-next { background:var(--btn); height:58px; font-size:17px; margin-top:6px; }
   .sv-row { display:flex; gap:8px; }
   .sv-print { width:100%; height:50px; margin-top:8px; border:2px solid #0B1B3F; border-radius:14px; background:#fff; color:#0B1B3F; font:inherit; font-size:16px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; }
+  .sv-prints { display:flex; gap:8px; }
+  .sv-prints .sv-print { flex:1 1 0; width:auto; min-width:0; padding:0 8px; font-size:15px; }
+  .sv-prints .sv-print[hidden] { display:none; }
   .sv-print:disabled { opacity:.5; cursor:default; }
   .ws-printed { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 0 10px; padding:10px 12px; border-radius:14px; background:#EAF7EF; color:#1B6B42; font-weight:700; }
   .ws-printed .sv-print { width:auto; height:42px; margin:0; padding:0 14px; font-size:14px; }
@@ -3247,7 +3250,10 @@ if ('serviceWorker' in navigator) {
       </div>
       <div id="svSend"></div>
       <button type="button" class="sv-next" id="svNext" onclick="closeSaved(true)">+ {{ T.sv_next_car }}</button>
-      {% if receipt_print %}<button type="button" class="sv-print" id="svPrint" hidden onclick="printReceipt(SAVED.printId, this)"><i class="fa-solid fa-print"></i> {{ T.rp_btn }}</button>{% endif %}
+      {% if receipt_print or car_sticker %}<div class="sv-prints">
+        {% if receipt_print %}<button type="button" class="sv-print" id="svPrint" hidden onclick="printReceipt(SAVED.printId, this)"><i class="fa-solid fa-print"></i> {{ T.rp_btn }}</button>{% endif %}
+        {% if car_sticker %}<button type="button" class="sv-print" id="svSticker" hidden onclick="printReceipt(SAVED.printId, this, 'sticker')"><i class="fa-solid fa-droplet"></i> {{ T.st_btn }}</button>{% endif %}
+      </div>{% endif %}
       <button type="button" class="sv-more" id="svMore" hidden onclick="toggleSavedDetails()"><span>{{ T.sv_details }}</span> <i class="fa-solid fa-chevron-down"></i></button>
       <div class="sv-card" id="svCard"></div>
       <div class="sv-row">
@@ -12326,8 +12332,10 @@ function rcRemove(i) {
 // Чек открывается в скрытом фрейме и сразу уходит на печать: окно выбора
 // принтера показывает Chrome (или печатает молча, если Chrome запущен с
 // --kiosk-printing — так точки настраивают печать одним нажатием).
-function printReceipt(id, btn) {
+// kind: 'receipt' — чек, 'sticker' — наклейка в машину 120×80 мм
+function printReceipt(id, btn, kind) {
   if (!id) return;
+  const url = '/print/' + (kind || 'receipt') + '/' + id;
   if (btn) { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 2500); }
   const old = document.getElementById('rpFrame');
   if (old) old.remove();
@@ -12345,11 +12353,11 @@ function printReceipt(id, btn) {
       if (ready) Promise.race([ready, new Promise(r => setTimeout(r, 2500))]).then(go, go); else go();
     } catch (e) {
       // фрейм не открылся (нет сети, выход из аккаунта) — открываем чек отдельной вкладкой
-      const tab = window.open('/print/receipt/' + id + '?auto=1', '_blank');
+      const tab = window.open(url + '?auto=1', '_blank');
       if (!tab) showMsg(T.rp_err, false);
     }
   };
-  f.src = '/print/receipt/' + id;
+  f.src = url;
   document.body.appendChild(f);
 }
 
@@ -12396,6 +12404,8 @@ function showSaved(data, payload, items) {
   SAVED.printId = data.oc_id || null;
   const pb = document.getElementById('svPrint');
   if (pb) { pb.hidden = !(RECEIPT_PRINT && SAVED.printId); pb.disabled = false; }
+  const sb = document.getElementById('svSticker');
+  if (sb) { sb.hidden = !SAVED.printId; sb.disabled = false; }
   clearInterval(SAVED.timer);
   const undo = document.getElementById('svUndo');
   if (SAVED.id && !data.duplicate) {
