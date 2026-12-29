@@ -1364,7 +1364,9 @@ def service_worker():
     его область действия (scope) ограничится только папкой /static/ и он
     не сможет ничего перехватывать на реальных страницах приложения."""
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "sw.js"), encoding="utf-8") as f:
-        response = Response(f.read(), mimetype="application/javascript")
+        # метка экрана обновления: сменился список новостей — телефон скачает его заново
+        import updates
+        response = Response(f.read() + f"\n// {updates.PAGE_TAG}\n", mimetype="application/javascript")
     response.headers["Service-Worker-Allowed"] = "/"
     return response
 
@@ -7216,6 +7218,7 @@ import full_export_routes  # noqa: E402,F401  («Экспорт» → полны
 import points_routes  # noqa: E402,F401  (карта точек OilBook и отзывы водителей)
 import supplier_routes  # noqa: E402,F401  (возврат фирме, график оплаты)
 import prices_routes  # noqa: E402,F401  (экран «Цены»: одна цена продажи на сеть)
+import updates  # noqa: E402,F401  (экран «OilBook обновляется» вместо 502)
 import wh_routes  # noqa: E402,F401  (склад: обзор сети, приёмка, ревизия, списание, журнал)
 
 

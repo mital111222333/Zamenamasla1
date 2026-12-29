@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F2F2F7">
+<meta name="robots" content="noindex">
+<title>OilBook</title>
+<!-- Страница лежит в телефоне и открывается, когда сервера нет: ничего не подгружаем снаружи -->
+<style>
+  :root { --bg:#F2F2F7; --card:#fff; --text:#1D1D1F; --hint:#6E6E73; --line:rgba(60,60,67,.12); --blue:#007AFF; --soft:rgba(0,122,255,.1); --green:#248A3D; --gsoft:rgba(52,199,89,.15); }
+  html.dk { --bg:#000; --card:#1C1C1E; --text:#F5F5F7; --hint:#A1A1A6; --line:rgba(255,255,255,.1); --blue:#0A84FF; --soft:rgba(10,132,255,.2); --green:#30D158; --gsoft:rgba(48,209,88,.18); }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:400 16px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing:antialiased; }
+  main { min-height:100vh; min-height:100dvh; max-width:480px; margin:0 auto; display:flex; flex-direction:column; justify-content:center; gap:12px;
+    padding:calc(20px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom)); }
+  .top { display:flex; align-items:center; justify-content:space-between; }
+  .logo { font-size:20px; font-weight:800; letter-spacing:-.02em; } .logo b { color:var(--blue); font-weight:800; }
+  .lang { border:0; background:var(--card); color:var(--blue); font:inherit; font-size:14px; font-weight:600; min-width:48px; min-height:36px; border-radius:18px; cursor:pointer; }
+  .hero { background:linear-gradient(135deg,#0F52BA,#1E6FE8); color:#fff; border-radius:24px; padding:26px 20px 22px; text-align:center; }
+  .drop { width:92px; height:92px; margin:0 auto 14px; display:block; }
+  .drop .spin { transform-origin:50px 50px; animation:sp 1.6s linear infinite; }
+  @keyframes sp { to { transform:rotate(360deg); } }
+  .drop .oil { animation:fl 2.8s ease-in-out infinite; }
+  @keyframes fl { 0%,100% { transform:translateY(16px); } 50% { transform:translateY(2px); } }
+  h1 { font-size:24px; line-height:1.2; margin:0 0 8px; font-weight:700; letter-spacing:-.02em; }
+  .hero p { margin:0; font-size:15.5px; opacity:.95; }
+  .state { display:inline-block; margin-top:16px; padding:7px 14px; border-radius:999px; background:rgba(255,255,255,.18); font-size:14px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .safe { background:var(--gsoft); color:var(--green); border-radius:16px; padding:12px 14px; font-size:14.5px; font-weight:600; text-align:center; }
+  .card { background:var(--card); border-radius:20px; padding:16px; }
+  .card h2 { font-size:15px; margin:0 0 12px; font-weight:600; }
+  .nums { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .num { background:var(--soft); border-radius:14px; padding:12px; } .num.g { background:var(--gsoft); }
+  .num b { display:block; font-size:30px; line-height:1.1; font-weight:700; color:var(--blue); letter-spacing:-.02em; } .num.g b { color:var(--green); }
+  .num span { font-size:13.5px; line-height:1.3; display:block; margin-top:3px; }
+  ul { list-style:none; margin:12px 0 0; padding:0; }
+  li { display:flex; gap:10px; padding:10px 0; border-top:1px solid var(--line); font-size:14.5px; line-height:1.35; }
+  li:last-child { padding-bottom:0; } li i { flex:none; width:8px; height:8px; margin-top:6px; border-radius:50%; background:var(--blue); } li.fix i { background:#34C759; }
+  .ask { font-size:14.5px; } .ask p { margin:0 0 12px; }
+  .btn { display:flex; align-items:center; justify-content:center; width:100%; min-height:50px; padding:10px 16px; border:0; border-radius:14px; background:var(--blue); color:#fff; font:inherit; font-size:16px; font-weight:600; text-align:center; text-decoration:none; cursor:pointer; }
+  .btn.l { background:var(--soft); color:var(--blue); }
+  .hint { font-size:13px; color:var(--hint); text-align:center; margin:8px 0 0; }
+  [hidden] { display:none !important; }
+  /* планшет и компьютер: слева — что происходит, справа — что нового */
+  @media (min-width:760px) {
+    main { max-width:920px; padding:32px; gap:16px; }
+    .cols { display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:stretch; }
+    .hero { flex:1; display:flex; flex-direction:column; justify-content:center; align-items:center; padding:34px 28px; } .drop { width:116px; height:116px; margin-bottom:18px; } h1 { font-size:28px; }
+  }
+  .col { display:flex; flex-direction:column; gap:12px; min-width:0; } .cols { display:grid; gap:12px; }
+  @media (min-width:760px) { .cols, .col { gap:16px; } .col > .card:first-child { flex:1; } }
+  @media (max-width:340px) { h1 { font-size:21px; } .num b { font-size:26px; } }
+  @media (prefers-reduced-motion:reduce) { .drop .oil { animation:none; } .drop .spin { animation-duration:6s; } }
+</style>
+</head>
+<body>
+<script>try { if (localStorage.getItem('ob_scheme') === 'dark') { document.documentElement.className = 'dk'; document.querySelector('meta[name=theme-color]').content = '#000000'; } } catch (e) {}</script>
+<main>
+  <div class="top"><div class="logo"><b>Oil</b>Book</div><button class="lang" id="lang" type="button"></button></div>
+  <div class="cols">
+    <div class="col">
+      <div class="hero" role="status">
+        <svg class="drop" viewBox="0 0 100 100" aria-hidden="true">
+          <defs><clipPath id="c"><path d="M50 22c9 13 18 21 18 33a18 18 0 0 1-36 0c0-12 9-20 18-33z"/></clipPath></defs>
+          <circle cx="50" cy="50" r="45" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="5"/>
+          <circle class="spin" cx="50" cy="50" r="45" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-dasharray="78 205"/>
+          <path d="M50 22c9 13 18 21 18 33a18 18 0 0 1-36 0c0-12 9-20 18-33z" fill="rgba(255,255,255,.25)"/>
+          <g clip-path="url(#c)"><path class="oil" d="M20 46q7.500-5 15 0t15 0 15 0 15 0v44H20z" fill="#fff"/></g>
+        </svg>
+        <h1 id="h"></h1><p id="p"></p><div class="state" id="s"></div>
+      </div>
+      <div class="safe" id="safe"></div>
+      <div id="off" hidden><button class="btn" id="offBtn" type="button"></button><p class="hint" id="offHint"></p></div>
+    </div>
+    <div class="col">
+      <div class="card" id="newsCard"><h2 id="nh"></h2>
+        <div class="nums"><div class="num"><b id="n1"></b><span id="n1t"></span></div><div class="num g"><b id="n2"></b><span id="n2t"></span></div></div>
+        <ul id="list"></ul></div>
+      <div class="card ask"><p id="askT"></p><a class="btn l" id="ask" target="_blank" rel="noopener"></a></div>
+    </div>
+  </div>
+</main>
+<script>
+var DATA = /*__DATA__*/null || { items: [], tg: '' };
+var TX = {
+  ru: { h: 'OilBook обновляется', p: 'Добавляем новое и улучшаем программу. Обычно это занимает 2–3 минуты.', s: 'Откроется само · прошло {t}',
+    h2: 'Обновление идёт дольше обычного', p2: 'Мы проверяем, что всё работает правильно. Подождите ещё немного или напишите нам.', done: 'Готово! Открываем…',
+    safe: 'Клиенты, склад и долги на месте. Ничего не потеряется.', off: 'Внести замену сейчас', offHint: 'Замена сохранится в телефоне и отправится сама после обновления.',
+    nh: 'За последние 30 дней', ask: 'Многое мы сделали по просьбам самих точек. Чего не хватает вам? Напишите, мы читаем всё.', btn: 'Написать в Telegram', lang: 'UZ' },
+  uz: { h: 'OilBook yangilanmoqda', p: "Yangi funksiyalar qo'shyapmiz va dasturni yaxshilayapmiz. Odatda 2–3 daqiqa davom etadi.", s: "O'zi ochiladi · {t} o'tdi",
+    h2: "Yangilanish odatdagidan uzoqroq davom etyapti", p2: "Hammasi to'g'ri ishlashini tekshiryapmiz. Yana biroz kuting yoki bizga yozing.", done: 'Tayyor! Ochilyapti…',
+    safe: "Mijozlar, ombor va qarzlar joyida. Hech narsa yo'qolmaydi.", off: 'Hozir almashtirish kiritish', offHint: "Yozuv telefonda saqlanadi va yangilanishdan keyin o'zi yuboriladi.",
+    nh: "So'nggi 30 kunda", ask: "Ko'p funksiyalarni nuqtalarning o'zi so'ragani uchun qildik. Sizga nima yetishmayapti? Yozing, hammasini o'qiymiz.", btn: 'Telegramda yozish', lang: 'RU' }
+};
+function $(id) { return document.getElementById(id); }
+// /updating — просто посмотреть; ?w=1 — открыта кнопкой «Подробнее» во время обновления
+var own = location.pathname === '/updating', demo = own && !/[?&]w=1/.test(location.search), t0 = Date.now(), done = false, L = 'uz';
+try { L = localStorage.getItem('ob_ui_lang') || (/^ru/i.test(navigator.language || '') ? 'ru' : 'uz'); } catch (e) {}
+if (!TX[L]) L = 'uz';
+function word(n, a, b, c) { var x = n % 10, y = n % 100; return x === 1 && y !== 11 ? a : (x > 1 && x < 5 && (y < 12 || y > 14) ? b : c); }
+function tick() {
+  if (done) return;
+  var s = Math.floor((Date.now() - t0) / 1000), late = s >= 360, t = TX[L];
+  $('h').textContent = late ? t.h2 : t.h; $('p').textContent = late ? t.p2 : t.p;
+  $('s').textContent = t.s.replace('{t}', Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2));
+}
+function draw() {
+  var t = TX[L], now = Date.now(), n = { new: 0, fix: 0 };
+  document.documentElement.lang = L;
+  DATA.items.forEach(function (x) { if (now - new Date(x.d + 'T00:00:00').getTime() <= 31 * 864e5) n[x.k]++; });
+  $('lang').textContent = t.lang; $('safe').textContent = t.safe; $('offBtn').textContent = t.off; $('offHint').textContent = t.offHint;
+  $('nh').textContent = t.nh; $('askT').textContent = t.ask; $('ask').textContent = t.btn; $('ask').href = 'https://t.me/' + DATA.tg;
+  $('n1').textContent = n.new; $('n2').textContent = n.fix;
+  $('n1t').textContent = L === 'ru' ? word(n.new, 'новая функция', 'новые функции', 'новых функций') : 'yangi funksiya';
+  $('n2t').textContent = L === 'ru' ? word(n.fix, 'исправление', 'исправления', 'исправлений') : 'tuzatish';
+  $('newsCard').hidden = !(n.new + n.fix);
+  var ul = $('list'); ul.textContent = '';
+  var top = DATA.items.filter(function (x) { return x.k === 'new'; }).slice(0, 3).concat(DATA.items.filter(function (x) { return x.k === 'fix'; }).slice(0, 1));
+  top.forEach(function (x) {
+    var li = document.createElement('li'); li.className = x.k; li.appendChild(document.createElement('i'));
+    var sp = document.createElement('span'); sp.textContent = x[L]; li.appendChild(sp); ul.appendChild(li);
+  });
+  tick();
+}
+$('lang').onclick = function () { L = L === 'ru' ? 'uz' : 'ru'; draw(); };
+draw(); setInterval(tick, 1000);
+// есть ли в телефоне копия панели — тогда замену можно внести прямо сейчас
+if ((location.pathname === '/' || location.pathname === '/tg') && window.caches) {
+  caches.open('oilbook-panel-v1').then(function (c) { return c.match('/__panel'); }).then(function (r) { if (r) $('off').hidden = false; }).catch(function () {});
+}
+$('offBtn').onclick = function () { location.href = '/?copy=1'; };
+// сервер вернулся — открываем то же самое место
+function check() {
+  fetch('/ping', { cache: 'no-store' }).then(function (r) {
+    if (!r.ok || !r.headers.get('X-OB')) throw 0;
+    done = true; $('h').textContent = TX[L].done; $('s').hidden = true;
+    // не все телефоны стучатся в одну секунду
+    setTimeout(function () { if (own) location.replace('/'); else if (location.hash) location.reload(); else location.replace(location.href); }, 400 + Math.random() * 1500);
+  }).catch(function () { setTimeout(check, 4000 + Math.random() * 2000); });
+}
+if (!demo) setTimeout(check, 4000);
+</script>
+</body>
+</html>

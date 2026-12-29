@@ -3318,6 +3318,9 @@ RU.update({
     "net_session": "Время входа истекло — войдите заново.",
     "net_offline_bar": "Нет интернета — замены сохраняются в телефоне и отправятся сами",
     "net_back_online": "Связь восстановлена",
+    "up_title": "OilBook обновляется", "up_text": "Добавляем новое, 2–3 минуты. Замену можно вносить: она сохранится в телефоне и отправится сама.",
+    "up_more": "Подробнее", "up_busy": "OilBook обновляется. Подождите 2–3 минуты и нажмите ту же кнопку ещё раз.",
+    "up_done": "Готово, OilBook обновлён", "up_done_text": "Откройте новую версию, когда закончите запись.", "up_open": "Открыть",
     "base_show_more": "Показать ещё",
     "base_found": "найдено:",
 })
@@ -3329,6 +3332,9 @@ UZ.update({
     "net_session": "Kirish muddati tugadi — qaytadan kiring.",
     "net_offline_bar": "Internet yo'q — almashtirishlar telefonda saqlanadi va o'zi yuboriladi",
     "net_back_online": "Aloqa tiklandi",
+    "up_title": "OilBook yangilanmoqda", "up_text": "Yangiliklar qo'shyapmiz, 2–3 daqiqa. Almashtirishni kiritavering: telefonda saqlanadi va o'zi yuboriladi.",
+    "up_more": "Batafsil", "up_busy": "OilBook yangilanmoqda. 2–3 daqiqa kutib, shu tugmani yana bosing.",
+    "up_done": "Tayyor, OilBook yangilandi", "up_done_text": "Yozuvni tugatgach, yangi versiyani oching.", "up_open": "Ochish",
     "base_show_more": "Yana ko'rsatish",
     "base_found": "topildi:",
 })

@@ -5220,6 +5220,8 @@ document.addEventListener('DOMContentLoaded', () => {
   if (!document.getElementById('view-home')) return;
   const q = new URLSearchParams(location.search).get('tab');
   if (q && q !== 'home') return;
+  // «Внести замену сейчас» с экрана «OilBook обновляется»
+  if (new URLSearchParams(location.search).has('copy')) { history.replaceState(null, '', '/'); showTab('add', true); return; }
   // без интернета «Главной» нечего показать — сразу форма замены (она работает офлайн)
   if (navigator.onLine === false) { showTab('add', true); return; }
   showTab('home', true);
@@ -7275,6 +7277,12 @@ async function loadSuppliers() {
     SUP.totals = d.totals; SUP.archived = d.archived_count || 0; SUP.stockTotal = d.stock_total || 0;
     NAV_BADGES.suppliers = (d.totals && d.totals.overdue_count) || 0;
     renderNavBadges();
+  }
+  if (!d.ok && !SUP.loaded) {  // ответа нет — «долг 0» показывать нельзя
+    const hero = document.getElementById('spHero'), el = document.getElementById('supList');
+    if (hero) hero.innerHTML = '';
+    if (el) el.innerHTML = `<div class="hint-text" style="text-align:center; padding:24px 12px;">${ordErr(d)}<br><button type="button" class="wh-tbtn" style="margin-top:12px;" onclick="loadSuppliers()">${T.off_retry}</button></div>`;
+    return;
   }
   renderSuppliers();
 }
@@ -16959,6 +16967,18 @@ NET_GUARD_JS = """<style>
   #netToast { position: fixed; left: 0; right: 0; margin: 0 auto; width: fit-content; bottom: calc(86px + env(safe-area-inset-bottom, 0px));
     max-width: min(92vw, 460px); box-sizing: border-box; z-index: 99999; background: #1E293B; color: #fff; border-radius: 12px;
     padding: 12px 16px; font: 500 14px/1.35 system-ui, sans-serif; box-shadow: 0 8px 24px rgba(0,0,0,.25); display: none; }
+  #upCard { position: fixed; z-index: 99997; left: 12px; right: 12px; top: calc(10px + env(safe-area-inset-top, 0px)); margin: 0 auto; max-width: 560px; box-sizing: border-box;
+    display: none; align-items: center; gap: 12px; padding: 12px 40px 12px 14px; border-radius: 18px; color: #fff; background: linear-gradient(135deg,#0F52BA,#1E6FE8);
+    box-shadow: 0 10px 30px rgba(15,82,186,.35); font: 400 13px/1.35 -apple-system, Inter, system-ui, sans-serif; }
+  #upCard.show { display: flex; } #upCard.done { background: linear-gradient(135deg,#157A3C,#1F9D50); box-shadow: 0 10px 30px rgba(21,122,60,.35); }
+  #upCard > i { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 3px solid rgba(255,255,255,.3); border-top-color: #fff; box-sizing: border-box; animation: upSpin 1.1s linear infinite; }
+  #upCard.done > i { display: none; }
+  @keyframes upSpin { to { transform: rotate(360deg); } }
+  #upCard > div { flex: 1; min-width: 0; } #upCard b { display: block; font-size: 15px; font-weight: 700; } #upCard span { display: block; opacity: .95; }
+  #upCard button { flex: none; border: 0; border-radius: 12px; min-height: 40px; padding: 0 12px; margin: 0; width: auto; background: rgba(255,255,255,.2); color: #fff; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
+  #upCard.done button:not(.x) { background: #fff; color: #157A3C; }
+  #upCard button.x { position: absolute; top: 2px; right: 2px; min-height: 36px; width: 36px; padding: 0; background: none; font-size: 20px; font-weight: 400; }
+  @media (max-width: 420px) { #upCard:not(.done) > button:not(.x) { display: none; } }
   #netToast.err { background: #B42318; }
   #netToast.ok { background: #1B8A5A; color: #fff; }
   button.net-busy { opacity: .55; cursor: wait !important; }
@@ -16978,8 +16998,11 @@ NET_GUARD_JS = """<style>
     server: {{ T.net_server|tojson }},
     session: {{ T.net_session|tojson }},
     bar: {{ T.net_offline_bar|tojson }},
-    back: {{ T.net_back_online|tojson }}
+    back: {{ T.net_back_online|tojson }},
+    upT: {{ T.up_title|tojson }}, upD: {{ T.up_text|tojson }}, upMore: {{ T.up_more|tojson }},
+    upBusy: {{ T.up_busy|tojson }}, upDone: {{ T.up_done|tojson }}, upDoneD: {{ T.up_done_text|tojson }}, upOpen: {{ T.up_open|tojson }}
   };
+  try { localStorage.setItem('ob_ui_lang', {{ lang|default('ru')|tojson }}); } catch (e) {}  // язык для экрана обновления
   const origFetch = window.fetch.bind(window);
   // ключ запроса хранится, только пока исход неизвестен (обрыв связи):
   // повторное нажатие с теми же данными уйдёт с тем же ключом, и сервер
@@ -17023,6 +17046,44 @@ NET_GUARD_JS = """<style>
   }
   function jsonResponse(obj, status) {
     return new Response(JSON.stringify(obj), { status: status, headers: { 'Content-Type': 'application/json' } });
+  }
+
+  // ----- сервер меняет версию: хостинг отвечает 502 вместо программы -----
+  // Панель остаётся открытой, замены копятся в телефоне; сверху — карточка,
+  // а когда сервер вернётся, предлагаем открыть новую версию.
+  const UP = { on: false, v: {{ app_version|tojson }} };
+  function serverAway(res) { return (res.status === 502 || res.status === 503 || res.status === 504) && !res.headers.get('X-OB'); }
+  function upCard(title, text, btn, fn, done) {
+    const c = el('upCard', true);
+    if (!c) return;
+    c.className = 'show' + (done ? ' done' : '');
+    c.setAttribute('role', 'status');
+    c.innerHTML = '<i></i><div><b></b><span></span></div><button type="button"></button><button type="button" class="x" aria-label="×">×</button>';
+    c.querySelector('b').textContent = title;
+    c.querySelector('span').textContent = text;
+    const b = c.querySelector('button');
+    b.textContent = btn; b.onclick = fn;
+    // цвета прямо на элементе: тёмная тема перекрашивает белое в стилях
+    if (done) b.style.cssText = 'background:#fff !important;color:#157A3C !important';
+    else c.querySelector('i').style.cssText = 'border-color:rgba(255,255,255,.3) !important;border-top-color:#fff !important';
+    c.querySelector('.x').onclick = () => { c.className = ''; };
+  }
+  function upStart() {
+    if (UP.on) return;
+    UP.on = true;
+    upCard(NT.upT, NT.upD, NT.upMore, () => { window.open('/updating?w=1', '_blank'); });
+    setTimeout(upCheck, 4000);
+  }
+  function upCheck() {
+    origFetch('/ping', { cache: 'no-store' }).then(r => {
+      if (!r.ok || !r.headers.get('X-OB')) throw 0;
+      return r.json();
+    }).then(d => {
+      UP.on = false;
+      if (d.v !== UP.v) upCard(NT.upDone, NT.upDoneD, NT.upOpen, () => { location.replace(location.pathname + location.hash); }, true);
+      else { const c = el('upCard'); if (c) c.className = ''; toast(NT.back, 'ok', 2500); }
+      if (typeof obSync === 'function') setTimeout(() => obSync(false), 500 + Math.random() * 3000);
+    }).catch(() => setTimeout(upCheck, 4000 + Math.random() * 2000));
   }
 
   window.fetch = async function (input, init) {
@@ -17079,6 +17140,12 @@ NET_GUARD_JS = """<style>
     } finally {
       clearTimeout(timer);
       setBusy(-1);
+    }
+    if (serverAway(res)) {
+      upStart();
+      // ключ запроса остаётся: если запись успела сохраниться, повтор дубля не создаст
+      if (write && !init.obQuiet) toast(NT.upBusy, 'err', 7000);
+      throw netError('offline', NT.upBusy, true);
     }
     if (key) delete pendingKeys[key];  // ответ получен — исход известен
     if (write && res.ok && window.obClean) window.obClean();
