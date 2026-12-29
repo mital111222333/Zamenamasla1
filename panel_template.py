@@ -12339,8 +12339,10 @@ function printReceipt(id, btn) {
     try {
       const w = f.contentWindow;
       if (!w || !w.document || !w.document.querySelector('.shop')) throw new Error('no receipt');
-      w.focus();
-      w.print();
+      // ждём шрифты чека (не дольше 2,5 с), иначе принтер возьмёт запасной шрифт
+      const go = () => { w.focus(); w.print(); };
+      const ready = w.document.fonts && w.document.fonts.ready;
+      if (ready) Promise.race([ready, new Promise(r => setTimeout(r, 2500))]).then(go, go); else go();
     } catch (e) {
       // фрейм не открылся (нет сети, выход из аккаунта) — открываем чек отдельной вкладкой
       const tab = window.open('/print/receipt/' + id + '?auto=1', '_blank');
