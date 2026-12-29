@@ -7105,7 +7105,7 @@ def get_overdue_supplier_debts() -> list:
         rows = conn.execute("""
             SELECT s.*, sh.notify_telegram_id, sh.language, sh.shop_name, sh.username
             FROM suppliers s JOIN shops sh ON sh.id = s.shop_id
-            WHERE s.is_active=1 AND (s.pay_days IS NOT NULL OR EXISTS (SELECT 1 FROM supplier_plan p WHERE p.supplier_id=s.id AND p.done=0))
+            WHERE s.is_active=1 AND (s.pay_days IS NOT NULL OR EXISTS (SELECT 1 FROM supplier_plan p WHERE p.supplier_id=s.id AND p.done=0 AND p.archived_at IS NULL))
               AND sh.notify_telegram_id IS NOT NULL
               AND sh.notify_telegram_id != '' AND (s.debt_reminded_at IS NULL OR s.debt_reminded_at < ?)
         """, (since,)).fetchall()

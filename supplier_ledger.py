@@ -77,9 +77,12 @@ def migrate(conn):
         supplier_id INTEGER NOT NULL,
         due_date TEXT NOT NULL,
         amount INTEGER NOT NULL,
-        done INTEGER NOT NULL DEFAULT 0
+        done INTEGER NOT NULL DEFAULT 0,
+        archived_at TEXT
     )
     """)
+    if "archived_at" not in {r[1] for r in conn.execute("PRAGMA table_info(supplier_plan)").fetchall()}:
+        conn.execute("ALTER TABLE supplier_plan ADD COLUMN archived_at TEXT")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_supplier_returns_sup ON supplier_returns(supplier_id)")
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_supplier_returns_token ON supplier_returns(shop_id, client_token)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_supplier_return_lines ON supplier_return_lines(return_id)")
@@ -143,7 +146,7 @@ def return_entries(conn, shop_id: int, supplier_id: int) -> list:
 
 def _plan_rows(conn, supplier_id: int) -> list:
     return [dict(r) for r in conn.execute(
-        "SELECT * FROM supplier_plan WHERE supplier_id=? ORDER BY due_date, id", (supplier_id,)).fetchall()]
+        "SELECT * FROM supplier_plan WHERE supplier_id=? AND archived_at IS NULL ORDER BY due_date, id", (supplier_id,)).fetchall()]
 
 
 def _plan_state(rows: list, sup: dict, entries: list, cur: str, rate, balance: int, today: str):
@@ -279,7 +282,8 @@ def save_plan(shop_id: int, supplier_id: int, rows) -> dict:
     done = [(r["due"], _to_units(r["paid"], cur)) for r in (d["plan"] or {}).get("rows", []) if r["paid"] > 0] if clean else []
     with get_conn() as conn:
         last = conn.execute("SELECT COALESCE(MAX(id), 0) FROM supplier_payments WHERE supplier_id=?", (supplier_id,)).fetchone()[0]
-        conn.execute("DELETE FROM supplier_plan WHERE supplier_id=?", (supplier_id,))
+        # прежний график не стираем, а убираем в архив: история договорённостей остаётся
+        conn.execute("UPDATE supplier_plan SET archived_at=? WHERE supplier_id=? AND archived_at IS NULL", (_now_str(), supplier_id))
         conn.executemany("INSERT INTO supplier_plan (shop_id, supplier_id, due_date, amount, done) VALUES (?, ?, ?, ?, ?)",
                          [(shop_id, supplier_id, x, u, 1) for x, u in done if u] +
                          [(shop_id, supplier_id, x, u, 0) for x, u in clean])
@@ -505,7 +509,7 @@ def upcoming() -> list:
         rows = conn.execute("""
             SELECT s.*, sh.notify_telegram_id, sh.language FROM suppliers s JOIN shops sh ON sh.id = s.shop_id
             WHERE s.is_active=1 AND sh.notify_telegram_id IS NOT NULL AND sh.notify_telegram_id != ''
-              AND EXISTS (SELECT 1 FROM supplier_plan p WHERE p.supplier_id=s.id AND p.done=0)
+              AND EXISTS (SELECT 1 FROM supplier_plan p WHERE p.supplier_id=s.id AND p.done=0 AND p.archived_at IS NULL)
         """).fetchall()
     limit = (datetime.now().date() + timedelta(days=1)).isoformat()
     out = []
