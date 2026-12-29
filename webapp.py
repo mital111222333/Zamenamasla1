@@ -2102,6 +2102,7 @@ def index():
         receipt_print=_ff["receipt_print"],
         car_sticker=_ff["car_sticker"],
         supplier_v2=_ff["supplier_v2"] and not g.is_employee and not g.is_branch,
+        supplier_look=_ff["supplier_look"] and _ff["supplier_v2"] and not g.is_employee and not g.is_branch,
         stock_values=_ff["stock_values"] and not g.is_employee and not g.is_branch,
         price_edit=not g.is_employee and prices.may_edit(g.shop_id),
         wh_v2=bool(_ff["warehouse_v2"] and shop and shop.get("warehouse_enabled") and not g.is_employee),

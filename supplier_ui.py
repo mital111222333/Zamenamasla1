@@ -6,8 +6,8 @@ r"""
 
 MODALS_HTML = r"""
 {% if supplier_v2 %}
-<div class="modal-overlay" id="svRetModal">
-  <div class="modal modal-wide" style="text-align:left;">
+<div class="modal-overlay{% if supplier_look %} sp-sheet-ov{% endif %}" id="svRetModal">
+  <div class="modal modal-wide{% if supplier_look %} sp-sheet sx-form{% endif %}" style="text-align:left;"><div class="sx-body">
     <h3 style="text-align:center; margin:0 0 4px;">{{ T.sv_ret_title }}</h3>
     <div class="hint-text" style="text-align:center; margin-bottom:10px;">{{ T.sv_ret_hint }}</div>
     <div class="wh-search" style="margin-bottom:8px;"><i class="fa-solid fa-magnifying-glass"></i><input id="svRetSearch" placeholder="{{ T.whs_search }}" oninput="svRetRows()" autocomplete="off"></div>
@@ -16,13 +16,13 @@ MODALS_HTML = r"""
       <label>{{ T.sd_date }}<input type="date" id="svRetDate"></label>
       <label>{{ T.sd_note }}<input id="svRetNote" maxlength="200" placeholder="{{ T.sv_ret_note_ph }}"></label>
     </div>
-    <div id="svRetSum"></div>
+    </div><div class="sx-foot"><div id="svRetSum"></div>
     <button class="submit" id="svRetBtn" onclick="svRetSave()">{{ T.sv_ret_save }}</button>
-    <button class="close-btn" onclick="closeWhModal('svRetModal')">{{ T.sp_cancel_form }}</button>
+    <button class="close-btn" onclick="closeWhModal('svRetModal')">{{ T.sp_cancel_form }}</button></div>
   </div>
 </div>
-<div class="modal-overlay" id="svPlanModal">
-  <div class="modal modal-wide" style="text-align:left;">
+<div class="modal-overlay{% if supplier_look %} sp-sheet-ov{% endif %}" id="svPlanModal">
+  <div class="modal modal-wide{% if supplier_look %} sp-sheet sx-form{% endif %}" style="text-align:left;"><div class="sx-body">
     <h3 style="text-align:center; margin:0 0 4px;">{{ T.sv_plan_title }}</h3>
     <div class="hint-text" style="text-align:center; margin-bottom:10px;" id="svPlanDebt"></div>
     <div class="sv-gen">
@@ -37,10 +37,10 @@ MODALS_HTML = r"""
     </div>
     <div id="svPlanRows"></div>
     <button type="button" class="wh-tbtn wh-tbtn-wide" onclick="svPlanAdd()"><i class="fa-solid fa-plus"></i> {{ T.sv_plan_add }}</button>
-    <div id="svPlanSum" class="sv-sum"></div>
-    <button class="submit" onclick="svPlanSave()">{{ T.sv_plan_save }}</button>
     <button class="close-btn" id="svPlanDel" style="color:#B91C1C;" onclick="svPlanDelete()">{{ T.sv_plan_del }}</button>
-    <button class="close-btn" onclick="closeWhModal('svPlanModal')">{{ T.sp_cancel_form }}</button>
+    </div><div class="sx-foot"><div id="svPlanSum" class="sv-sum"></div>
+    <button class="submit" onclick="svPlanSave()">{{ T.sv_plan_save }}</button>
+    <button class="close-btn" onclick="closeWhModal('svPlanModal')">{{ T.sp_cancel_form }}</button></div>
   </div>
 </div>
 <div class="modal-overlay" id="svAskModal">
@@ -90,6 +90,103 @@ CSS = r"""
   .sv-gen { border:1px solid var(--border); border-radius:14px; padding:12px; margin-bottom:10px; }
   .sv-row { display:grid; grid-template-columns:minmax(0, 1.35fr) minmax(0, 1fr) 40px; gap:8px; margin-top:8px; align-items:center; }
   .sv-row input { margin:0; height:44px; min-width:0; } .sv-row button { height:44px; border:0; background:none; color:#94A3B8; font-size:17px; cursor:pointer; }
+  .sv-it .c .st { display:contents; }
+
+  /* ===== вид «как во всех разделах» (supplier_look): синяя карточка, плитки действий, две колонки на широком экране ===== */
+  html.sx #view-suppliers { max-width:none; }
+  html.sx .sup-stk-h { display:flex; justify-content:space-between; gap:12px; }
+  html.sx .sup-stk-h b { white-space:nowrap; }
+  html.sx .sp-row { padding:14px 0; }
+  html.sx .sp-sheet-body { padding:6px 16px 20px; }
+  html.sx .sp-head { padding:8px 48px 14px 0; }
+  html.sx .sp-head .t { font-size:20px; font-weight:700; overflow-wrap:anywhere; }
+  html.sx .sp-head .c { font-size:13px; line-height:1.45; margin-top:3px; }
+  html.sx .sp-head .c a { color:#0F52BA !important; text-decoration:none; }
+  html.sx .sp-x { width:36px; height:36px; top:16px; right:14px; }
+  html.sx .sx-col > * { margin:0 0 12px; } html.sx .sx-col > *:empty { display:none; }
+  html.sx .sx-hero { padding:18px; border-radius:20px; }
+  html.sx .sx-hero .v { white-space:nowrap; } html.sx .sx-hero .v small { font-size:16px; font-weight:600; opacity:.85; margin-left:5px; letter-spacing:0; }
+  html.sx .sx-hero .whh-bar { margin:14px 0 0; } html.sx .sx-hero .whh-bar i { background:#fff; }
+  html.sx .sx-pills { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+  html.sx .sx-pills span { font-size:12.5px; font-weight:600; line-height:1.3; padding:5px 11px; border-radius:999px; background:rgba(255,255,255,.18); color:#fff; }
+  html.sx .sx-pills .late { background:#FF3B30; }
+  html.sx .sx-acts { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; }
+  html.sx .sx-acts .whh-act { min-height:70px; padding:12px 6px; line-height:1.2; }
+  html.sx .sx-stats { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
+  html.sx .sx-st { background:rgba(118,118,128,.07); border-radius:14px; padding:11px 12px; min-width:0; }
+  html.sx .sx-st:last-child:nth-child(odd) { grid-column:1 / -1; }
+  html.sx .sx-st .l { font-size:12.5px; color:var(--hint); line-height:1.3; }
+  html.sx .sx-st .v { font-size:18px; font-weight:700; letter-spacing:-.01em; color:var(--text); white-space:nowrap; line-height:1.3; margin-top:2px; }
+  html.sx .sx-st .v small { font-size:12.5px; font-weight:600; color:var(--hint); margin-left:3px; letter-spacing:0; }
+  html.sx .sx-st.g .v { color:#248A3D; } html.gl.sx .sx-st.g .v { color:#8CE99A; }
+  html.sx .sx-st .s { font-size:12px; color:var(--hint); }
+  html.sx .sv-note { margin:0 0 12px; border:0; border-radius:14px; padding:12px 14px; font-size:13.5px; text-align:left; background:rgba(255,149,0,.14); color:#8A4B00; } html.gl.sx .sv-note { color:#FFC876; }
+  html.sx .sx-gap { margin:8px 0 0; }
+  html.sx .sv-ask { border:0; border-radius:18px; padding:16px; margin:0; background:rgba(0,122,255,.1); color:var(--text); font-size:14px; } html.sx .sv-ask b { font-size:16px; margin-bottom:4px; }
+  html.sx .sv-btns button { border-radius:13px; font-size:14px; }
+  html.sx .sp-det { margin:0 0 12px; border-radius:18px; }
+  html.sx .sp-det > summary { padding:12px 14px; gap:11px; font-size:15px; font-weight:600; min-height:60px; box-sizing:border-box; }
+  html.sx .sp-det > summary .whh-ic { margin:0; } html.sx .sp-det > summary > span { font-size:13px; font-weight:500; text-align:right; margin-right:4px; }
+  html.sx .sp-det-in { padding:0 14px 14px; }
+  html.sx .sps-total { background:rgba(118,118,128,.12); } html.sx .sps-total .x { font-size:22px; }
+  html.sx .sps-cat { text-transform:none; letter-spacing:0; font-size:13px; font-weight:600; }
+  html.sx .sv-pr { font-size:14.5px; padding:11px 0; } html.sx .sv-pr i { font-size:17px; }
+  html.sx .sp-form { margin:0; border:0; border-radius:18px; padding:16px; }
+  html.sx .sp-foot { padding:12px 16px calc(12px + env(safe-area-inset-bottom)); } html.sx .sp-foot .main { font-size:16px; font-weight:600; min-height:50px; }
+
+  /* окна «Возврат» и «График»: шторка, кнопка всегда видна */
+  html.sx .sx-form .sx-body { overflow-y:auto; padding:18px 16px 14px; -webkit-overflow-scrolling:touch; }
+  html.sx .sx-form .sx-foot { padding:12px 16px calc(8px + env(safe-area-inset-bottom)); border-top:1px solid var(--border); background:var(--card); }
+  html.sx .sx-form h3 { font-size:20px; font-weight:700; } html.sx .sx-foot .submit { margin:0; min-height:50px; } html.sx .sx-foot .close-btn { margin:4px 0 0; min-height:40px; }
+  html.sx .sx-foot .sv-sum { margin:0 0 10px; border:0; background:rgba(118,118,128,.12); font-size:14.5px; } html.sx .sx-foot .sv-ch { margin-bottom:10px; }
+  html.sx .sv-list { max-height:none; overflow:visible; }
+  html.sx .sv-it, html.sx .sv-it.on { padding:14px 0; border-radius:0; background:none; }
+  html.sx .sv-it .n b { font-size:15px; font-weight:600; } html.sx .sv-it .n span { font-size:13px; }
+  html.sx .sv-it .c { flex-wrap:nowrap; align-items:flex-end; gap:8px; margin-top:10px; }
+  html.sx .sv-it .c .st { display:flex; background:rgba(118,118,128,.14); border-radius:13px; overflow:hidden; flex:none; }
+  html.sx .sv-it .c .st button { width:42px; height:44px; border:0; background:none; border-radius:0; font-size:20px; font-weight:500; color:#0F52BA; }
+  html.sx .sv-it .c .st input { width:56px; height:44px; padding:0; border:0; background:none; font-size:16px; font-weight:700; border-radius:0; box-shadow:none; }
+  html.sx .sv-it.on .c .st { background:rgba(0,122,255,.16); }
+  html.sx .sv-it .c button.all { flex:none; border:0; background:rgba(118,118,128,.14); font-weight:600; border-radius:13px; }
+  html.sx .sv-it .c label { flex:0 1 128px; min-width:0; flex-direction:column; align-items:stretch; gap:3px; font-size:11.5px; text-transform:none; letter-spacing:0; margin-bottom:0; }
+  html.sx .sv-it .c label input { width:100%; height:44px; font-size:16px; box-sizing:border-box; }
+  html.sx input[type=number]::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; } html.sx .sx-form input[type=number] { -moz-appearance:textfield; appearance:textfield; }
+  html.sx .sv-gen { border:0; background:rgba(118,118,128,.08); border-radius:18px; padding:14px; } html.sx .sv-gen .wh-tbtn { min-height:44px; }
+  html.sx .sv-row input { font-size:16px; } html.sx .sx-form .wh-tbtn-wide { min-height:44px; }
+
+  html.gl.sx .sx-st { background:rgba(255,255,255,.055); }
+  html.gl.sx .sx-pills span { background:rgba(255,255,255,.18) !important; } html.gl.sx .sx-pills .late { background:#FF3B30 !important; }
+  html.gl.sx .sx-hero .whh-bar { background:rgba(255,255,255,.22) !important; } html.gl.sx .sx-hero .whh-bar i { background:#fff !important; }
+  html.sx .sp-hero:not(.zero) { background:linear-gradient(135deg,#0F52BA,#1E6FE8); } html.gl.sx .sp-hero:not(.zero) { background:linear-gradient(135deg,#0F52BA,#1E6FE8) !important; border:0; }
+  html.sx .sp-hero .sp-bar .k, html.gl.sx .sp-hero .sp-bar .k { background:#fff !important; }
+  html.sx .sp-hero .sp-bar .o, html.gl.sx .sp-hero .sp-bar .o { background:#FF5A50 !important; }
+  html.sx .sp-hero .sp-leg .k::before, html.gl.sx .sp-hero .sp-leg .k::before { background:#fff !important; } html.sx .sp-hero .sp-leg .o::before, html.gl.sx .sp-hero .sp-leg .o::before { background:#FF5A50 !important; }
+  html.gl.sx .sp-foot .main { background:#0A84FF !important; border-color:transparent; }
+  html.sx .sx-form .sv-it input, html.sx .sx-form .sv-row input, html.sx .sx-form .sv-row button { margin:0 !important; }
+  html.sx:not(.gl) .sp-sheet, html.sx:not(.gl) .sp-foot { background:#F2F2F7 !important; }
+  html.sx:not(.gl) .sp-sheet.sx-form, html.sx:not(.gl) .sx-form .sx-foot { background:#fff !important; }
+  html.sx:not(.gl) :is(.sx-st, .sp-det, .sx-cols .sp-form, .sx-acts .whh-act) { background:#fff !important; box-shadow:0 1px 2px rgba(0,0,0,.04) !important; }
+  html.sx:not(.gl) :is(.sps-total, .sx-form .sv-sum, .sx-form .sv-gen, .sv-it:not(.on) .st, .sv-it .c button.all) { background:#F2F2F7 !important; }
+  html.sx:not(.gl) .sx-form .sx-body { background:#fff; }
+  html.sx .sp-head { position:sticky; top:-6px; z-index:3; background:#F2F2F7; } html.gl.sx .sp-head { background:#1C1C1E; }
+  html.sx .sp-x { z-index:4; } @media (min-width:700px) { html.sx .sp-head { top:-16px; } }
+  html.sx .sp-det-in input[type=date] { min-width:0; width:100%; box-sizing:border-box; } html.sx .sp-det-in label { min-width:0; }
+  html.sx .sv-it .c button { min-height:44px !important; height:44px !important; } html.sx .sv-it .c .st { align-items:center; height:44px; }
+  html.sx .sx-foot .sv-sum b { min-width:0; text-align:right; white-space:normal; }
+  html.sx .sp-det-in, html.sx .sps-cat { min-width:0; overflow-wrap:anywhere; }
+  html.sx body:has(.sp-sheet-ov.open) .demo-tg { display:none; }
+  @media (max-width:360px) { html.sx .sv-it .c button.all { padding:0 9px; } html.sx .sv-it .c .st button { width:36px; } html.sx .sv-it .c .st input { width:46px; } html.sx .sx-hero .v { font-size:28px; } }
+  @media (min-width:700px) {
+    html.sx .modal-overlay.sp-sheet-ov { align-items:center; padding:20px; box-sizing:border-box; }
+    html.sx .sp-sheet { width:100% !important; max-width:960px !important; max-height:calc(100vh - 40px) !important; border-radius:26px !important; }
+    html.sx .sp-sheet.sx-form { max-width:600px !important; }
+    html.sx .sp-grab { display:none; }
+    html.sx .sp-sheet-body { padding:16px 22px 14px; }
+    html.sx .sx-cols { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:16px; align-items:start; }
+    html.sx .sp-foot { padding:14px 22px; justify-content:flex-end; } html.sx .sp-foot .main { flex:0 1 calc(50% - 8px); }
+    html.sx .sx-form .sx-body { padding:22px 22px 14px; } html.sx .sx-form .sx-foot { padding:14px 22px 10px; }
+    html.sx .sv-it .c label { flex-basis:170px; }
+  }
 </style>
 """
 
@@ -113,6 +210,7 @@ function svRound(v, cur) { return cur === 'USD' ? Math.round(v * 100) / 100 : Ma
 
 // ---------- карточка фирмы ----------
 function svCard() {
+  if (SUP_LOOK) return sxCard();
   const c = SUP.card, act = !!c.supplier.is_active, bal = document.querySelector('#supCardBody .sp-bal');
   if (!bal) return;
   const chips = bal.querySelector('.chips'), warn = [...bal.querySelectorAll('.sd-note')].map(x => x.outerHTML).join('');
@@ -128,6 +226,7 @@ function svCard() {
   svOpening();
 }
 function svTiles() {
+  if (SUP_LOOK) return sxMoney();
   const el = document.getElementById('svTop');
   if (!el || !SUP.card) return;
   const d = SUP.card.debt, cur = d.cur, b = d.cur_balance, st = SUP.stock && !SUP.stock.error ? SUP.stock.totals : null;
@@ -157,6 +256,68 @@ function svPlanBox() {
   const paid = p.rows.filter(r => r.state === 'paid').length;
   el.innerHTML = `<details class="sp-det" open><summary>${T.sv_plan_title}<span>${T.sv_plan_done.replace('{n}', paid).replace('{m}', p.rows.length)}</span></summary><div class="sp-det-in">${rows}
     ${p.unplanned > 0 ? `<div class="sv-note">${T.sv_unplanned.replace('{sum}', svM(p.unplanned, d.cur))}</div>` : ''}</div></details>`;
+}
+
+// ---------- вид «как во всех разделах» ----------
+if (SUP_LOOK) document.documentElement.classList.add('sx');
+function sxV(v, cur) {   // крупная цифра и маленькая единица, всегда в одну строку
+  return cur === 'USD' ? svM(v, cur) : `${supShort(v)}<small>${T.currency}</small>`;
+}
+function sxCard() {
+  const c = SUP.card, s = c.supplier, d = c.debt, act = !!s.is_active, body = document.getElementById('supCardBody');
+  const bal = body.querySelector('.sp-bal'), form = document.getElementById('supPayForm'), det = [...body.querySelectorAll(':scope > .sp-det')];
+  if (!bal) return;
+  const warn = [...bal.querySelectorAll('.sd-note')].map(x => x.outerHTML).join('');
+  const hc = body.querySelector('.sp-head .c');
+  if (hc) {
+    const link = [s.phone ? `<a href="tel:${escapeHtml(s.phone.replace(/[^+0-9]/g, ''))}">${escapeHtml(s.phone)}</a>` : '',
+      s.telegram ? `<a href="https://t.me/${escapeHtml(s.telegram)}" target="_blank" rel="noopener">@${escapeHtml(s.telegram)}</a>` : ''].filter(Boolean).join(' · ');
+    const who = [s.contact, s.delivery_days].filter(Boolean).map(escapeHtml).join(' · ');
+    hc.innerHTML = [link, who].filter(Boolean).map(x => `<div>${x}</div>`).join('');
+  }
+  const go = f => `closeWhModal('supCardModal'); ${f}(${s.id})`;
+  const tile = (ic, t, f) => `<button type="button" class="whh-act" onclick="${f}"><i class="${ic}"></i>${t}</button>`;
+  const cols = document.createElement('div');
+  cols.className = 'sx-cols';
+  cols.innerHTML = `<div class="sx-col"><div id="sxHero"></div><div id="sxWarn">${warn}</div>
+    ${act ? `<div class="sx-acts">${tile('fa-solid fa-cart-plus', T.sx_order, go('openNewOrder'))}${tile('fa-solid fa-rotate-left', T.sx_return, 'svRetOpen()')}${
+      d.cur_balance < 0 ? tile('fa-solid fa-hand-holding-dollar', T.sx_refund, "openSupPayForm('refund')") : tile('fa-solid fa-calendar-days', T.sx_plan, 'svPlanOpen()')}${
+      tile('fa-solid fa-boxes-stacked', T.sup_assign_short, go('openSupProducts'))}${tile('fa-solid fa-file-invoice', T.sp_charge_btn, "openSupPayForm('charge')")}${tile('fa-solid fa-pen', T.sup_edit_short, go('openSupplierModal'))}</div>` : ''}
+    <div id="svOpen"></div><div id="sxForm"></div><div id="sxStats"></div><div id="svPlanBox"></div></div><div class="sx-col"></div>`;
+  bal.replaceWith(cols);
+  const old = body.querySelector('.sp-acts'); if (old) old.remove();
+  document.getElementById('sxForm').replaceWith(form);
+  const wide = window.innerWidth >= 700, icons = STOCK_VALUES ? [['fa-boxes-stacked', 'b'], ['fa-clock-rotate-left', 's'], ['fa-tags', 'p'], ['fa-file-excel', 'g']] : [['fa-clock-rotate-left', 's'], ['fa-tags', 'p'], ['fa-file-excel', 'g']];
+  det.forEach((x, i) => {
+    const ic = icons[i] || icons[1];
+    x.querySelector('summary').insertAdjacentHTML('afterbegin', `<i class="whh-ic ${ic[1]} fa-solid ${ic[0]}"></i>`);
+    x.open = wide ? i === 0 : false;
+    cols.lastElementChild.appendChild(x);
+  });
+  sxMoney(); svPlanBox();
+  const ps = document.querySelector('#svPlanBox summary');
+  if (ps) ps.insertAdjacentHTML('afterbegin', '<i class="whh-ic a fa-solid fa-calendar-days"></i>');
+  svOpening();
+}
+function sxMoney() {
+  const hero = document.getElementById('sxHero'), box = document.getElementById('sxStats');
+  if (!hero || !SUP.card) return;
+  const s = SUP.card.supplier, d = SUP.card.debt, cur = d.cur, b = d.cur_balance, st = SUP.stock && !SUP.stock.error ? SUP.stock.totals : null;
+  const stock = st ? svRound(cur === 'USD' ? st.value / (USD_RATE || d.rate) : st.value, cur) : null, closed = d.cur_paid + d.cur_returned;
+  const pct = d.cur_charged > 0 ? Math.max(0, Math.min(100, Math.round(closed / d.cur_charged * 100))) : 0;
+  const pills = [d.cur_overdue > 0 ? `<span class="late">${supStatus(null, d).t} · ${svBig(d.cur_overdue, cur)}</span>` : '',
+    d.next_due && b > 0 ? `<span>${T.sx_next.replace('{sum}', svBig(d.next_due.cur_amount, cur)).replace('{date}', ordDate(d.next_due.date).slice(0, 5))}</span>` : '',
+    s.pay_days != null && !d.plan ? `<span>${T.sx_terms.replace('{n}', s.pay_days)}</span>` : ''].join('');
+  hero.className = 'card whh-hero sx-hero';
+  hero.innerHTML = `<div class="l">${b < 0 ? T.sv_they_owe : T.sv_you_owe}</div><div class="v">${b ? sxV(Math.abs(b), cur) : cur === 'USD' ? '$0' : `0<small>${T.currency}</small>`}</div>
+    <div class="s">${b ? svOther(Math.abs(b), cur) : T.sd_no_debt}${d.cur_charged ? `${b && svOther(1, cur) ? ' · ' : ' '}${T.sx_paid_pct.replace('{n}', pct)}` : ''}</div>
+    ${d.cur_charged ? `<div class="whh-bar"><i style="width:${pct}%"></i></div>` : ''}${pills ? `<div class="sx-pills">${pills}</div>` : ''}`;
+  const sold = st && d.cur_charged ? svRound(d.cur_charged - d.cur_returned - stock, cur) : 0;
+  const t = (l, v, k, sub) => `<div class="sx-st ${k || ''}"><div class="l">${l}</div><div class="v">${v}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div>`;
+  box.innerHTML = `<div class="sx-stats">${t(T.sv_stock, stock == null ? '…' : stock ? sxV(stock, cur) : '0', 'g', stock ? svOther(stock, cur) : '')}${
+    t(T.sp_tot_bought, d.cur_charged ? sxV(d.cur_charged, cur) : '0', '', svOther(d.cur_charged, cur))}${t(T.sp_tot_paid, d.cur_paid ? sxV(d.cur_paid, cur) : '0', '', svOther(d.cur_paid, cur))}${
+    sold > 0 ? t(T.sx_sold, sxV(sold, cur), '', svOther(sold, cur)) : ''}${d.cur_returned ? t(T.sv_returned, sxV(d.cur_returned, cur), '', svOther(d.cur_returned, cur)) : ''}</div>${
+    stock != null && b > 0 && b - stock > (cur === 'USD' ? 1 : 1000) && d.cur_charged ? `<div class="sv-note sx-gap">${T.sv_gap.replace('{sum}', svBig(svRound(b - stock, cur), cur))}</div>` : ''}`;
 }
 
 // ---------- «вы ещё должны за этот товар?» ----------
@@ -242,8 +403,8 @@ function svRetRows() {
     const n = r.q[i.id] || 0, pr = r.p[i.id] !== undefined ? r.p[i.id] : i.price;
     const br = i.branch_qty ? ` · ${T.sv_in_branches.replace('{n}', whQty(i.branch_qty) + ' ' + whUnit(i.unit))}` : '';
     return `<div class="sv-it ${n ? 'on' : ''}" id="sv_i${i.id}"><div class="n"><b>${escapeHtml(i.name)}</b><span>${T.sv_have} ${whQty(i.have)} ${whUnit(i.unit)}${br}</span></div>
-      ${i.have > 0 ? `<div class="c"><button type="button" onclick="svRetStep(${i.id}, -1)" aria-label="−">−</button><input type="number" inputmode="decimal" min="0" step="any" id="sv_q${i.id}" value="${n || ''}" placeholder="0" oninput="svRetQty(${i.id}, this.value)" aria-label="${T.sv_qty}"><button type="button" onclick="svRetStep(${i.id}, 1)" aria-label="+">+</button><button type="button" class="all" onclick="svRetAll(${i.id})">${T.sv_all}</button>
-        <label>${cur === 'USD' ? T.sv_price_usd : T.sv_price}<input type="number" inputmode="decimal" min="0" step="any" value="${pr == null ? '' : pr}" oninput="svRetPrice(${i.id}, this.value)"></label></div>` : ''}</div>`;
+      ${i.have > 0 ? `<div class="c"><span class="st"><button type="button" onclick="svRetStep(${i.id}, -1)" aria-label="−">−</button><input type="number" inputmode="decimal" min="0" step="any" id="sv_q${i.id}" value="${n || ''}" placeholder="0" oninput="svRetQty(${i.id}, this.value)" aria-label="${T.sv_qty}"><button type="button" onclick="svRetStep(${i.id}, 1)" aria-label="+">+</button></span><button type="button" class="all" onclick="svRetAll(${i.id})">${T.sv_all}</button>
+        <label><span>${cur === 'USD' ? T.sv_price_usd : T.sv_price}</span><input type="number" inputmode="decimal" min="0" step="any" value="${pr == null ? '' : pr}" oninput="svRetPrice(${i.id}, this.value)"></label></div>` : ''}</div>`;
   }).join('') : `<div class="hint-text" style="padding:12px 0;">${r.d.items.length ? T.whs_nothing_found : T.sv_ret_empty}</div>`;
 }
 function svRetItem(id) { return SV.ret.d.items.find(i => i.id === id); }
