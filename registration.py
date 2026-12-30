@@ -106,7 +106,7 @@ REGISTER_PAGE = """
     {% if ref_name %}<div class="refnote">🎁 {{ T.reg_ref_from }} <b>{{ ref_name }}</b></div>{% endif %}
     <div class="step">{{ T.reg_step.format(n=1) }}</div>
     <h1>{{ T.reg_title }}</h1>
-    <p class="intro">{{ T.reg_intro }}</p>
+    <p class="intro">{{ T.reg_intro.replace('{n}', trial_n|string) }}</p>
 
     <label for="f_shop_name">{{ T.reg_shop_name }}</label>
     <input id="f_shop_name" maxlength="80" placeholder="{{ T.reg_shop_name_ph }}" autocomplete="organization">
@@ -195,7 +195,7 @@ REGISTER_PAGE = """
 const LANG = {{ lang|tojson }};
 const TX = {
   sent_title: {{ T.reg_sent_title|tojson }}, sent_text: {{ T.reg_sent_text|tojson }},
-  ok_title: {{ T.reg_approved_title|tojson }}, ok_text: {{ T.reg_approved_text|tojson }},
+  ok_title: {{ T.reg_approved_title|tojson }}, ok_text: {{ T.reg_approved_text.replace('{n}', trial_n|string)|tojson }},
   no_title: {{ T.reg_rejected_title|tojson }}, no_text: {{ T.reg_rejected_text|tojson }},
   exp_title: {{ T.reg_expired_title|tojson }}, exp_text: {{ T.reg_expired_text|tojson }},
   e_shop_name: {{ T.reg_err_shop_name|tojson }}, e_owner_name: {{ T.reg_err_owner_name|tojson }},
@@ -569,7 +569,7 @@ def register_page():
     ref_code = (request.args.get("ref") or request.cookies.get(_REF_COOKIE) or "").strip()
     referrer = db.find_referrer_by_code(ref_code) if ref_code else None
     resp = make_response(render_template_string(
-        REGISTER_PAGE, T=i18n.get_texts(lang), lang=lang, other_lang="uz" if lang == "ru" else "ru",
+        REGISTER_PAGE, T=i18n.get_texts(lang), trial_n=db.trial_days(), lang=lang, other_lang="uz" if lang == "ru" else "ru",
         cities=REG_CITIES[lang], bot_username=BOT_USERNAME or "OilBook",
         ref_name=(referrer.get("shop_name") or referrer.get("username")) if referrer else ""))
     if referrer and request.args.get("ref"):
@@ -762,7 +762,7 @@ def reg_decide(req_id: int, approve: bool, auto: bool = False) -> dict:
             link = (PUBLIC_URL.rstrip("/") + "/login") if PUBLIC_URL else "/login"
             if lang == "uz":
                 link += "?lang=uz"
-            text = i18n.t("reg_bot_approved", lang, shop=req["shop_name"], date=_fmt_day(shop.get("paid_until")),
+            text = i18n.t("reg_bot_approved", lang, n=db.trial_days(), shop=req["shop_name"], date=_fmt_day(shop.get("paid_until")),
                           login=req["username"], link=link)
             if req.get("auto_creds") and shop:
                 # короткая форма: пароль в заявке случайный и нигде не сохранён —

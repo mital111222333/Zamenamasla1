@@ -2030,6 +2030,14 @@ if ('serviceWorker' in navigator) {
   .tp-bn-x { position:absolute; top:6px; right:6px; width:30px; height:30px; border:0; border-radius:15px; background:rgba(255,255,255,.16); color:#fff; font-size:13px; cursor:pointer; }
   @keyframes tpIn { from { opacity:0; transform:translateY(-10px); } to { opacity:1; transform:none; } }
   @keyframes tpGlow { 0%,100% { transform:scale(1); } 50% { transform:scale(1.15); } }
+  .tg-bn { flex-wrap:wrap; }
+  .tg-bar { display:block; height:5px; border-radius:3px; background:rgba(255,255,255,.25); margin-top:4px; overflow:hidden; }
+  .tg-bar i { display:block; height:100%; border-radius:3px; background:#FDE68A; }
+  .tg-video { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:44px; border-radius:14px; background:#fff; color:#1D4ED8; font-size:15px; font-weight:800; text-decoration:none; }
+  .tp-sheet a.tg-video.tg-wide { background:#1D4ED8 !important; color:#fff !important; flex:none; margin-bottom:6px; }
+  .tg-done .tp-n { background:#16A34A; color:#fff; font-size:0; }
+  .tg-done .tp-n::after { content:'✓'; font-size:15px; }
+  .tg-done .tp-tx b { color:#64748B; text-decoration:line-through; }
   .tp-bg { position:fixed; inset:0; z-index:230; background:rgba(15,23,42,.4); opacity:0; pointer-events:none; transition:opacity .25s; }
   .tp-bg.open { opacity:1; pointer-events:auto; }
   .tp-sheet { position:fixed; left:0; right:0; bottom:0; z-index:231; max-height:88vh; display:flex; flex-direction:column; background:#fff; color:#0F172A; border-radius:26px 26px 0 0;
@@ -2881,7 +2889,13 @@ if ('serviceWorker' in navigator) {
 
   {% if demo_session %}<div class="demo-bar"><i class="fa-solid fa-flask"></i><span>{{ T.demo_banner }}</span>{% if demo_back %}<a href="/demo/exit">{{ T.demo_back }}</a>{% else %}<a href="/register?lang={{ lang }}">{{ T.demo_reg }}</a>{% endif %}{% if demo_tg %}<a class="demo-ask" href="https://t.me/{{ demo_tg }}" target="_blank" rel="noopener"><i class="fa-brands fa-telegram"></i> {{ T.demo_tg }}</a>{% endif %}</div>{% endif %}
   {% if sub_banner %}{% if sub_banner.link %}<a class="sub-banner{% if sub_banner.ro %} ro{% endif %}" href="/subscription"><i class="fa-solid fa-credit-card"></i><span>{{ sub_banner.text }}</span><i class="fa-solid fa-chevron-right"></i></a>{% else %}<div class="sub-banner{% if sub_banner.ro %} ro{% endif %}"><i class="fa-solid fa-circle-info"></i><span>{{ sub_banner.text }}</span></div>{% endif %}{% endif %}
-  {% if tips_show %}<div class="tp-bn" id="tpBanner" role="button" tabindex="0" onclick="tipsOpen()" onkeydown="if (event.key === 'Enter') tipsOpen()">
+  {% if tips_show and guide %}<div class="tp-bn tg-bn" id="tpBanner" role="button" tabindex="0" onclick="tipsOpen()" onkeydown="if (event.key === 'Enter') tipsOpen()">
+    <span class="tp-bn-ic"><i class="fa-solid fa-hand"></i></span>
+    <span class="tp-bn-t"><b>{{ T.guide_hello }}</b><small id="tgCount">{{ T.guide_count.replace('{n}', guide_done|string).replace('{t}', guide|length|string) }}</small>
+      <span class="tg-bar"><i id="tgBar" style="width:{{ (guide_done * 100 / guide|length)|round|int }}%"></i></span></span>
+    <a class="tg-video" href="{{ guide_video }}" target="_blank" rel="noopener" onclick="event.stopPropagation()"><i class="fa-solid fa-play"></i> {{ T.guide_video }}</a>
+    <button type="button" class="tp-bn-x" onclick="event.stopPropagation(); tipsDone()" aria-label="{{ T.close }}"><i class="fa-solid fa-xmark"></i></button>
+  </div>{% elif tips_show %}<div class="tp-bn" id="tpBanner" role="button" tabindex="0" onclick="tipsOpen()" onkeydown="if (event.key === 'Enter') tipsOpen()">
     <span class="tp-bn-ic"><i class="fa-solid fa-lightbulb"></i></span>
     <span class="tp-bn-t"><b>{{ T.tips_banner }}</b><small>{{ T.tips_banner_sub }}</small></span>
     <i class="fa-solid fa-chevron-right tp-bn-go"></i>
@@ -2892,6 +2906,15 @@ if ('serviceWorker' in navigator) {
     <div class="hw-sheet-grab"></div>
     <div class="tp-h"><b id="tpTitle">{{ T.tips_title }}</b><button type="button" class="hw-sheet-x" onclick="tipsClose()" aria-label="{{ T.close }}"><i class="fa-solid fa-xmark"></i></button></div>
     <div class="tp-list">
+      {% if guide %}
+      <a class="tg-video tg-wide" href="{{ guide_video }}" target="_blank" rel="noopener"><i class="fa-solid fa-play"></i> {{ T.guide_video }}</a>
+      {% for st in guide %}
+      <div class="tp-st tp-link{% if st.done %} tg-done{% endif %}" data-g="{{ st.key }}" role="button" tabindex="0" onclick="tipsGo('{{ st.tab }}')"><span class="tp-n">{{ loop.index }}</span>
+        <span class="tp-tx"><b>{{ T['guide_' ~ st.key ~ '_t'] }}</b><small>{{ T['guide_' ~ st.key ~ '_d'] }}</small></span>
+        <span class="tp-go"><i class="fa-solid fa-chevron-right"></i></span>
+      </div>
+      {% endfor %}
+      {% else %}
       {% set tp_steps = [('myshop', 'fa-store', 's1')] %}
       {% if warehouse_enabled %}{% set tp_steps = tp_steps + [('warehouse', 'fa-boxes-stacked', 's2')] %}{% endif %}
       {% set tp_steps = tp_steps + [('add', 'fa-plus', 's3'), ('', 'fa-paper-plane', 's4'), ('home' if home_on else '', 'fa-house', 's5')] %}
@@ -2901,6 +2924,7 @@ if ('serviceWorker' in navigator) {
         {% if tab %}<span class="tp-go"><i class="fa-solid fa-chevron-right"></i></span>{% endif %}
       </div>
       {% endfor %}
+      {% endif %}
     </div>
     <div class="tp-help">
       <a class="tp-lnk tg" href="https://t.me/{{ tips_tg }}" target="_blank" rel="noopener"><i class="fa-brands fa-telegram"></i><span>{{ T.tips_ask }}<small>@{{ tips_tg }}</small></span></a>
@@ -4789,6 +4813,20 @@ function tipsOpen() {
   if (!sh) return;
   sh.classList.add('open');
   document.getElementById('tpBg').classList.add('open');
+  guideRefresh();
+}
+// галочки чек-листа — по свежим данным, без перезагрузки страницы
+function guideRefresh() {
+  const rows = document.querySelectorAll('#tpSheet [data-g]');
+  if (!rows.length) return;
+  fetch('/api/start_guide').then(r => r.json()).then(d => {
+    if (!d.ok) return;
+    const n = d.steps.filter(s => s.done).length;
+    d.steps.forEach(s => { const el = document.querySelector('#tpSheet [data-g="' + s.key + '"]'); if (el) el.classList.toggle('tg-done', s.done); });
+    const c = document.getElementById('tgCount'), b = document.getElementById('tgBar');
+    if (c) c.textContent = T.guide_count.replace('{n}', n).replace('{t}', d.steps.length);
+    if (b) b.style.width = Math.round(n * 100 / d.steps.length) + '%';
+  }).catch(() => {});
 }
 function tipsClose() {
   const sh = document.getElementById('tpSheet');

@@ -969,6 +969,7 @@ if ('serviceWorker' in navigator) {
           <div class="field"><label>Пробный период, дней</label><input id="ss_trial_days" inputmode="numeric"></div>
           <div class="field"><label>Льготные дни после окончания</label><input id="ss_grace_days" inputmode="numeric"></div>
         </div>
+        <div class="field"><label>Видео «С чего начать» для новых точек (ссылка https://…)</label><input id="ss_intro_video_url" placeholder="https://youtu.be/…"></div>
         <div class="field"><label>Напоминать владельцу за … дней до конца (через запятую)</label><input id="ss_remind_days" placeholder="5,3,1"></div>
         <div class="hint-text" style="margin:-4px 0 6px;">Льготные дни: оплата закончилась, но точка ещё работает как обычно. 0 — режим просмотра со следующего дня.</div>
         <h4>♾ Безлимит (разовая оплата навсегда)</h4>
@@ -1149,7 +1150,7 @@ function regCard(r, withButtons) {
   return `<div class="pay-item"><div class="pay-cap" style="white-space:normal; line-height:1.6;">${lines.join('<br>')}</div>
     <div class="hint-text" style="margin-top:4px;">№${r.id} · ${when}</div>
     ${withButtons ? `<div class="pay-act">
-      <button class="ok" onclick="decideReg(${r.id}, 1)">✅ Одобрить (3 дня)</button>
+      <button class="ok" onclick="decideReg(${r.id}, 1)">✅ Одобрить (пробный период)</button>
       <button class="no" onclick="decideReg(${r.id}, 0)">❌ Отклонить</button></div>` : ''}
   </div>`;
 }
@@ -2006,7 +2007,7 @@ async function loadSubPanel() {
       if (b) { b.textContent = n; b.hidden = !n; }
     }
     const st = sd.settings || {};
-    ['card_number', 'card_holder', 'support_contact', 'remind_days', 'price_main', 'price_branch', 'disc_1', 'disc_3', 'disc_6', 'disc_12', 'first_disc', 'lifetime_usd', 'lifetime_branch_usd', 'usd_rate_manual', 'trial_days', 'grace_days', 'ref_pct']
+    ['card_number', 'card_holder', 'support_contact', 'intro_video_url', 'remind_days', 'price_main', 'price_branch', 'disc_1', 'disc_3', 'disc_6', 'disc_12', 'first_disc', 'lifetime_usd', 'lifetime_branch_usd', 'usd_rate_manual', 'trial_days', 'grace_days', 'ref_pct']
       .forEach(k => { const el = document.getElementById('ss_' + k); if (el && document.activeElement !== el) el.value = st[k] == null ? '' : st[k]; });
     const rt = document.getElementById('ssRate');
     if (rt) rt.innerHTML = sd.usd_rate
@@ -2021,7 +2022,7 @@ async function loadSubPanel() {
 
 async function saveSubSettings() {
   const body = {};
-  ['card_number', 'card_holder', 'support_contact', 'remind_days'].forEach(k => body[k] = document.getElementById('ss_' + k).value.trim());
+  ['card_number', 'card_holder', 'support_contact', 'intro_video_url', 'remind_days'].forEach(k => body[k] = document.getElementById('ss_' + k).value.trim());
   for (const k of ['price_main', 'price_branch', 'disc_1', 'disc_3', 'disc_6', 'disc_12', 'first_disc', 'lifetime_usd', 'lifetime_branch_usd', 'usd_rate_manual', 'trial_days', 'grace_days', 'ref_pct']) {
     const raw = document.getElementById('ss_' + k).value.replace(/[^0-9]/g, '');
     if (raw === '') { showMsg('Заполните все цены и скидки', false); return; }

@@ -324,6 +324,7 @@ def init_db():
         _migrate_carhist(conn)
         _migrate_points(conn)
         _migrate_wh_hub(conn)
+        _migrate_trial14(conn)
         import prices
         prices.migrate(conn)
         import supplier_ledger
@@ -7157,7 +7158,9 @@ SUB_DEFAULTS = {
     "lifetime_branch_usd": 100,
     "usd_rate_manual": 0,
     # пробный период новой точки после одобрения заявки, дней
-    "trial_days": 3,
+    "trial_days": 14,
+    # видео «С чего начать» для новых точек (ссылка https://…); пусто — общее руководство
+    "intro_video_url": "",
     # льготные дни после окончания оплаты: точка ещё работает как обычно
     "grace_days": 0,
     # за сколько дней до конца оплаты напоминать владельцу (через запятую)
@@ -7211,7 +7214,7 @@ def course_access(shop_id: int) -> dict:
 
 
 def trial_days() -> int:
-    return max(1, int(get_platform_settings().get("trial_days") or 3))
+    return max(1, int(get_platform_settings().get("trial_days") or 14))
 
 
 def ref_pct() -> int:
@@ -7277,6 +7280,56 @@ def _migrate_subscription(conn):
     )
     """)
     conn.commit()
+
+
+def _migrate_trial14(conn):
+    """30.12.2026: пробный период 14 дней вместо 3 (один раз за жизнь базы).
+    Идущие пробные периоды продлеваются на разницу."""
+    if conn.execute("SELECT 1 FROM platform_settings WHERE key='_mig_trial14'").fetchone():
+        return
+    row = conn.execute("SELECT value FROM platform_settings WHERE key='trial_days'").fetchone()
+    try:
+        old = int(float(row["value"])) if row else 3
+    except (TypeError, ValueError):
+        old = 3
+    if old < 14:
+        today = _today().strftime("%Y-%m-%d")
+        conn.execute("UPDATE shops SET paid_until=date(paid_until, ?) "
+                     "WHERE COALESCE(trial, 0)=1 AND role='shop' AND paid_until>=?",
+                     (f"+{14 - old} days", today))
+        conn.execute("INSERT OR REPLACE INTO platform_settings (key, value) VALUES ('trial_days', '14')")
+    # пробные точки (бета) и идущие пробные увидят новое уведомление
+    conn.execute("UPDATE shops SET start_tips=1 WHERE COALESCE(is_beta, 0)=1 OR COALESCE(trial, 0)=1")
+    conn.execute("INSERT INTO platform_settings (key, value) VALUES ('_mig_trial14', 'done')")
+    conn.commit()
+
+
+def trial_active(shop_id: int) -> bool:
+    """Идёт ли пробный период (филиал — по главной точке)."""
+    with get_conn() as conn:
+        row = conn.execute("SELECT COALESCE(h.trial, s.trial) AS trial, COALESCE(h.paid_until, s.paid_until) AS until "
+                           "FROM shops s LEFT JOIN shops h ON h.id=s.parent_shop_id AND s.role='branch' "
+                           "WHERE s.id=?", (shop_id,)).fetchone()
+    return bool(row and row["trial"] and (row["until"] or "") >= _today().strftime("%Y-%m-%d"))
+
+
+def start_guide_steps(shop: dict) -> list:
+    """Шаги «С чего начать» с отметками по настоящим данным точки."""
+    sid = shop["id"]
+    with get_conn() as conn:
+        def has(sql):
+            return conn.execute(sql, (sid,)).fetchone() is not None
+        steps = [
+            {"key": "g1", "tab": "myshop", "done": bool((shop.get("phone") or "").strip() and (shop.get("address") or "").strip())},
+            {"key": "g2", "tab": "add", "done": has(
+                "SELECT 1 FROM oil_changes o JOIN cars c ON c.id=o.car_id WHERE c.shop_id=? AND c.plate_number!='#SALE' LIMIT 1")},
+        ]
+        if shop.get("warehouse_enabled"):
+            n = conn.execute("SELECT COUNT(*) FROM products WHERE shop_id=? AND is_active=1", (sid,)).fetchone()[0]
+            steps.append({"key": "g3", "tab": "warehouse", "done": n >= 10})
+        steps.append({"key": "g4", "tab": "table", "done": has(
+            "SELECT 1 FROM clients WHERE shop_id=? AND telegram_id IS NOT NULL LIMIT 1")})
+    return steps
 
 
 def get_platform_settings() -> dict:
@@ -9104,7 +9157,7 @@ def course_progress(shop_id: int, user_key: str) -> dict:
 # Пробный период — это обычная подписка (paid_until) + пометка trial=1:
 # напоминания, блокировка и оплата работают так же, как у всех точек.
 
-REG_TRIAL_DAYS = 3
+REG_TRIAL_DAYS = 14
 REG_CODE_TTL_MIN = 120          # сколько ждём подтверждения Telegram
 REG_MAX_PER_IP_DAY = 3          # защита от массовых заявок
 
