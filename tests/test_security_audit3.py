@@ -61,11 +61,11 @@ PUBLIC = {
     "/", "/login", "/logout", "/app", "/install", "/m", "/privacy", "/register", "/referral", "/welcome",
     "/updating", "/ping",  # экран обновления и «сервер на месте» — без данных
     "/sw.js", "/ui/glass.css", "/ui/glass.js", "/ui/apple.css", "/ui/apple.js", "/ui/apple-admin.css", "/ui/apple-admin.js", "/ui/a3d.css", "/static/<path:filename>", "/r/<code>", "/ocr/v1/<name>",
-    "/passport/<token>", "/passport/<token>/pdf", "/display/<anpr_token>", "/scanner/<anpr_token>",
+    "/passport/<token>", "/passport/<token>/pdf", "/display/<anpr_token>", "/scanner/<anpr_token>", "/kiosk/<anpr_token>",
     "/api/display_state/<anpr_token>", "/api/display_queue/<anpr_token>", "/q/<token>", "/api/q/<token>",
-    "/api/anpr/<anpr_token>", "/api/hamyon/complete",
-    "/api/hamyon/prepare", "/api/register", "/api/register/status", "/api/forgot_password/request",
-    "/api/forgot_password/confirm", "/download/plate-agent.zip", "/course/<int:n>", "/tg",
+    "/api/anpr/<anpr_token>", "/api/anpr/<anpr_token>/ping", "/api/hamyon/complete",
+    "/api/hamyon/prepare", "/api/register", "/api/register/status", "/api/register/enter", "/go/<key>", "/api/forgot_password/request",
+    "/api/forgot_password/confirm", "/download/plate-agent.zip", "/download/oilbook-tv.bat", "/course/<int:n>", "/tg",
     "/subscription", "/api/arrival", "/api/car_specs", "/api/vin/decode", "/oferta",
     "/demo", "/demo/exit",  # вход в общий демо-аккаунт и возврат в свой (ограничения — см. test_public_demo)
 }

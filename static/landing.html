@@ -363,8 +363,8 @@ footer a{color:var(--muted);display:inline-flex;align-items:center;min-height:44
         <p class="fine">Tugmani bosish bilan <a href="/oferta?lang=uz">foydalanish shartlari</a>ga rozilik bildirasiz. Karta kerak emas.</p>
         <a class="btn ghost sm w" style="margin-top:14px" href="https://t.me/Saidbonur405" target="_blank" rel="noopener"><svg class="i" width="18" height="18" aria-hidden="true"><use href="#send"/></svg>Savol bormi? Yozing: @Saidbonur405</a>
       </form>
-      <div class="step" id="s2"><div class="big"><svg class="i" width="30" height="30" aria-hidden="true"><use href="#send"/></svg></div><h3>Telegramni tasdiqlang</h3><p class="sub" style="margin:0 0 14px">Botni oching va “Start” ni bosing. Telefon raqamingizni yuboring — shundan soʻng arizangiz koʻrib chiqiladi.</p><a class="btn w" id="tgl" href="#" target="_blank" rel="noopener">Telegram botni ochish</a><div class="fine" id="tgs" style="margin-top:14px" aria-live="polite">Tasdiqlash kutilmoqda…</div></div>
-      <div class="step" id="s3"><div class="big"><svg class="i" width="30" height="30" aria-hidden="true"><use href="#ok"/></svg></div><h3>Punkt tasdiqlandi!</h3><p class="sub" style="margin:0 0 14px">Bepul sinov davri boshlandi. Login va parol Telegram botga yuborildi.</p><a class="btn w" href="/login?lang=uz">Kirish</a></div>
+      <div class="step" id="s2"><div class="big"><svg class="i" width="30" height="30" aria-hidden="true"><use href="#send"/></svg></div><h3>Telegramda tasdiqlang</h3><p class="sub" style="margin:0 0 10px">Oxirgi qadam — atigi 2 ta bosish:</p><p class="sub" style="margin:0 0 6px;text-align:left"><b>1.</b> Pastdagi tugmani bosing va botda <b>“Start”</b> ni bosing.</p><p class="sub" style="margin:0 0 14px;text-align:left"><b>2.</b> Botda <b>“📱 Raqamni yuborish”</b> tugmasini bosing. Tayyor — punkt darhol ochiladi.</p><a class="btn w" id="tgl" href="#" target="_blank" rel="noopener">Telegram botni ochish</a><div class="fine" id="tgs" style="margin-top:14px" aria-live="polite">Telegram kutilmoqda…</div><div class="fine" id="tgc" style="margin-top:10px"></div></div>
+      <div class="step" id="s3"><div class="big"><svg class="i" width="30" height="30" aria-hidden="true"><use href="#ok"/></svg></div><h3>Punkt ochildi!</h3><p class="sub" id="s3t" style="margin:0 0 14px">Bepul sinov davri boshlandi. Panelingizni ochyapmiz…</p><a class="btn w" id="s3b" href="/login?lang=uz">Kirish</a></div>
       <div class="step" id="s4"><div class="big"><svg class="i" width="30" height="30" aria-hidden="true"><use href="#no"/></svg></div><h3>Ariza qabul qilinmadi</h3><p class="sub" style="margin:0">Savollar boʻlsa, Telegramda yozing: @Saidbonur405</p></div>
     </div>
   </section>
@@ -446,12 +446,21 @@ footer a{color:var(--muted);display:inline-flex;align-items:center;min-height:44
   var f=$('f'),err=$('err'),sb=$('sb'),tok=null,tm=null;
   function show(id){f.style.display='none';['s2','s3','s4'].forEach(function(x){$(x).style.display=x===id?'block':'none'})}
   function apply(d){
-    if(d.status==='approved'){show('s3');clearInterval(tm);if(tok&&!sessionStorage.getItem('ob_st'+tok)){try{sessionStorage.setItem('ob_st'+tok,1)}catch(e){}fb('track','StartTrial',{},{eventID:'trial-'+tok.slice(0,16)})}}
+    if(d.status==='approved'){show('s3');clearInterval(tm);if(tok&&!sessionStorage.getItem('ob_st'+tok)){try{sessionStorage.setItem('ob_st'+tok,1)}catch(e){}fb('track','StartTrial',{},{eventID:'trial-'+tok.slice(0,16)})}enter()}
     else if(d.status==='rejected'){show('s4');clearInterval(tm)}
+    else if(d.status==='pending'){show('s2');$('tgs').textContent='Raqam qabul qilindi ✅ Punkt ochilmoqda…'}
     else if(d.status==='new'){show('s2');if(d.bot_link)$('tgl').href=d.bot_link;
-      $('tgs').textContent=d.phone_ok?'Raqam qabul qilindi, ariza koʻrib chiqilmoqda…':(d.tg_bound?'Telegram ulandi. Endi telefon raqamingizni yuboring.':'Tasdiqlash kutilmoqda…')}
+      $('tgs').textContent=d.tg_bound?'Bot ochildi ✅ Endi botda “📱 Raqamni yuborish” tugmasini bosing.':'Telegram kutilmoqda…';
+      var bu=(d.bot_link||'').match(/t\.me\/([A-Za-z0-9_]+)/);if(d.code&&bu)$('tgc').textContent='Tugma Telegramni ochmadimi? Telegramda @'+bu[1]+' botini toping, “Start”ni bosing va shu kodni yuboring: '+d.code}
+    else if(d.status==='expired'){clearInterval(tm);try{localStorage.removeItem('ob_reg')}catch(e){}tok=null;f.style.display='';['s2','s3','s4'].forEach(function(x){$(x).style.display='none'});sb.disabled=false;sb.textContent='Bepul sinab koʻrishni boshlash';err.textContent='Vaqt tugadi — formani qaytadan yuboring.'}
     else{show('s2')}
   }
+  // punkt ochildi — panelga oʻzimiz kiramiz (parolsiz, bir marta, bir kun ichida)
+  var entering=false;
+  function enter(){if(entering||!tok)return;entering=true;
+    fetch('/api/register/enter',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({t:tok})})
+      .then(function(r){return r.json()}).then(function(r){if(r&&r.ok){try{localStorage.removeItem('ob_reg')}catch(e){}location.href=r.redirect||'/'}else{$('s3t').textContent='Bepul sinov davri boshlandi. Telegramdagi login va parol bilan kiring yoki bot xabaridagi havolani bosing.'}})
+      .catch(function(){$('s3t').textContent='Bepul sinov davri boshlandi. Telegramdagi login va parol bilan kiring.'})}
   function poll(){if(!tok)return;fetch('/api/register/status?t='+encodeURIComponent(tok)).then(function(r){return r.json()}).then(function(d){if(d&&d.status)apply(d)}).catch(function(){})}
   try{var old=localStorage.getItem('ob_reg');if(LIVE&&old){tok=old;poll();tm=setInterval(poll,3000)}}catch(e){}
   document.addEventListener('visibilitychange',function(){if(!document.hidden)poll()});
