@@ -2074,6 +2074,7 @@ def index():
     # подсказки «С чего начать»: владельцу новой точки (не сотруднику и не
     # посетителю общего демо с сайта; пробная бета-точка их видит — для проверки)
     _tips_on = bool(_ff.get("start_tips") and shop and not g.is_employee and not getattr(g, "demo", False))
+    _guide = db.start_guide_steps(shop) if (_tips_on and _ff["start_guide"]) else None
     html = render_template_string(
         PAGE, brands=CAR_BRANDS, car_models=CAR_MODELS, service_types=SERVICE_TYPES,
         shop_name=session.get("shop_name") or "Замена масла",
@@ -2116,7 +2117,10 @@ def index():
         demo_back=bool(session.get("demo") and session.get("back")),
         quick_sale=_ff["add_steps"] and bool(shop and shop.get("warehouse_enabled")),
         tips_on=_tips_on,
-        tips_show=_tips_on and bool(shop.get("start_tips")),
+        tips_show=_tips_on and bool(shop.get("start_tips")) and not (_guide and all(x["done"] for x in _guide)),
+        guide=_guide,
+        guide_done=sum(1 for x in _guide or [] if x["done"]),
+        guide_video=_intro_video() if _guide else "",
         tips_tg=demo_routes.TELEGRAM_CONTACT,
         **_help_context(shop),
     )
@@ -2125,6 +2129,19 @@ def index():
     # чтобы открыть «Замену» без интернета
     resp.headers["X-OB-Panel"] = "1"
     return resp
+
+
+def _intro_video() -> str:
+    url = (db.get_platform_settings().get("intro_video_url") or "").strip()
+    return url if url.startswith("https://") else "https://youtu.be/4p436_6TxIM"
+
+
+@app.route("/api/start_guide")
+@login_required
+def api_start_guide():
+    if g.is_employee:
+        return jsonify({"ok": False}), 403
+    return jsonify({"ok": True, "steps": db.start_guide_steps(db.get_shop(g.shop_id))})
 
 
 @app.route("/api/start_tips/done", methods=["POST"])
@@ -2211,7 +2228,8 @@ def _course_locked() -> bool:
     подарок с годовой подпиской или «Безлимитом». Считается раз на запрос."""
     if not hasattr(g, "_course_locked"):
         try:
-            g._course_locked = bool(db.course_access(g.shop_id)["locked"])
+            # в пробный период открыто всё, в том числе обучение
+            g._course_locked = (not db.trial_active(g.shop_id)) and bool(db.course_access(g.shop_id)["locked"])
         except Exception:
             g._course_locked = False
     return g._course_locked
