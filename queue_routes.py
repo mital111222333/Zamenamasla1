@@ -8,7 +8,6 @@
 
 Маршруты регистрируются на общем app из webapp.py при импорте этого файла
 (webapp.py импортирует его в самом конце)."""
-import json
 import threading
 
 from flask import g, jsonify, render_template_string, request
@@ -138,11 +137,11 @@ def q_client_page(token):
     lang = request.args.get("lang") if request.args.get("lang") in ("ru", "uz") else ((shop or {}).get("language") or "ru")
     T = i18n.get_texts(lang)
     if not st:
-        return render_template_string(Q_PAGE, T=T, lang=lang, missing=True, token=token, shop={}, state_json="null"), 404
+        return render_template_string(Q_PAGE, T=T, lang=lang, missing=True, token=token, shop={}, state=None), 404
     return render_template_string(
         Q_PAGE, T=T, lang=lang, missing=False, token=token, tq={k: v for k, v in T.items() if k.startswith("q_page")},
         shop={"name": shop.get("shop_name") or "", "phone": shop.get("phone") or "", "address": shop.get("address") or ""},
-        state_json=json.dumps(st, ensure_ascii=False),
+        state=st,
     )
 
 
@@ -189,7 +188,7 @@ Q_PAGE = """<!DOCTYPE html>
           font-weight:700; text-decoration:none; font-size:16px; }
   .lang { text-align:center; margin-top:16px; font-size:13px; }
   .lang a { color:#185FA5; margin:0 6px; }
-  .brand { text-align:center; font-size:12px; color:#8AA3BD; margin-top:18px; }
+  .brand { text-align:center; font-size:12px; color:#5B7690; margin-top:18px; }
 </style>
 </head>
 <body>
@@ -208,7 +207,7 @@ Q_PAGE = """<!DOCTYPE html>
 <script>
 const T = {{ tq|tojson }};
 const TOKEN = {{ token|tojson }};
-let S = {{ state_json|safe }};
+let S = {{ state|tojson }};
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function render() {
   const card = document.getElementById('card');

@@ -35,7 +35,10 @@ STEPS = ((1, 30, 60), (2, 60, 120), (3, 120, 150))   # шаг, с какого �
 DAILY_CAP = 30            # не больше стольких сообщений авто-возврата одной точке в день
 QUIET_DAYS = 5            # не писать, если в последние дни уже было напоминание
 DISCOUNTS = (0, 5, 10, 15, 20)
-NUDGE_KINDS = ("remind", "debt", "winback1", "winback2", "winback3", "booked")
+PROMO_DAYS = 7            # сколько дней действует обещанная скидка
+# failed* — шаг не дошёл (клиент остановил бота): второй раз не пишем, но и
+# «вернул OilBook» по нему не засчитываем
+NUDGE_KINDS = ("remind", "debt", "winback1", "winback2", "winback3", "booked", "failed1", "failed2", "failed3")
 SALE = db.WALKIN_PLATE
 
 
@@ -54,13 +57,13 @@ def _now() -> str:
 # ---------- журнал сообщений ----------
 
 @db._serialized
-def log_nudge(shop_id, car_id, kind: str, oil_change_id=None):
+def log_nudge(shop_id, car_id, kind: str, oil_change_id=None, discount=None):
     if kind not in NUDGE_KINDS or not shop_id or not car_id:
         return
     try:
         with db.get_conn() as conn:
-            conn.execute("INSERT INTO nudge_log (shop_id, car_id, oil_change_id, kind, created_at) VALUES (?, ?, ?, ?, ?)",
-                         (int(shop_id), int(car_id), oil_change_id, kind, _now()))
+            conn.execute("INSERT INTO nudge_log (shop_id, car_id, oil_change_id, kind, created_at, discount) VALUES (?, ?, ?, ?, ?, ?)",
+                         (int(shop_id), int(car_id), oil_change_id, kind, _now(), int(discount) if discount else None))
             conn.commit()
     except Exception:
         pass  # журнал — не повод ломать отправку напоминаний
@@ -156,7 +159,8 @@ def _visit_source(conn, v) -> str:
         return None  # первый визит — его привёл не OilBook
     lo = max(f"{_ds(win_from)} 00:00:00", prev["at"])
     kinds = {r["kind"] for r in conn.execute(
-        "SELECT kind FROM nudge_log WHERE car_id=? AND created_at > ? AND created_at < ? AND kind <> 'debt'",
+        "SELECT kind FROM nudge_log WHERE car_id=? AND created_at > ? AND created_at < ? "
+        "AND kind <> 'debt' AND kind NOT LIKE 'failed%'",
         (v["car_id"], lo, at)).fetchall()}
     if any(k.startswith("winback") for k in kinds):
         return "winback"
@@ -165,12 +169,19 @@ def _visit_source(conn, v) -> str:
     if conn.execute("SELECT 1 FROM call_log WHERE car_id=? AND created_at > ? AND created_at < ? "
                     "AND result IN ('called', 'booked', 'bot') LIMIT 1", (v["car_id"], lo, at)).fetchone():
         return "call"
-    # старые записи: дата последнего напоминания хранится в прошлой замене
+    # старые записи: дата последнего напоминания хранится в прошлой замене. С того
+    # дня, как точка ведёт журнал, верим только журналу: дата в записи ставится и
+    # тогда, когда клиент остановил бота и сообщение не дошло
     for k in ("last_reminder_date", "atf_last_reminder_date"):
-        rd = prev[k]
-        if rd and _ds(win_from) <= str(rd)[:10] <= v["change_date"]:
+        rd = str(prev[k] or "")[:10]
+        if rd and _ds(win_from) <= rd <= v["change_date"] and rd < _log_start(conn, v["shop_id"]):
             return "remind"
     return None
+
+
+def _log_start(conn, shop_id) -> str:
+    r = conn.execute("SELECT MIN(created_at) FROM nudge_log WHERE shop_id=? AND kind='remind'", (shop_id,)).fetchone()[0]
+    return str(r)[:10] if r else "9999-12-31"
 
 
 def report(ids: list, d_from: str, d_to: str, with_rows: bool = True) -> dict:
@@ -211,7 +222,7 @@ def report(ids: list, d_from: str, d_to: str, with_rows: bool = True) -> dict:
         for p in conn.execute(f"""
             SELECT ip.car_id, p.amount, p.paid_date FROM installment_payments p
             JOIN installment_plans ip ON ip.id = p.plan_id
-            WHERE ip.shop_id IN ({ph}) AND p.paid_date >= ? AND p.paid_date <= ?
+            WHERE ip.shop_id IN ({ph}) AND p.status = 'active' AND p.paid_date >= ? AND p.paid_date <= ?
         """, (*ids, d_from, d_to)).fetchall():
             lo = _ds(_d(p["paid_date"]) - timedelta(days=DEBT_WINDOW_DAYS))
             if conn.execute("SELECT 1 FROM nudge_log WHERE car_id=? AND kind='debt' AND substr(created_at, 1, 10) >= ? "
@@ -333,8 +344,8 @@ def due_winbacks(today: date = None) -> list:
                 step = _step_for(days)
                 if not step:
                     continue
-                if conn.execute("SELECT 1 FROM nudge_log WHERE oil_change_id=? AND kind=? LIMIT 1",
-                                (r["oc_id"], f"winback{step}")).fetchone():
+                if conn.execute("SELECT 1 FROM nudge_log WHERE oil_change_id=? AND kind IN (?, ?) LIMIT 1",
+                                (r["oc_id"], f"winback{step}", f"failed{step}")).fetchone():
                     continue
                 if conn.execute("SELECT 1 FROM nudge_log WHERE car_id=? AND created_at >= ? LIMIT 1",
                                 (r["car_id"], quiet)).fetchone():
@@ -352,6 +363,24 @@ def due_winbacks(today: date = None) -> list:
                 if n >= DAILY_CAP:
                     break
     return out
+
+
+def promo_for(car_id: int, today: date = None):
+    """Скидка, которую бот пообещал этому клиенту и которая ещё действует, —
+    чтобы мастер увидел её в карточке, а не узнал от клиента. None — обещаний
+    нет: срок прошёл или клиент уже приезжал после сообщения."""
+    today = today or date.today()
+    with db.get_conn() as conn:
+        r = conn.execute("SELECT discount, created_at FROM nudge_log WHERE car_id=? AND kind='winback2' "
+                         "AND discount > 0 ORDER BY id DESC LIMIT 1", (car_id,)).fetchone()
+        if not r:
+            return None
+        until = _d(r["created_at"]) + timedelta(days=PROMO_DAYS)
+        if today > until or conn.execute(
+                "SELECT 1 FROM oil_changes WHERE car_id=? AND COALESCE(created_at, change_date || ' 23:59:59') > ? LIMIT 1",
+                (car_id, r["created_at"])).fetchone():
+            return None
+    return {"pct": r["discount"], "until": _ds(until)}
 
 
 TEXT = {
@@ -415,7 +444,7 @@ def client_text(item: dict, today: date = None) -> str:
     kw = {"name": name, "shop": item["shop_name"], "plate": item["plate"], "car": car, "days": item["days"]}
     text = L[f"s{item['step']}"].format(**kw)
     if item["step"] == 2 and item.get("discount"):
-        until = today + timedelta(days=7)
+        until = today + timedelta(days=PROMO_DAYS)
         text += L["s2_disc"].format(disc=item["discount"], until=until.strftime("%d.%m"))
     return text
 

@@ -57,7 +57,7 @@ GUARDS = {
     "panel_template.py": [
         r"escapeHtml\(b\.message",
         # фильтр можно взять несколько штук (2 топливных на машине с двумя баками)
-        r"const qty = filterQty\(i, ''\);", r"const qty = filterQty\(i, 'svc_'\);",
+        r"`filter_price_\$\{i\}`, filterQty\(i, ''\)\)", r"`svc_filter_price_\$\{i\}`, filterQty\(i, 'svc_'\)\)",
     ],
     "bot.py": [r"except Forbidden:\s+# клиент остановил бота"],
 }

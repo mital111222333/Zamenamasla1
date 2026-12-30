@@ -9,12 +9,22 @@ r"""
 # вкладки — сразу под заголовком раздела «Склад»
 TOP_HTML = r"""
 {% if not is_employee %}
+{% if wh_v2 %}
+<div id="wnBackBar" class="wn" style="display:none;"><button type="button" class="wn-back" onclick="whhSeg('net')"><i class="fa-solid fa-arrow-left"></i> {{ T.wn_back }}</button></div>
+{% else %}
 <div class="whh-seg" id="whhSeg">
   {% if not is_branch %}<button type="button" data-s="hub" onclick="whhSeg('hub')"><i class="fa-solid fa-gauge-high"></i><span>{{ T.whh_seg_hub }}</span></button>{% endif %}
   <button type="button" data-s="goods" onclick="whhSeg('goods')"><i class="fa-solid fa-boxes-stacked"></i><span>{{ T.whh_seg_goods }}</span></button>
+  <!--__PRICES_SEG__-->
   <button type="button" data-s="journal" onclick="whhSeg('journal')"><i class="fa-solid fa-clock-rotate-left"></i><span>{{ T.whh_seg_journal }}</span></button>
   <button type="button" data-s="rev" onclick="whhSeg('rev')"><i class="fa-solid fa-clipboard-check"></i><span>{{ T.whh_seg_rev }}</span></button>
 </div>
+<div class="wh-add" id="whAddBar">
+  <button type="button" class="wh-tbtn wh-tbtn-primary" onclick="openAddProductModal()"><i class="fa-solid fa-plus"></i> {{ T.wh_add_product }}</button>
+  <button type="button" class="wh-tbtn" onclick="openImportModal()"><i class="fa-solid fa-file-excel" style="color:#15803D;"></i> {{ T.wha_excel }}</button>
+  <a class="wh-tbtn" href="/api/products/import_template"><i class="fa-solid fa-download"></i> {{ T.wha_tpl }}</a>
+</div>
+{% endif %}
 {% endif %}
 <div class="whh-notice" id="whhNoticeWh"></div>
 """
@@ -107,10 +117,10 @@ html.gl .whh-seg button.on { background:rgba(255,255,255,.14); }
 .whh-hero .s { font-size:13px; opacity:.9; }
 .whh-bar { display:flex; height:8px; border-radius:6px; overflow:hidden; margin:14px 0 10px; background:rgba(255,255,255,.2); }
 .whh-bar i { display:block; height:100%; }
-.whh-leg { display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; font-size:12.5px; }
-.whh-leg button { all:unset; display:flex; align-items:center; gap:6px; cursor:pointer; min-width:0; }
+.whh-leg { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap:6px 12px; font-size:12.5px; }
+.whh-leg button { all:unset; display:flex; align-items:center; gap:6px; cursor:pointer; min-width:0; min-height:30px; }
 .whh-leg button:before { content:""; flex:none; width:8px; height:8px; border-radius:3px; background:var(--c); }
-.whh-leg span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; opacity:.95; }
+.whh-leg span { overflow-wrap:anywhere; opacity:.95; }
 .whh-leg b { margin-left:auto; white-space:nowrap; }
 .whh-h { font-size:12px; font-weight:700; color:#64748B; text-transform:uppercase; letter-spacing:.05em; margin-bottom:6px; display:flex; align-items:center; gap:8px; }
 .whh-h .n { background:#DC2626; color:#fff; border-radius:10px; padding:1px 7px; font-size:11px; letter-spacing:0; }
@@ -145,7 +155,10 @@ html.gl .whh-ring span { background:#141b36; }
 .whh-tags .g { background:rgba(22,163,74,.13); color:#15803D; }
 .whh-big { flex:none; text-align:right; font-weight:800; font-size:16px; }
 .whh-big small { display:block; font-size:11px; color:#94A3B8; font-weight:600; }
-.whh-acts { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin-bottom:12px; }
+.wh-add { display:grid; grid-template-columns:1.3fr 1fr 1fr; gap:8px; margin-bottom:12px; }
+.wh-add .wh-tbtn { min-height:46px; display:flex; align-items:center; justify-content:center; gap:7px; font-size:14px; text-decoration:none; }
+@media (max-width:600px) { .wh-add { grid-template-columns:1fr 1fr; } .wh-add .wh-tbtn { white-space:normal; line-height:1.2; font-size:13px; } .wh-add .wh-tbtn-primary { grid-column:1 / -1; font-size:15px; } }
+.whh-acts { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr); gap:8px; margin-bottom:12px; }
 .whh-act { border:0; background:var(--card, #fff); border-radius:16px; padding:12px 4px; display:flex; flex-direction:column; align-items:center; gap:6px; font:inherit; font-size:12px; font-weight:600; color:var(--text); cursor:pointer; box-shadow:0 1px 3px rgba(15,23,42,.06); }
 .whh-act i { font-size:18px; color:#0F52BA; }
 .whh-act.red i { color:#DC2626; }
@@ -154,7 +167,7 @@ html.gl .whh-act { background:rgba(255,255,255,.06); }
 .whh-chips::-webkit-scrollbar { display:none; }
 .whh-chips button { flex:none; border:1px solid var(--border); background:var(--card, #fff); color:var(--text); font:inherit; font-size:13px; font-weight:600; padding:7px 12px; border-radius:18px; cursor:pointer; white-space:nowrap; }
 .whh-chips button.on { background:#0F52BA; border-color:#0F52BA; color:#fff; }
-.whh-chips-sm button { font-size:12px; padding:6px 10px; }
+.whh-chips-sm button { font-size:12.5px; padding:6px 11px; min-height:32px; }
 .whh-chips button.warn { border-color:#FCA5A5; color:#B91C1C; }
 .whh-chips button.warn.on { background:#B91C1C; border-color:#B91C1C; color:#fff; }
 html.gl .whh-chips button { background:rgba(255,255,255,.05); }
@@ -206,7 +219,7 @@ JS = r"""<script>
 // ================= Склад: Обзор / Движение / Ревизия / Приёмка =================
 const WHH = { seg: null, hub: null, jShop: null, jDays: 7, jShown: 80, jType: 'all', jEvents: [], jSeq: 0,
   rShop: null, rv: null, rvCat: 'all', rvShop: null, rc: null, notice: { receipts: [], revision: null },
-  woProducts: [], woReason: 'spill', woShop: null, listItems: [] };
+  woProducts: [], woReason: 'spill', woShop: null, listItems: [], rvWait: {}, revSeq: 0 };
 const WHH_OWNER = !IS_EMPLOYEE && !IS_BRANCH;
 function whhEsc(s) { return escapeHtml(String(s == null ? '' : s)); }
 function whhQ(q) { return (Math.round((Number(q) || 0) * 1000) / 1000).toLocaleString('ru-RU'); }
@@ -236,33 +249,45 @@ function whhOpen(id) { const m = document.getElementById(id); if (m) m.classList
 function whhClose(id) { const m = document.getElementById(id); if (m) m.classList.remove('open'); }
 
 // ---------- вкладки ----------
+// «Добавить товар» — вверху «Обзора» и «Товаров»; товар попадает на основной
+// склад, поэтому на складах филиалов и магазина кнопок нет
+function whAddBarSync() {
+  const el = document.getElementById('whAddBar');
+  if (el) el.style.display = WHH.seg === 'hub' || (WHH.seg === 'goods' && (WH.sub || 'own') === 'own') ? '' : 'none';
+}
 function whhSeg(s) {
   const view = document.getElementById('view-warehouse');
   const seg = document.getElementById('whhSeg');
-  if (!view || !seg) return;
-  if (!seg.querySelector(`[data-s="${s}"]`)) s = 'goods';
+  if (!view || (!seg && !WH_V2)) return;
+  // новый «Склад» — без вкладок: свой экран, а «История» и «Ревизия» открываются с него
+  if (WH_V2) s = s === 'journal' || s === 'rev' ? s : 'net';
+  else if (!seg.querySelector(`[data-s="${s}"]`)) s = 'goods';
   WHH.seg = s;
   try { sessionStorage.setItem('whh_seg', s); } catch (e) {}
-  seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
-  view.classList.toggle('whh-x', s !== 'goods');
-  [['hub', 'whhHubView'], ['journal', 'whhJournalView'], ['rev', 'whhRevView']].forEach(([k, id]) => {
+  if (seg) seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
+  view.classList.toggle('whh-x', WH_V2 || s !== 'goods');
+  [['hub', 'whhHubView'], ['journal', 'whhJournalView'], ['rev', 'whhRevView'], ['net', 'wnView'], ['prices', 'ncView']].forEach(([k, id]) => {
     const el = document.getElementById(id); if (el) el.style.display = s === k ? 'block' : 'none';
   });
+  whAddBarSync();
+  const bar = document.getElementById('wnBackBar'); if (bar) bar.style.display = s === 'net' ? 'none' : '';
   if (s === 'hub') whhLoadHub();
   if (s === 'journal') whhLoadJournal();
   if (s === 'rev') whhLoadRev();
+  if (s === 'prices') ncLoad();
+  if (s === 'net') wnShow();
 }
 function whhGoods(kind, id) {
+  if (WH_V2) { wnGoto(kind === 'store' ? 's' : kind === 'branch' && id ? 'b' + id : kind === 'table' ? 'all' : 'm'); return; }
   whhSeg('goods');
   if (kind === 'store' && document.getElementById('subwh-store')) showWhSubTab('store');
   else if (kind === 'branch') { showWhSubTab('branches'); if (id) selectWhBranch(id); }
   else if (kind === 'table' && document.getElementById('subwh-network')) showWhSubTab('network');
   else showWhSubTab('own');
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  whToGoods();
 }
 function whhInitSeg() {
-  const seg = document.getElementById('whhSeg');
-  if (!seg) return;
+  if (!WH_V2 && !document.getElementById('whhSeg')) return;
   let s = null;
   try { s = sessionStorage.getItem('whh_seg'); } catch (e) {}
   whhSeg(s || (WHH_OWNER ? 'hub' : 'goods'));
@@ -291,7 +316,7 @@ function whhLocName(l) {
 function whhRenderHub() {
   const d = WHH.hub, box = document.getElementById('whhHub');
   const tot = d.values.total || {};
-  const colors = ['#FFFFFF', '#93C5FD', '#FCD34D', '#86EFAC', '#F9A8D4', '#C4B5FD', '#FDBA74'];
+  const colors = ['#FFFFFF', '#7DE3F4', '#FCD34D', '#86EFAC', '#F9A8D4', '#C4B5FD', '#FDBA74'];
   const locs = d.locations;
   const sum = locs.reduce((a, l) => a + Math.max(l.value || 0, 0), 0) || 1;
   let html = '';
@@ -306,7 +331,7 @@ function whhRenderHub() {
   // быстрые действия
   html += `<div class="whh-acts">
     <button type="button" class="whh-act" onclick="whhOpenOrder()"><i class="fa-solid fa-cart-shopping"></i>${T.whh_act_order}</button>
-    ${d.has_branches ? `<button type="button" class="whh-act" onclick="openShipModal()"><i class="fa-solid fa-truck"></i>${T.whh_act_ship}</button>` : (d.store_on ? `<button type="button" class="whh-act" onclick="openStoreMove()"><i class="fa-solid fa-dolly"></i>${T.whh_act_store}</button>` : `<button type="button" class="whh-act" onclick="openAddProductModal()"><i class="fa-solid fa-plus"></i>${T.whs_add_short}</button>`)}
+    ${d.has_branches ? `<button type="button" class="whh-act" onclick="openShipModal()"><i class="fa-solid fa-truck"></i>${T.whh_act_ship}</button>` : (d.store_on ? `<button type="button" class="whh-act" onclick="openStoreMove()"><i class="fa-solid fa-dolly"></i>${T.whh_act_store}</button>` : '')}
     <button type="button" class="whh-act" onclick="whhSeg('rev')"><i class="fa-solid fa-clipboard-check"></i>${T.whh_seg_rev}</button>
     <button type="button" class="whh-act red" onclick="whhOpenWo()"><i class="fa-solid fa-trash-can"></i>${T.whh_act_wo}</button>
   </div>`;
@@ -388,7 +413,7 @@ function whhOpenDead() {
 function whhOpenOrder() {
   const d = WHH.hub;
   if (!d) { whhLoadHub().then(() => WHH.hub && whhOpenOrder()); return; }
-  const items = d.order.map((o, i) => ({ id: 'n' + i, name: o.name, unit: o.unit, stock_qty: o.stock, per_day: o.per_day,
+  const items = d.order.map((o, i) => ({ id: 'n' + i, pid: o.product_id, name: o.name, unit: o.unit, stock_qty: o.stock, per_day: o.per_day,
     reorder_qty: o.qty, supplier_id: o.supplier_id }));
   document.getElementById('purchaseListBody').innerHTML = (d.has_branches ? `<div class="hint-text" style="margin-bottom:8px;">${T.whh_order_net_hint}</div>` : '') +
     (items.length ? items.map(p => `
@@ -501,7 +526,7 @@ async function whhRcAccept() {
   if (!d.ok) { showMsg(whhErr(d), false); return; }
   try { localStorage.setItem('whh_who', who); } catch (e) {}
   whhClose('whhRcModal');
-  showMsg(d.status === 'ok' ? T.whh_rc_done_ok : T.whh_rc_done_diff, true);
+  showMsg(d.status === 'ok' ? T.whh_rc_done_ok : WH_V2 ? T.wn_rc_diff : T.whh_rc_done_diff, true);
   whhNoticeLoad();
   if (typeof loadWarehouse === 'function' && CURRENT_TAB === 'warehouse') loadWarehouse();
   if (WHH.seg === 'journal') whhLoadJournal();
@@ -511,7 +536,7 @@ async function whhRcAccept() {
 async function whhNoticeLoad() {
   const d = await whhGet('/api/wh/receipts/pending');
   if (!d.ok) return;
-  WHH.notice = { receipts: d.receipts || [], revision: d.revision || null };
+  WHH.notice = { receipts: d.receipts || [], revision: d.revision || null, requests: WH_V2 && d.requests || [] };
   whhNoticeRender();
 }
 function whhNoticeRender() {
@@ -519,12 +544,16 @@ function whhNoticeRender() {
   let html = n.receipts.map(r => `<div class="whh-nt"><div class="whh-ic a"><i class="fa-solid fa-box-open"></i></div>
     <div class="whh-m"><b>${T.whh_nt_rc.replace('{from}', whhEsc(r.from_name)).replace('{n}', r.positions)}</b><span>${T.whh_nt_rc_sub.replace('{t}', whhDate(r.created_at) + ' ' + whhTime(r.created_at))}</span></div>
     <button class="whh-btn" onclick="whhOpenReceipt(${r.id})">${T.whh_btn_check}</button></div>`).join('');
+  // в самом «Складе» заявка и так видна («Что нужно сделать»)
+  const reqs = (n.requests || []).map(r => `<div class="whh-nt rv"><div class="whh-ic b"><i class="fa-solid fa-hand"></i></div>
+    <div class="whh-m"><b>${wnT('td_req', { shop: whhEsc(r.shop), g: wnGoods(r.n) })}</b><span>${whhDate(r.created_at)} ${whhTime(r.created_at)}</span></div>
+    <button class="whh-btn" onclick="wnOpenReq(${r.id})">${T.wn_open}</button></div>`).join('');
   if (n.revision && n.revision.status === 'open') {
     html += `<div class="whh-nt rv"><div class="whh-ic b"><i class="fa-solid fa-clipboard-check"></i></div>
       <div class="whh-m"><b>${T.whh_nt_rev}</b><span>${T.whh_nt_rev_sub.replace('{n}', n.revision.counted).replace('{t}', n.revision.total)}</span></div>
       <button class="whh-btn" onclick="whhOpenRev(null, true)">${T.whh_btn_count}</button></div>`;
   }
-  ['whhNoticeHome', 'whhNoticeWh'].forEach(id => { const el = document.getElementById(id); if (el) el.innerHTML = html; });
+  ['whhNoticeHome', 'whhNoticeWh'].forEach(id => { const el = document.getElementById(id); if (el) el.innerHTML = id === 'whhNoticeHome' ? reqs + html : html; });
 }
 
 // ---------- Движение (журнал) ----------
@@ -593,7 +622,7 @@ function whhJRow(e) {
     transfer_in: ['fa-right-to-bracket', 'b', T.whh_j_tin], transfer_out: ['fa-right-from-bracket', 's', T.whh_j_tout],
     to_store: ['fa-store', 's', T.whh_j_tostore], from_store: ['fa-warehouse', 's', T.whh_j_fromstore],
     manual: ['fa-hand', 'a', T.whh_j_manual], revision: ['fa-clipboard-check', 'b', T.whh_j_revision],
-    writeoff: ['fa-trash-can', 'r', T.whh_j_writeoff], receipt: ['fa-triangle-exclamation', 'r', T.whh_j_receipt],
+    writeoff: ['fa-trash-can', 'r', T.whh_j_writeoff], sup_return: ['fa-rotate-left', 'a', T.sv_return], receipt: ['fa-triangle-exclamation', 'r', T.whh_j_receipt],
   };
   const m = M[e.type] || ['fa-circle', 's', e.type];
   const sub = [whhTime(e.ts)];
@@ -634,7 +663,9 @@ async function whhLoadRev() {
   }
   const box = document.getElementById('whhRev');
   box.innerHTML = `<div class="card whh-skel"></div>`;
+  const seq = ++WHH.revSeq;
   const d = await whhGet('/api/wh/revision' + whhRevShopParam(WHH.rShop));
+  if (seq !== WHH.revSeq) return;
   if (!d.ok) { box.innerHTML = `<div class="card whh-mut">${whhEsc(whhErr(d))}</div>`; return; }
   const r = d.revision, last = d.last;
   let html = '<div class="card">';
@@ -680,6 +711,7 @@ async function whhRevCancel(id) {
   whhNoticeLoad(); whhLoadRev();
 }
 async function whhOpenRev(shop, fromNotice) {
+  if (Object.keys(WHH.rvWait).length && !(await whhRvFlush())) return;
   WHH.rvShop = shop || null;
   if (fromNotice) WHH.rvShop = null;
   let d = await whhGet('/api/wh/revision' + whhRevShopParam(WHH.rvShop));
@@ -691,6 +723,7 @@ async function whhOpenRev(shop, fromNotice) {
     if (!d.ok) return;
   }
   WHH.rv = d;
+  WHH.rvWait = {};
   WHH.rvCat = 'all';
   document.getElementById('whhRvSearch').value = '';
   whhRvRender();
@@ -721,17 +754,33 @@ function whhRvList() {
     (WHH.rvCat === 'all' || (WHH.rvCat === 'left' ? it.counted == null : it.category === WHH.rvCat)) &&
     (!qv || String(it.name).toLowerCase().includes(qv)));
   document.getElementById('whhRvList').innerHTML = items.length ? items.map(({ it, idx }) => {
-    const sys = it.system !== undefined ? `${T.whh_rev_in_system} ${whhQ(it.system)} ${whhU(it.unit)}` : '';
-    let diff = '<span style="color:#94A3B8">—</span>';
-    if (it.counted != null) {
-      if (it.diff === undefined) diff = '<span style="color:#16A34A">✓</span>';
-      else if (Math.abs(it.diff) < 1e-9) diff = '<span style="color:#16A34A">✓</span>';
-      else diff = `<span style="color:${it.diff < 0 ? '#DC2626' : '#2563EB'}">${it.diff > 0 ? '+' : '−'}${whhQ(Math.abs(it.diff))} ${whhU(it.unit)}${it.diff_value ? `<br><small>${it.diff < 0 ? '−' : '+'}${fmtShort(Math.abs(it.diff_value))}</small>` : ''}</span>`;
-    }
-    return `<div class="whh-rcl"><div class="whh-m"><b>${whhEsc(it.name)}</b><span>${sys}${it.counted_by ? (sys ? ' · ' : '') + whhEsc(it.counted_by) : ''}</span></div>
+    return `<div class="whh-rcl"><div class="whh-m"><b>${whhEsc(it.name)}</b><span id="whhRvS${idx}">${whhRvSub(it)}</span></div>
       <div class="whh-qty"><button type="button" ${ro ? 'disabled' : ''} onclick="whhRvStep(${idx}, -1)">−</button><input type="number" inputmode="decimal" min="0" step="any" id="whhRvQ${idx}" value="${it.counted == null ? '' : it.counted}" placeholder="?" ${ro ? 'disabled' : ''} onchange="whhRvSave(${idx})"><button type="button" ${ro ? 'disabled' : ''} onclick="whhRvStep(${idx}, 1)">+</button></div>
-      <div class="whh-diff">${diff}</div></div>`;
+      <div class="whh-diff" id="whhRvD${idx}">${whhRvDiff(it)}</div></div>`;
   }).join('') : `<div class="whh-mut" style="padding:12px 0;">${T.whh_nothing}</div>`;
+  whhRvFoot();
+}
+function whhRvSub(it) {
+  const sys = it.system !== undefined ? `${T.whh_rev_in_system} ${whhQ(it.system)} ${whhU(it.unit)}` : '';
+  return `${sys}${it.counted_by ? (sys ? ' · ' : '') + whhEsc(it.counted_by) : ''}`;
+}
+function whhRvDiff(it) {
+  const q = WHH.rvWait[it.product_id];
+  if (q && q.fail) return `<span style="color:#D97706" title="${whhEsc(whhErr({ error: 'net' }))}"><i class="fa-solid fa-triangle-exclamation"></i></span>`;
+  if (it.counted == null) return '<span style="color:#94A3B8">—</span>';
+  if (it.diff === undefined || Math.abs(it.diff) < 1e-9) return '<span style="color:#16A34A">✓</span>';
+  return `<span style="color:${it.diff < 0 ? '#DC2626' : '#2563EB'}">${it.diff > 0 ? '+' : '−'}${whhQ(Math.abs(it.diff))} ${whhU(it.unit)}${it.diff_value ? `<br><small>${it.diff < 0 ? '−' : '+'}${fmtShort(Math.abs(it.diff_value))}</small>` : ''}</span>`;
+}
+// ответ сервера вносим в строки на месте: список не перерисовываем, иначе у
+// того, кто уже печатает следующее число, поле «сбрасывалось» под пальцами
+function whhRvPaint() {
+  WHH.rv.items.forEach((it, idx) => {
+    const inp = document.getElementById('whhRvQ' + idx);
+    if (!inp) return;
+    document.getElementById('whhRvS' + idx).innerHTML = whhRvSub(it);
+    document.getElementById('whhRvD' + idx).innerHTML = whhRvDiff(it);
+    if (document.activeElement !== inp) inp.value = it.counted == null ? '' : it.counted;
+  });
   whhRvFoot();
 }
 function whhRvFoot() {
@@ -757,25 +806,68 @@ function whhRvStep(idx, s) {
   const step = it.unit === 'l' ? 0.5 : 1;
   const base = el.value === '' ? (it.system !== undefined ? it.system : 0) : (parseFloat(el.value) || 0);
   el.value = Math.max(0, Math.round((base + (el.value === '' ? 0 : s * step)) * 1000) / 1000);
-  whhRvSave(idx);
+  whhRvSave(idx, true);
 }
-async function whhRvSave(idx) {
+// Число запоминаем сразу, на сервер уходит последнее: раньше при медленной
+// сети ответ на первое нажатие «+» возвращал в поле старое число, и
+// следующие нажатия считались от него
+function whhRvSave(idx, quick) {
   const it = WHH.rv.items[idx];
   const el = document.getElementById('whhRvQ' + idx);
   const raw = el.value.trim();
   const qty = raw === '' ? null : parseFloat(raw);
   if (qty !== null && (isNaN(qty) || qty < 0)) { showMsg(T.whh_err_bad_qty, false); return; }
-  const d = await whhPost('/api/wh/revision/count', { shop: WHH.rvShop, id: WHH.rv.revision.id, product_id: it.product_id, qty });
-  if (!d.ok) { showMsg(whhErr(d), false); return; }
-  const fresh = await whhGet('/api/wh/revision' + whhRevShopParam(WHH.rvShop));
-  if (fresh.ok && fresh.revision) {
-    const scroll = document.getElementById('whhRvList').scrollTop;
-    WHH.rv = fresh;
-    whhRvList();
-    document.getElementById('whhRvList').scrollTop = scroll;
+  it.counted = qty;
+  if (it.system !== undefined) {
+    const per = it.diff ? (it.diff_value || 0) / it.diff : null;
+    it.diff = qty === null ? undefined : Math.round((qty - it.system) * 1000) / 1000;
+    it.diff_value = per === null ? null : Math.round(per * (it.diff || 0));
   }
+  const q = WHH.rvWait[it.product_id] || (WHH.rvWait[it.product_id] = {});
+  q.qty = qty; q.shop = WHH.rvShop; q.rid = WHH.rv.revision.id; q.fail = false;
+  clearTimeout(q.t);
+  q.t = setTimeout(() => whhRvSend(it.product_id), quick ? 500 : 0);
+  whhRvPaint();
+}
+async function whhRvSend(pid) {
+  const wait = WHH.rvWait, q = wait[pid];
+  if (!q || q.busy) return;  // уже отправляется: новое число уйдёт следом
+  q.busy = true; q.fail = false;
+  const sent = q.qty;
+  const d = await whhPost('/api/wh/revision/count', { shop: q.shop, id: q.rid, product_id: Number(pid), qty: sent });
+  q.busy = false;
+  if (q.qty !== sent) { whhRvSend(pid); return; }
+  if (!d.ok && (d.error === 'net' || !T['whh_err_' + d.error])) {
+    // не дошло (нет связи): число ждёт в очереди и уйдёт со следующим
+    // подсчётом, при сдаче ревизии или когда вернётся интернет
+    q.fail = true;
+    showMsg(whhErr(d), false);
+    if (WHH.rv) whhRvPaint();
+    return;
+  }
+  delete wait[pid];
+  if (!d.ok) showMsg(whhErr(d), false);
+  else Object.keys(wait).forEach(k => { if (wait[k].fail) whhRvSend(k); });
+  if (wait !== WHH.rvWait || Object.keys(wait).length) return;
+  const fresh = await whhGet('/api/wh/revision' + whhRevShopParam(q.shop));
+  if (wait !== WHH.rvWait || Object.keys(wait).length || !fresh.ok || !fresh.revision || !WHH.rv) return;
+  const same = fresh.items.length === WHH.rv.items.length && fresh.revision.status === WHH.rv.revision.status
+    && fresh.items.every((x, i) => x.product_id === WHH.rv.items[i].product_id);
+  WHH.rv = fresh;
+  if (same) whhRvPaint(); else whhRvList();
+}
+// перед сдачей и применением дожидаемся, пока уйдут все введённые числа
+async function whhRvFlush() {
+  const act = document.activeElement;
+  if (act && /^whhRvQ/.test(act.id || '')) act.blur();
+  Object.keys(WHH.rvWait).forEach(pid => { clearTimeout(WHH.rvWait[pid].t); whhRvSend(pid); });
+  for (let i = 0; i < 500 && Object.values(WHH.rvWait).some(q => q.busy); i++) await new Promise(r => setTimeout(r, 100));
+  if (!Object.keys(WHH.rvWait).length) return true;
+  showMsg(whhErr({ error: 'net' }), false);
+  return false;
 }
 async function whhRvSubmit() {
+  if (!(await whhRvFlush())) return;
   if (!confirm(T.whh_rev_submit_q)) return;
   const d = await whhPost('/api/wh/revision/submit', { shop: WHH.rvShop, id: WHH.rv.revision.id });
   if (!d.ok) { showMsg(whhErr(d), false); return; }
@@ -788,6 +880,7 @@ async function whhRvReopen() {
   whhOpenRev(WHH.rvShop);
 }
 async function whhRvApply() {
+  if (!(await whhRvFlush())) return;
   if (!confirm(T.whh_rev_apply_q)) return;
   const d = await whhPost('/api/wh/revision/apply', { shop: WHH.rvShop, id: WHH.rv.revision.id });
   if (!d.ok) { showMsg(whhErr(d), false); return; }
@@ -847,6 +940,7 @@ function whhWoFromEdit() {
   whhOpenWo(editingProduct.key === 'br' ? editingProduct.shopId : null, editingProduct.p);
 }
 
+window.addEventListener('online', () => Object.keys(WHH.rvWait).forEach(pid => whhRvSend(pid)));
 document.addEventListener('DOMContentLoaded', () => {
   whhNoticeLoad();
   if (typeof CURRENT_TAB !== 'undefined' && CURRENT_TAB === 'warehouse') whhInitSeg();
@@ -854,7 +948,9 @@ document.addEventListener('DOMContentLoaded', () => {
   if (typeof showTab === 'function') {
     const _st = showTab;
     showTab = function (t, keepScroll) {
-      const r = _st.apply(this, arguments);
+      const was = CURRENT_TAB, r = _st.apply(this, arguments);
+      // повторное нажатие на «Склад» — на его главную; начатое дело при уходе в другой раздел не теряем
+      if (t === 'warehouse' && WH_V2 && !IS_EMPLOYEE && (was === 'warehouse' || !WN.fl)) { WN.fl = null; WN.st = [{ s: 'home' }]; if (was === 'warehouse') WHH.seg = 'net'; }
       if (t === 'warehouse') { if (!WHH.seg) whhInitSeg(); else if (WHH.seg !== 'goods') whhSeg(WHH.seg); }
       if (t === 'home' || t === 'warehouse') whhNoticeLoad();
       return r;

@@ -15,7 +15,7 @@ from flask import redirect, request, session
 import database as db
 import demo_live
 import security
-from webapp import _pw_fingerprint, app
+from webapp import _client_ip, _pw_fingerprint, app
 
 TELEGRAM_CONTACT = "Saidbonur405"
 
@@ -35,6 +35,10 @@ _ALLOWED = [
     ("POST", r"/api/stats/plan"),
     ("POST", r"/api/cash/staff/\d+/accept"),
     ("POST", r"/api/products/\d+/restock"),
+    ("POST", r"/api/prices"), ("POST", r"/api/prices/(resolve|undo)"), ("POST", r"/api/prices/branch/\d+"),
+    # новый «Склад»: всё остаётся внутри демо-сети и ночью собирается заново
+    ("POST", r"/api/wh/net/send"), ("POST", r"/api/wh/net/order"), ("POST", r"/api/store/move"),
+    ("POST", r"/api/branches/\d+/products/\d+/restock"), ("POST", r"/api/wh/writeoff"),
 ]
 _ALLOWED_RE = [(m, re.compile("^" + p + "$")) for m, p in _ALLOWED]
 _BLOCKED_PAGES = ("/subscription", "/referral")
@@ -72,11 +76,28 @@ animation:r 1s linear infinite}}@keyframes r{{to{{transform:rotate(360deg)}}}}</
 <body><div class="b"><div class="s"></div><h2 style="margin:0 0 8px">{t}</h2><p style="color:#64748B;margin:0">{s}</p></div></body></html>"""
 
 
+_OWN_SESSION = ("shop_id", "role", "username", "shop_name", "is_employee", "pwf", "login_at")
+
+
+@app.route("/demo/exit")
+def demo_exit():
+    """Выход из демо: в свой аккаунт, если человек был в него вошедшим."""
+    back = session.get("back") if session.get("demo") else None
+    if not session.get("demo"):
+        return redirect("/")
+    session.clear()
+    if not back:
+        return redirect("/login")
+    session.update(back)
+    session.permanent = True
+    return redirect("/admin" if back.get("role") == "admin" else "/")
+
+
 @app.route("/demo")
 def demo_enter():
     lang = request.args.get("lang") if request.args.get("lang") in ("ru", "uz") else (session.get("lang") or "uz")
-    ip = request.headers.get("X-Forwarded-For", request.remote_addr or "").split(",")[0].strip()
-    if security.rate_hit("demo", ip, 40, 600):
+    # настоящий адрес, а не первый из X-Forwarded-For: его посетитель может вписать сам
+    if security.rate_hit("demo", _client_ip(), 40, 600):
         return "Too many requests", 429
     sid, _ = demo_live.current()
     if not sid:
@@ -89,7 +110,14 @@ def demo_enter():
     except Exception as e:
         app.logger.warning(f"демо: не дополнено сегодня: {e}")
     shop = db.get_shop(sid)
+    # показывает демо со своего телефона — после показа вернётся в свой аккаунт
+    # без пароля (cookie подписана, подделать её нельзя)
+    back = session.get("back") if session.get("demo") else (
+        {k: session[k] for k in _OWN_SESSION if k in session} if session.get("shop_id") else None)
     session.clear()
+    if back:
+        session["back"] = back
+        session.permanent = True
     session["shop_id"] = shop["id"]
     session["role"] = shop["role"]
     session["username"] = shop["username"]

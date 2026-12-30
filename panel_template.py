@@ -11,7 +11,7 @@ NET_GUARD_JS — защита от обрыва сети, PLATE_DECODE_JS / PLAT
 HELP_CSS = """
   #view-help { max-width:760px; }
   .hp-head { background:var(--darkblue); color:#fff; border-radius:20px; padding:18px 16px 16px; margin-bottom:12px; }
-  .hp-head h2 { margin:0; font-family:var(--font-display); font-size:24px; font-weight:700; letter-spacing:-.01em; }
+  .hp-head h2 { margin:0; color:#fff; font-family:var(--font-display); font-size:24px; font-weight:700; letter-spacing:-.01em; }
   .hp-head .hp-for { font-size:13px; color:#B9CBEA; margin-top:3px; }
   .hp-search { position:relative; margin-top:14px; }
   .hp-search i { position:absolute; left:14px; top:50%; transform:translateY(-50%); color:#64748B; font-size:15px; pointer-events:none; }
@@ -124,7 +124,7 @@ function helpJump(key) {
 
 PAGE = """
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="{{ lang }}">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -470,7 +470,7 @@ if ('serviceWorker' in navigator) {
   }
   .field { margin-bottom: 10px; }
   .row2 { display:flex; gap:10px; }
-  .row2 .field { flex:1; }
+  .row2 .field { flex:1; min-width:0; }
   label { display:block; font-size: 12px; color: var(--hint); margin-bottom: 4px; text-transform:uppercase; letter-spacing:0.4px; }
   label i { color:var(--btn); margin-right:4px; width:12px; text-align:center; }
   input, select, textarea {
@@ -512,6 +512,17 @@ if ('serviceWorker' in navigator) {
   .other-stock-row input { flex:1; padding:8px; font-size:13px; min-width:0; }
   .other-stock-row button { flex:none; width:32px; height:32px; border-radius:8px; border:none; background:var(--danger-bg); color:var(--danger); font-size:14px; cursor:pointer; }
   .item-row .item-total { flex:0.9; font-size:12px; color:var(--hint); text-align:right; }
+  /* окно «Изменить запись»: на телефоне название — отдельной строкой, иначе цена и количество не помещаются */
+  @media (max-width:560px) {
+    .svc-rows .item-row { flex-wrap:wrap; gap:4px 6px; margin-bottom:11px; }
+    .svc-rows .item-row .item-name { flex:1 0 100% !important; font-size:12.5px; font-weight:600; }
+    .svc-rows .item-row > input, .svc-rows .item-row > select { padding:9px 7px; }
+    .svc-rows .item-row > select, .svc-rows .item-row > input[id*="_brand_"] { flex:1.7; }
+    .svc-rows .item-row > .pick-wrap { flex:1.7; min-width:0; }
+    .svc-rows .lit-step { flex:0 0 108px; gap:3px; }
+    #svcFiltersList .item-row > select, #svcFiltersList .item-row > input[id*="_brand_"] { flex:1.35; }
+    .svc-rows .lit-step input { padding:9px 2px; }
+  }
   .pick-search { margin:2px 0 14px; }
   .pick-search input { width:100%; }
   .pick-results { margin-top:6px; }
@@ -542,7 +553,8 @@ if ('serviceWorker' in navigator) {
   .badge.unlinked { background: var(--danger-bg); color: var(--danger); }
   .search { margin-bottom: 10px; }
   .hint-text { color: var(--hint); font-size: 12px; margin-top: 6px; }
-  .msg { padding: 12px; border-radius: 10px; margin-bottom: 10px; font-size: 14px; }
+  #msg { position:fixed; z-index:9000; left:50%; transform:translateX(-50%); top:calc(env(safe-area-inset-top, 0px) + 12px); width:min(560px, calc(100vw - 24px)); pointer-events:none; }
+  .msg { padding: 12px 14px; border-radius: 12px; font-size: 14px; font-weight:600; line-height:1.4; border:1px solid currentColor; box-shadow:0 10px 30px rgba(15,23,42,.22); pointer-events:auto; }
   .msg.ok { background:var(--ok-bg); color:var(--ok); }
   .msg.err { background:var(--danger-bg); color:var(--danger); }
   .modal-overlay { display:none; position:fixed; inset:0; background:rgba(20,20,25,.55); align-items:center; justify-content:center; z-index:50; }
@@ -554,7 +566,7 @@ if ('serviceWorker' in navigator) {
   .modal button { margin-top:8px; }
   .modal a.wa-btn { display:block; text-decoration:none; }
   .close-btn { background:transparent; border:none; color:var(--hint); font-size:14px; cursor:pointer; margin-top:6px; width:100%; padding:8px; }
-  .history-toggle { background:transparent; border:none; color:var(--btn); font-size:12px; cursor:pointer; text-decoration:underline; padding:0; }
+  .history-toggle { background:transparent; border:none; color:var(--btn); font-size:12.5px; cursor:pointer; text-decoration:underline; padding:9px 4px; margin:-4px -4px -6px; }
   .history-entry { padding:6px 0; border-bottom:1px dashed var(--border); font-size:12px; }
   .stats-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:10px; }
   .stats-card {
@@ -744,6 +756,42 @@ if ('serviceWorker' in navigator) {
   @media (min-width:640px) { .ws-pay { grid-template-columns:repeat(4, minmax(0,1fr)); } }
   .ws-pay button.ws-pay-debt.on { border-color:#D97706; color:#B45309; box-shadow:0 0 0 1px #D97706 inset; }
   .ws-q { font-weight:800; }
+  .ws-dh { margin-top:12px; }
+  .ws-disc { margin-top:6px; grid-template-columns:repeat(4, minmax(0,1fr)) !important; }
+  .ws-dcust { justify-content:flex-start; }
+  .ws-dcust input { flex:1; min-width:0; width:auto; min-height:44px; border-radius:10px; border:1.5px solid var(--border); text-align:right; padding:0 10px; font-family:var(--font-mono); font-weight:700; font-size:16px; background:transparent; color:inherit; }
+  .ws-dunit { display:grid; grid-template-columns:repeat(2, 56px) !important; margin:0; }
+  .ws-dsum { display:flex; justify-content:space-between; font-size:13.5px; padding:4px 2px 0; }
+  .ws-dminus { color:#DC2626; font-weight:700; }
+  .ws-bn-t { color:#16A34A !important; font-weight:700; }
+  .ws-bn .ws-ln b { color:#16A34A; }
+  .ws-sales { margin-top:16px; }
+  .ws-sh { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 2px 8px; }
+  .ws-sh b { font-size:16px; }
+  .ws-sh input { min-height:40px; border-radius:10px; border:1.5px solid var(--border); padding:0 10px; font:inherit; background:transparent; color:inherit; }
+  .ws-sale { border:1px solid var(--border); border-radius:14px; padding:10px 12px; margin-bottom:8px; }
+  .ws-sale.ws-editing { border-color:var(--blue); box-shadow:0 0 0 1px var(--blue) inset; }
+  .ws-sale-h { display:flex; justify-content:space-between; gap:10px; font-size:13px; color:var(--hint); }
+  .ws-sale-h b { font-family:var(--font-mono); font-size:15px; color:inherit; }
+  .ws-editing .ws-sale-h b, .ws-sale-h b { color:var(--text, inherit); }
+  .ws-sale-i { font-size:14px; font-weight:600; margin:6px 0; line-height:1.45; }
+  .ws-sale-p { display:flex; flex-wrap:wrap; gap:4px 12px; font-size:12.5px; color:var(--hint); }
+  .ws-sale-p .debt { color:#D97706; font-weight:700; }
+  .ws-sale-b { display:flex; gap:8px; margin-top:8px; }
+  .ws-sale-b button { min-height:42px; border-radius:12px; border:1.5px solid var(--border); background:transparent; color:inherit; font:inherit; font-size:13.5px; font-weight:700; cursor:pointer; padding:0 12px; }
+  .ws-sale-b button:first-child { flex:1; }
+  .ws-sale-b .ws-del { color:#DC2626; }
+  .ws-sale-b .ws-esave { flex:1; margin:0; border:0; background:var(--btn); color:#fff; }
+  .ws-gone { opacity:.45; }
+  .ws-gone .ws-ln b { text-decoration:line-through; }
+  .ws-edisc { margin-top:8px; }
+  .ws-edisc input { width:130px; min-height:42px; border-radius:10px; border:1.5px solid var(--border); text-align:right; padding:0 8px; font-family:var(--font-mono); font-weight:700; background:transparent; color:inherit; }
+  .ws-drest.ws-refund { color:#16A34A; }
+  .ws-was { color:var(--hint); margin-left:4px; }
+  .ws-sh { flex-wrap:wrap; }
+  .ws-sh b { flex:1 1 180px; min-width:0; }
+  .ws-sh input { flex:none; }
+  .dd-ws-edit { margin-top:8px; min-height:40px; border-radius:10px; border:1.5px solid var(--border); background:transparent; color:var(--blue); font:inherit; font-size:13px; font-weight:700; cursor:pointer; padding:0 12px; }
   .ws-cart.ws-flash { animation:wsFlash 1s ease; }
   @keyframes wsFlash { 0% { box-shadow:0 0 0 0 rgba(37,99,235,.5); } 40% { box-shadow:0 0 0 6px rgba(37,99,235,.25); } 100% { box-shadow:0 0 0 0 rgba(37,99,235,0); } }
   .ws-debt { display:flex; flex-direction:column; gap:8px; margin-top:10px; padding:10px; border-radius:14px; background:#FFFBEB; border:1px solid #FDE68A; }
@@ -886,6 +934,7 @@ if ('serviceWorker' in navigator) {
   @media (min-width:900px) { .af-bar { bottom:14px; } }
   .af-bar-total { flex:1; min-width:0; }
   .af-bar-total span { display:block; font-size:11px; color:var(--hint); text-transform:uppercase; letter-spacing:.4px; }
+  .af-bar-total b small { font-size:.72em; font-weight:700; }
   .af-bar-total b { display:block; font-size:21px; font-weight:800; font-family:var(--font-mono); color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .af-save { flex:none; border:0; border-radius:14px; padding:13px 20px; background:linear-gradient(135deg, #E63946, #C1121F); color:#fff; font-size:15px; font-weight:800; font-family:var(--font-display); cursor:pointer; box-shadow:0 6px 14px rgba(230,57,70,.30); }
   /* ---- Ввод замены: компактная карточка клиента ---- */
@@ -918,6 +967,9 @@ if ('serviceWorker' in navigator) {
   .kc-st-sub { margin-top:2px; font-size:12px; color:#64748B; line-height:1.35; overflow-wrap:anywhere; }
   .kc-st-none { font-size:12px; color:#64748B; padding:2px 2px 0; }
   .kc-notes-box { margin-top:8px; display:flex; flex-direction:column; gap:6px; }
+  .kc-promo { margin-top:8px; display:flex; align-items:center; gap:9px; background:#ECFDF5; border:1px solid #6EE7B7; color:#065F46; border-radius:12px; padding:8px 10px; font-size:13px; line-height:1.4; }
+  .kc-promo span { flex:1; min-width:0; }
+  .kc-promo button { flex:none; min-height:36px; padding:0 14px; border:none; border-radius:10px; background:#047857; color:#fff; font-weight:800; font-size:14px; cursor:pointer; }
   .kc-note { margin-top:8px; font-size:12.5px; line-height:1.45; color:#78350F; background:#FFFBEB; border:1px solid #FCD34D; border-radius:10px; padding:7px 10px; white-space:pre-wrap; word-break:break-word; }
   .kc-notes-box .kc-note { margin-top:0; }
   .kc-note i { color:#D97706; margin-right:2px; }
@@ -938,6 +990,7 @@ if ('serviceWorker' in navigator) {
   /* масло: литры кнопками −/+ */
   .lit-step { display:flex; align-items:center; gap:4px; flex:1.2; min-width:0; }
   .lit-step input { flex:1; min-width:0; text-align:center; font-family:var(--font-mono); font-weight:700; }
+  .modal .lit-step button, .modal .disc-chip, .modal .ord-line .ord-x { margin-top:0; }
   .lit-step button { flex:none; width:34px; height:36px; border:1px solid #BFDBFE; border-radius:9px; background:#fff; color:var(--blue); font-size:17px; font-weight:800; cursor:pointer; font-family:inherit; }
   /* поле товара: на телефоне — открываем свою шторку вместо системного списка */
   .pick-wrap { position:relative; flex:1.6; min-width:0; display:flex; }
@@ -964,6 +1017,15 @@ if ('serviceWorker' in navigator) {
   .cat-tile small { font-size:12.5px; color:var(--hint); line-height:1.35; margin-top:3px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
   @media (min-width: 640px) { .cat-tiles { grid-template-columns:repeat(3, minmax(0,1fr)); } }
   @media (min-width: 1500px) { .cat-tiles { grid-template-columns:repeat(4, minmax(0,1fr)); } }
+  /* телефон: длинные слова («Воздушный», «Топливный») не вылезают за плитку,
+     а последняя плитка без пары занимает всю ширину */
+  @media (max-width:639px) {
+    .cat-tile { gap:8px; padding:10px 8px 10px 9px; }
+    .cat-tile .ci { width:36px; height:36px; border-radius:11px; font-size:17px; }
+    .cat-tile b { font-size:14px; overflow-wrap:anywhere; }
+    .cat-tile:last-child:nth-child(odd) { grid-column:1 / -1; }
+  }
+  @media (max-width:359px) { .cat-tile .ci { width:30px; height:30px; font-size:14px; } .cat-tile b { font-size:13px; } }
   .cat-tile.on { border-color:var(--blue); background:#F5F9FF; }
   .cat-tile.on small { color:var(--blue); font-weight:600; }
   .it-rcpt { margin-top:14px; background:#FAFBFC; border:1px solid #E2E8F0; border-radius:16px; padding:12px 14px; position:relative; }
@@ -998,6 +1060,14 @@ if ('serviceWorker' in navigator) {
   .cs-freq button.on em { color:#fff; }
   .cs-man { display:grid; grid-template-columns:minmax(0,1fr) 120px; gap:8px; }
   .cs-man input { margin:0; }
+  .svc-keep { display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--border); color:var(--text); font-size:13.5px; }
+  .svc-keep span { flex:1; min-width:0; }
+  .svc-keep b { font-family:var(--font-mono); white-space:nowrap; }
+  .svc-keep button { width:36px; height:36px; border:0; border-radius:10px; background:var(--danger-bg); color:var(--danger); font-weight:700; cursor:pointer; }
+  .cs-own { width:100%; margin:0 0 4px; min-height:44px; padding:8px 12px; border:1.5px dashed var(--border); border-radius:12px; background:transparent; color:var(--text); font:inherit; font-size:14px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; }
+  .cs-man + .cs-own, .bn-hint + .cs-own { margin-top:12px; }
+  #cs_body > .cs-own:first-child { margin-top:10px; }
+  .cs-own-in { margin:0; }
   .cs-qty { display:flex; align-items:center; gap:8px; margin:6px 0 10px; }
   .cs-qty button { width:44px; height:44px; border:1px solid var(--border); border-radius:10px; background:#fff; font:inherit; font-size:20px; font-weight:700; cursor:pointer; color:var(--blue); }
   .cs-qty b { font-family:var(--font-mono); font-size:18px; min-width:70px; text-align:center; }
@@ -1110,7 +1180,7 @@ if ('serviceWorker' in navigator) {
   .sv-send { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px; }
   .sv-send:has(> :nth-child(3)) { grid-template-columns:repeat(3, minmax(0,1fr)); }
   .sv-send a, .sv-send button { height:50px; border:0; border-radius:14px; color:#fff; font:inherit; font-size:15px; font-weight:800; display:flex; align-items:center; justify-content:center; gap:8px; text-decoration:none; cursor:pointer; }
-  .sv-tg { background:#229ED9; } .sv-wa { background:#1FA855; } .sv-qr { background:#475569; }
+  .sv-tg { background:#229ED9; color:#fff; } .sv-wa { background:#1FA855; color:#fff; } .sv-qr { background:#475569; }
   .sv-ok[hidden] { display:none; }
   .sv-badge { margin:0 auto; background:#E3F4EC; color:#0F6B4C; font-size:13px; font-weight:800; padding:6px 12px; border-radius:999px; display:inline-flex; align-items:center; gap:6px; }
   .sv-badge[hidden] { display:none; }
@@ -1126,6 +1196,9 @@ if ('serviceWorker' in navigator) {
   .sv-next { background:var(--btn); height:58px; font-size:17px; margin-top:6px; }
   .sv-row { display:flex; gap:8px; }
   .sv-print { width:100%; height:50px; margin-top:8px; border:2px solid #0B1B3F; border-radius:14px; background:#fff; color:#0B1B3F; font:inherit; font-size:16px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; }
+  .sv-prints { display:flex; gap:8px; }
+  .sv-prints .sv-print { flex:1 1 0; width:auto; min-width:0; padding:0 8px; font-size:15px; }
+  .sv-prints .sv-print[hidden] { display:none; }
   .sv-print:disabled { opacity:.5; cursor:default; }
   .ws-printed { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 0 10px; padding:10px 12px; border-radius:14px; background:#EAF7EF; color:#1B6B42; font-weight:700; }
   .ws-printed .sv-print { width:auto; height:42px; margin:0; padding:0 14px; font-size:14px; }
@@ -1185,6 +1258,7 @@ if ('serviceWorker' in navigator) {
     .af-bar { position:static; flex-direction:column; align-items:stretch; padding:16px 18px; gap:12px; margin-top:0; box-shadow:0 4px 14px -6px rgba(15,82,186,.10); }
     .af-bar-total { display:flex; justify-content:space-between; align-items:baseline; }
     .af-bar-total b { font-size:30px; }
+    .af-bar-total b small { font-size:inherit; }
     .af-save { padding:16px 20px; font-size:17px; display:flex; align-items:center; justify-content:center; gap:10px; }
     .af-kbd { display:inline; font-family:var(--font-mono); font-size:11px; font-weight:600; background:rgba(255,255,255,.22); border-radius:6px; padding:2px 7px; }
     .pay-seg { grid-template-columns:repeat(2, minmax(0,1fr)); }
@@ -1251,7 +1325,7 @@ if ('serviceWorker' in navigator) {
     font-family:var(--font-mono); font-weight:700; font-size:14.5px; letter-spacing:0.5px; color:var(--blue);
     background:var(--field-bg); padding:3px 9px; border-radius:7px; flex:none;
   }
-  .car-card .cc-linkbtn { flex:none; }
+  .car-card .cc-linkbtn { flex:none; min-height:30px; padding:4px 12px; }
   .car-card .cc-owner { font-size:15px; font-weight:700; color:var(--text); }
   .car-card .cc-meta { font-size:12.5px; color:var(--hint); margin-top:2px; }
   .car-card .cc-bottom {
@@ -1270,7 +1344,10 @@ if ('serviceWorker' in navigator) {
   .debt-card .dc-remaining { font-size:18px; font-weight:700; color:var(--btn); font-family:var(--font-mono); text-align:right; }
   .debt-card .dc-due { font-size:11.5px; color:var(--hint); margin-top:2px; text-align:right; }
   .debt-card .dc-due.overdue-text { color:#B3241C; font-weight:700; }
-  .debt-card .dc-pay-row { display:flex; gap:6px; margin-top:10px; padding-top:10px; border-top:1px dashed var(--border); }
+  .debt-card .dc-pay-row { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; padding-top:10px; border-top:1px dashed var(--border); }
+  .debt-card .dc-how { display:flex; flex:none; border:1.5px solid var(--border); border-radius:10px; overflow:hidden; }
+  .debt-card .dc-how button { border:0; background:#fff; color:#475569; width:42px; min-height:38px; font-size:15px; cursor:pointer; }
+  .debt-card .dc-how button.on { background:#EFF6FF; color:var(--blue); }
   .brand-chips { display:flex; gap:6px; overflow-x:auto; padding-bottom:4px; margin-bottom:12px; scrollbar-width:none; }
   .brand-chips::-webkit-scrollbar { display:none; }
   .brand-chip { flex:0 0 auto; border:1px solid var(--border); background:#fff; color:var(--text); border-radius:999px; padding:7px 12px; font-size:12.5px; font-weight:600; cursor:pointer; white-space:nowrap; }
@@ -1287,7 +1364,7 @@ if ('serviceWorker' in navigator) {
   .fx-send { background:#0A2540; margin-top:10px; }
   .fx-send[disabled], #fxDownload[disabled] { opacity:.6; }
   .brand-period { display:inline-flex; background:#F1F5F9; border-radius:10px; padding:3px; margin-bottom:12px; }
-  .brand-period button { border:none; background:transparent; padding:6px 12px; font-size:12.5px; font-weight:600; color:#64748B; border-radius:8px; cursor:pointer; }
+  .brand-period button { border:none; background:transparent; min-height:34px; padding:6px 12px; font-size:12.5px; font-weight:600; color:#64748B; border-radius:8px; cursor:pointer; }
   .brand-period button.active { background:#fff; color:var(--text); box-shadow:0 1px 2px rgba(15,23,42,0.12); }
   .brand-summary { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-bottom:14px; }
   .brand-summary div { background:#F8FAFC; border-radius:10px; padding:10px 8px; text-align:center; }
@@ -1370,9 +1447,10 @@ if ('serviceWorker' in navigator) {
   /* «Сегодня» — пульс дня */
   .dp { --dp-blue:#0F52BA; --dp-yday:#94A3B8; --dp-grid:#E2E8F0; --dp-soft:#F8FAFC; --dp-dot:#FFFFFF;
         background:#fff; border:1px solid var(--border); border-radius:20px; padding:16px; margin-bottom:12px; display:flex; flex-direction:column; gap:14px; }
-  .dp-head { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:4px; }
+  .dp-head { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:4px 10px; margin-top:4px; }
   .dp-label { font-size:12px; font-weight:700; color:#64748B; text-transform:uppercase; letter-spacing:.05em; }
-  .dp-amount { font-size:32px; font-weight:800; font-family:var(--font-display); color:var(--text); line-height:1.15; font-variant-numeric:tabular-nums; white-space:nowrap; min-width:0; }
+  .dp-amount { font-size:32px; font-weight:800; font-family:var(--font-display); color:var(--text); line-height:1.15; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  @media (max-width:420px) { .dp-amount { font-size:28px; } }
   .dp-amount small { font-size:.45em; font-weight:600; color:#64748B; margin-left:4px; }
   .dp-cmp { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:13px; color:#64748B; min-height:22px; }
   .dp-chart { background:var(--dp-soft); border-radius:16px; padding:10px 10px 6px; }
@@ -1478,7 +1556,7 @@ if ('serviceWorker' in navigator) {
   .rate-banner { padding:10px 12px; background:#FFFBEB; border:1px solid #FCD34D; border-radius:12px; font-size:12.5px; color:#92400E; margin-bottom:12px; }
   .rate-banner.ok { background:#F0FDF4; border-color:#86EFAC; color:#166534; }
   .cur-switch { display:flex; gap:6px; margin:0 0 8px; }
-  .cur-switch button { font:inherit; font-size:12.5px; font-weight:600; padding:6px 12px; border-radius:999px; border:1px solid var(--border); background:var(--card); color:var(--hint); cursor:pointer; }
+  .cur-switch button { font:inherit; font-size:12.5px; font-weight:600; padding:6px 12px; min-height:34px; border-radius:999px; border:1px solid var(--border); background:var(--card); color:var(--hint); cursor:pointer; }
   .cur-switch button.on { background:#0F52BA; border-color:#0F52BA; color:#fff; }
   .pk-box { margin:0 0 4px; }
   .pk-box .cur-switch { flex-wrap:wrap; }
@@ -1495,7 +1573,7 @@ if ('serviceWorker' in navigator) {
   .debt-card .dc-prog .bar i { display:block; height:100%; background:#0EA5E9; }
   .debt-card .dc-prog .t { display:flex; justify-content:space-between; gap:8px; font-size:11.5px; color:var(--hint); margin-top:4px; font-variant-numeric:tabular-nums; }
   .debt-card .dc-actions { display:flex; gap:6px; margin-top:8px; }
-  .debt-card .dc-actions button { flex:1; font:inherit; font-size:12.5px; font-weight:600; padding:7px 8px; border-radius:10px; border:0; background:#F1F5F9; color:var(--text); cursor:pointer; }
+  .debt-card .dc-actions button { flex:1; font:inherit; font-size:13px; font-weight:600; padding:10px 8px; border-radius:10px; border:0; background:#F1F5F9; color:var(--text); cursor:pointer; }
   .debt-card .dc-actions button.danger { background:#FEF2F2; color:#B3241C; }
   .debt-card .dc-hist { margin-top:8px; padding-top:6px; border-top:1px dashed var(--border); }
   .debt-card .dh-row { display:flex; align-items:center; gap:8px; font-size:12.5px; padding:5px 0; }
@@ -1508,7 +1586,7 @@ if ('serviceWorker' in navigator) {
   .debt-card .dc-status { font-size:12px; font-weight:600; margin-top:6px; }
   .debt-card .dc-status.ok { color:#15803D; } .debt-card .dc-status.wo { color:#B3241C; }
   .wo-reasons { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 10px; }
-  .wo-reasons button { font:inherit; font-size:12.5px; padding:6px 11px; border-radius:999px; border:1px solid var(--border); background:var(--card); color:var(--text); cursor:pointer; margin:0; }
+  .wo-reasons button { font:inherit; font-size:12.5px; padding:6px 11px; min-height:34px; border-radius:999px; border:1px solid var(--border); background:var(--card); color:var(--text); cursor:pointer; margin:0; }
   .wo-reasons button.on { border-color:#B3241C; background:#FEF2F2; color:#B3241C; font-weight:700; }
   .wo-warn { background:#FEF3C7; color:#92400E; border-radius:10px; padding:8px 10px; font-size:12.5px; line-height:1.4; margin-bottom:10px; }
   .wo-btns { display:flex; gap:8px; }
@@ -1562,13 +1640,17 @@ if ('serviceWorker' in navigator) {
   .wh-att .wa-main b { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text); }
   .wh-att .wa-main span { font-size:11.5px; color:#64748B; }
   .wh-toolbar { display:flex; gap:8px; margin-bottom:10px; }
+  .wh-more summary { list-style:none; cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:44px; font-size:13px; font-weight:600; color:var(--blue); }
+  .wh-more summary::-webkit-details-marker { display:none; }
+  .wh-more summary i { transition:transform .2s; }
+  .wh-more[open] summary i { transform:rotate(180deg); }
   .wh-search { flex:1; display:flex; align-items:center; gap:8px; background:var(--field-bg); border:1px solid var(--border); border-radius:12px; padding:0 12px; }
   .wh-search i { color:#94A3B8; }
   .wh-search input { border:none !important; background:transparent !important; padding:10px 0 !important; margin:0 !important; box-shadow:none !important; outline:none; width:100%; font-size:14px; }
   .wh-tbtn { border:1px solid var(--border); background:#fff; color:var(--text); border-radius:12px; padding:9px 12px; font-size:13px; font-weight:700; cursor:pointer; white-space:nowrap; font-family:inherit; }
   .wh-tbtn-primary { background:var(--blue); border-color:var(--blue); color:#fff; }
   .wh-tbtn-wide { width:100%; margin-top:10px; }
-  .wh-tbtn-sm { padding:6px 10px; font-size:12px; border-radius:10px; }
+  .wh-tbtn-sm { padding:9px 12px; font-size:12.5px; border-radius:10px; }
   .wh-tbtn-icon { padding:6px 9px; font-size:12px; border-radius:10px; color:#64748B; }
   .whc { border:1px solid var(--border); border-radius:14px; padding:12px; margin-top:8px; background:#fff; }
   .whc.st-out { border-color:#FCA5A5; background:#FFFBFB; }
@@ -1620,7 +1702,7 @@ if ('serviceWorker' in navigator) {
   .ord-line .pl-name span, .ord-recv .pl-name span, .ord-dist .pl-name span { font-size:11px; color:#64748B; }
   .ord-line input[type=number] { width:74px !important; padding:6px 8px !important; margin:0 !important; font-size:14px; }
   .ord-unit { font-size:12px; color:#64748B; min-width:18px; }
-  .ord-x { border:none; background:none; color:#94A3B8; font-size:15px; cursor:pointer; padding:4px; }
+  .ord-x { border:none; background:none; color:#94A3B8; font-size:15px; cursor:pointer; padding:8px 9px; margin:-4px -5px -4px 0; }
   .ord-total { display:flex; justify-content:space-between; gap:8px; font-size:13px; color:#475569; margin:12px 0; font-weight:600; }
   .ord-text { white-space:pre-wrap; background:#F8FAFC; border:1px solid var(--border); border-radius:12px; padding:12px; font-size:13px; font-family:inherit; margin:8px 0 12px; }
   .ord-recv, .ord-dist { padding:10px 0; border-bottom:1px solid #F1F5F9; }
@@ -1696,13 +1778,13 @@ if ('serviceWorker' in navigator) {
   .sp-amt b { display:block; font-family:var(--font-display); font-size:16px; font-weight:800; color:var(--text); white-space:nowrap; }
   .sp-amt span { font-size:12px; color:#64748B; white-space:nowrap; }
   .sp-pay { flex:none; border:none; background:#0F52BA; color:#fff; font:inherit; font-size:13px; font-weight:700; padding:9px 12px; border-radius:11px; cursor:pointer; }
-  .sp-amt .sp-pay { display:inline-block; margin-top:6px; font-size:12px; padding:6px 12px; border-radius:999px; }
+  .sp-amt .sp-pay { display:inline-block; margin-top:6px; font-size:12.5px; padding:9px 14px; border-radius:999px; }
   .sp-pay:active, .sp-row:active { transform:scale(.98); }
   .sp-empty { text-align:center; padding:22px 8px; color:#64748B; font-size:14px; }
   .sp-empty .sp-pay { margin-top:12px; padding:11px 18px; }
   .sp-sec { display:flex; align-items:center; justify-content:space-between; margin:20px 2px 8px; }
   .sp-sec b { font-size:13px; font-weight:800; color:#64748B; text-transform:uppercase; letter-spacing:.04em; }
-  .sp-link { border:none; background:none; color:#0F52BA; font:inherit; font-size:13px; font-weight:700; cursor:pointer; padding:4px 0; }
+  .sp-link { border:none; background:none; color:#0F52BA; font:inherit; font-size:13px; font-weight:700; cursor:pointer; padding:9px 0; }
   .sp-strip { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; }
   .sp-strip button { border:1px solid var(--border); background:#fff; border-radius:14px; padding:10px 6px; font:inherit; font-size:12px; font-weight:600; color:#64748B; cursor:pointer; }
   .sp-strip button b { display:block; font-family:var(--font-display); font-size:20px; font-weight:800; color:var(--text); }
@@ -1791,9 +1873,9 @@ if ('serviceWorker' in navigator) {
   .wv-row { background:#F8FAFC; border:1.5px solid transparent; border-radius:12px; padding:8px 10px; cursor:pointer; min-width:0; transition:border-color .15s, background .15s; }
   .wv-row:active { transform:scale(.98); }
   .wv-row.active { border-color:var(--blue); background:#EFF6FF; }
-  .wv-top { display:flex; align-items:center; gap:6px; min-width:0; }
-  .wv-dot { flex:0 0 10px; width:10px; height:10px; border-radius:3px; }
-  .wv-top .n { flex:1; min-width:0; font-size:12px; color:#475569; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .wv-top { display:flex; align-items:flex-start; gap:6px; min-width:0; }
+  .wv-dot { flex:0 0 10px; width:10px; height:10px; border-radius:3px; margin-top:3px; }
+  .wv-top .n { flex:1; min-width:0; font-size:12px; line-height:1.3; color:#475569; font-weight:600; overflow-wrap:anywhere; }
   .wv-pct { font-size:11.5px; font-weight:700; color:#64748B; }
   .wv-row .v { font-family:var(--font-display); font-size:16px; font-weight:800; color:var(--text); line-height:1.25; margin-top:2px; white-space:nowrap; }
   .wv-row .v small { font-size:11px; color:#64748B; font-weight:700; }
@@ -1838,6 +1920,27 @@ if ('serviceWorker' in navigator) {
   .wh-mx .q-out { color:#B91C1C; font-weight:800; background:#FEF2F2; border-radius:6px; padding:2px 6px; }
   .wh-mx .q-low { color:#B45309; font-weight:800; background:#FEF3C7; border-radius:6px; padding:2px 6px; }
   .wh-mx .q-none { color:#CBD5E1; }
+  .mv-cards { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap:12px; align-items:start; }
+  .mv-cards .card, #mvWay .card, .mv-all { margin:0; } #mvWay, .mv-all { margin-top:12px; }
+  .mv-h { display:flex; align-items:center; justify-content:space-between; gap:10px; } .mv-h > b { font-size:16px; line-height:1.3; }
+  .mv-sub { font-size:13px; color:#64748B; margin:2px 0 6px; } .mv-sub.ok { color:#15803D; font-weight:600; }
+  .mv-row { display:flex; align-items:center; gap:8px; padding:8px 0; border-top:1px solid #F1F5F9; }
+  .mv-n { flex:1; min-width:0; } .mv-n b { display:block; font-size:14px; font-weight:600; line-height:1.3; overflow-wrap:anywhere; } .mv-n span { display:block; font-size:12px; color:#64748B; line-height:1.35; } .mv-n span.bad { color:#B45309; font-weight:600; }
+  .mv-row input { width:74px !important; min-height:42px; padding:6px 8px !important; margin:0 !important; font-size:15px; text-align:right; } .mv-row input.over { border-color:#DC2626 !important; background:#FEF2F2 !important; }
+  .mv-short { font-size:13px; line-height:1.45; color:#B45309; background:#FFFBEB; border-radius:10px; padding:8px 10px; margin-top:8px; } .mv-short a { font-weight:600; white-space:nowrap; }
+  .mv-other { background:#fff; min-height:46px; }
+  .mv-way { width:100%; display:flex; align-items:center; gap:10px; padding:10px 0; border:0; border-top:1px solid #F1F5F9; background:none; color:var(--text); font:inherit; text-align:left; cursor:pointer; }
+  .mv-way em { flex:none; max-width:96px; text-align:right; font-style:normal; font-size:12.5px; line-height:1.3; font-weight:600; color:#64748B; } .mv-way em.wait { color:#B45309; } .mv-way em.bad { color:#B91C1C; } .mv-way em.ok { color:#15803D; }
+  .wh-mx td.cell button { all:unset; cursor:pointer; display:inline-flex; align-items:center; justify-content:flex-end; min-width:44px; min-height:40px; } .wh-mx td.cell button:focus-visible { outline:2px solid var(--blue); }
+  .mv-route { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); gap:8px; align-items:end; } .mv-route .field { margin:0 0 10px; } .mv-route > button { margin-top:0; min-height:44px; margin-bottom:10px; }
+  .ship-modal .ship-foot { position:sticky; bottom:-22px; z-index:2; background:#fff; padding:10px 22px 22px; margin:0 -22px -22px; border-radius:0 0 20px 20px; }
+  .ship-tools { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
+  @media (max-width:600px) {
+    .mv-route { grid-template-columns:minmax(0,1fr) auto; align-items:center; } .mv-route .field { grid-column:1; } .mv-route > button { grid-column:2; grid-row:1 / 3; margin:14px 0 0; } .mv-route > button i { transform:rotate(90deg); }
+    #shipModal .ship-list { max-height:none; overflow:visible; border:0; } #shipModal .sh-row { flex-wrap:wrap; padding:10px 6px; border-radius:10px; } #shipModal .sh-name { flex:1 0 100%; } #shipModal .mv-step { margin-left:auto; } #shipModal .mv-step button { width:44px; height:42px; }
+    .wh-mx th:first-child, .wh-mx td:first-child { min-width:104px; } .wh-mx th, .wh-mx td { padding-left:4px; padding-right:4px; }
+  }
+  .mv-step { display:flex; align-items:center; gap:4px; } .mv-step input { min-height:38px; } .mv-step button { margin:0 !important; width:36px; height:38px; border:0; border-radius:10px; background:#F1F5F9; color:var(--blue); font-size:18px; font-weight:700; cursor:pointer; }
   .ship-modal { max-width:640px; }
   .net-actions { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:8px; margin:0 0 12px; }
   .ship-list { max-height:48vh; overflow-y:auto; border:1px solid var(--border); border-radius:12px; margin-top:6px; }
@@ -1845,14 +1948,14 @@ if ('serviceWorker' in navigator) {
   .sh-row:last-child { border-bottom:none; }
   .sh-row.sel { background:#EFF6FF; }
   .sh-name { flex:1; min-width:0; }
-  .sh-name b { display:block; font-size:13.5px; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .sh-name b { display:block; font-size:13.5px; color:var(--text); overflow-wrap:anywhere; line-height:1.3; }
   .sh-name span { font-size:11.5px; color:#64748B; }
   .sh-name .need { color:#B45309; font-weight:700; }
-  .sh-row input { width:76px !important; padding:6px 8px !important; margin:0 !important; font-size:13px; text-align:right; }
+  .sh-row input { width:62px !important; padding:6px 8px !important; margin:0 !important; font-size:13px; text-align:right; }
   .sh-row input.over { border-color:#DC2626 !important; background:#FEF2F2 !important; }
-  .sh-unit { font-size:12px; color:#64748B; width:22px; }
+  .sh-unit { font-size:12px; color:#64748B; min-width:22px; }
   .ship-foot { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:10px; flex-wrap:wrap; }
-  .ship-foot span { font-size:13px; color:#475569; font-weight:600; }
+  #shp_summary { font-size:13px; color:#475569; font-weight:600; }
   .imp-steps { display:flex; flex-direction:column; gap:6px; font-size:13px; color:#334155; background:#F8FAFC; border-radius:12px; padding:10px 12px; }
   .imp-sum { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; margin:8px 0; }
   .imp-sum div { background:#F8FAFC; border-radius:10px; padding:8px; text-align:center; font-size:11.5px; color:#64748B; }
@@ -1872,8 +1975,10 @@ if ('serviceWorker' in navigator) {
     display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px;
     background:var(--field-bg); border-radius:50%; font-size:11px; font-weight:700; color:var(--hint); margin-right:8px; flex:none;
   }
-  .dash-row .dash-row-name { color:var(--text); font-weight:600; }
-  .dash-row .dash-row-value { color:var(--blue); font-weight:700; flex:none; }
+  .dash-row .dash-row-name { color:var(--text); font-weight:600; min-width:0; }
+  .dash-row .dash-row-value { color:var(--blue); font-weight:700; flex:none; margin-left:12px; text-align:right; }
+  .dash-row .dash-row-value .hint-text { margin-top:0; }
+  @media (max-width:480px) { .dash-row .dash-row-value .hint-text { display:block; font-weight:500; } .dash-row .dash-row-value .hint-dot { display:none; } }
   .dash-row .dash-row-value.warn { color:#B3241C; }
   .dash-summary-grid { display:grid; grid-template-columns:repeat(2, 1fr); gap:10px; }
   .dash-summary-box { background:var(--field-bg); border-radius:12px; padding:12px; text-align:center; }
@@ -1890,13 +1995,15 @@ if ('serviceWorker' in navigator) {
   .recur-exp-card .rec-meta { font-size:11.5px; color:var(--hint); margin-top:2px; }
   .recur-exp-card .rec-amount { font-size:15px; font-weight:700; color:var(--blue); flex:none; }
   .recur-exp-card .rec-actions { display:flex; gap:6px; margin-top:10px; padding-top:10px; border-top:1px dashed var(--border); }
+  .recur-exp-card .rec-actions .badge { min-height:36px; padding:6px 14px; font-size:13px; }
   .journal-row { display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px dashed var(--border); font-size:13px; }
   .journal-row:last-child { border-bottom:none; }
   .journal-row .jr-cat { font-weight:700; color:var(--text); }
   .journal-row .jr-meta { font-size:11.5px; color:var(--hint); margin-top:2px; }
-  .journal-row .jr-amount { color:#B3241C; font-weight:700; flex:none; }
+  .journal-row .jr-amount { color:#B3241C; font-weight:700; flex:none; white-space:nowrap; }
+  .journal-row .jr-right { display:flex; align-items:center; gap:2px; flex:none; margin:0 -8px 0 8px; }
   .jr-icon-btn {
-    background:none; border:none; cursor:pointer; font-size:13px; padding:4px; color:var(--hint); flex:none;
+    background:none; border:none; cursor:pointer; font-size:14px; min-width:34px; min-height:34px; padding:4px; color:var(--hint); flex:none;
   }
   .jr-icon-btn:active { color:var(--blue); }
   .jr-edit-form { background:var(--field-bg); border-radius:10px; padding:12px; margin:2px 0 10px; }
@@ -1923,6 +2030,14 @@ if ('serviceWorker' in navigator) {
   .tp-bn-x { position:absolute; top:6px; right:6px; width:30px; height:30px; border:0; border-radius:15px; background:rgba(255,255,255,.16); color:#fff; font-size:13px; cursor:pointer; }
   @keyframes tpIn { from { opacity:0; transform:translateY(-10px); } to { opacity:1; transform:none; } }
   @keyframes tpGlow { 0%,100% { transform:scale(1); } 50% { transform:scale(1.15); } }
+  .tg-bn { flex-wrap:wrap; }
+  .tg-bar { display:block; height:5px; border-radius:3px; background:rgba(255,255,255,.25); margin-top:4px; overflow:hidden; }
+  .tg-bar i { display:block; height:100%; border-radius:3px; background:#FDE68A; }
+  .tg-video { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:44px; border-radius:14px; background:#fff; color:#1D4ED8; font-size:15px; font-weight:800; text-decoration:none; }
+  .tp-sheet a.tg-video.tg-wide { background:#1D4ED8 !important; color:#fff !important; flex:none; margin-bottom:6px; }
+  .tg-done .tp-n { background:#16A34A; color:#fff; font-size:0; }
+  .tg-done .tp-n::after { content:'✓'; font-size:15px; }
+  .tg-done .tp-tx b { color:#64748B; text-decoration:line-through; }
   .tp-bg { position:fixed; inset:0; z-index:230; background:rgba(15,23,42,.4); opacity:0; pointer-events:none; transition:opacity .25s; }
   .tp-bg.open { opacity:1; pointer-events:auto; }
   .tp-sheet { position:fixed; left:0; right:0; bottom:0; z-index:231; max-height:88vh; display:flex; flex-direction:column; background:#fff; color:#0F172A; border-radius:26px 26px 0 0;
@@ -2019,7 +2134,7 @@ if ('serviceWorker' in navigator) {
   .cash-m-who { font-size:13px; color:var(--hint); margin:2px 0 12px; }
   .cash-m-exp { display:flex; justify-content:space-between; align-items:center; background:#EFF6FF; border-radius:10px; padding:10px 12px; margin-bottom:6px; font-size:13px; color:#1E3A8A; }
   .cash-m-exp b { font-size:18px; }
-  .cash-ok-btn { background:#16A34A !important; }
+  .cash-ok-btn { background:#16A34A !important; color:#fff; }
   #view-cash { max-width:760px; }
   .staff-cash a { color:#16A34A; font-weight:700; text-decoration:none; }
   .staff-cash { font-size:12.5px; margin-top:4px; color:var(--hint); }
@@ -2295,7 +2410,12 @@ if ('serviceWorker' in navigator) {
     .add-form.st-on[data-cur="3"] .st-next { display:none; }
     .add-form.st-on:not([data-cur="3"]) .af-save { display:none; }
     .add-form.st-on[data-cur="1"] .af-bar-total { display:none; }
+    /* рядом с кнопками места мало: сумма целиком важнее слова «сум» */
+    .add-form.st-on .af-bar-total b small { display:none; }
+    .add-form.st-on .af-bar-total b.m { font-size:17px; }
+    .add-form.st-on .af-bar-total b.l { font-size:14px; }
     .add-form.st-on[data-cur="1"] .st-next { flex:1; }
+    .add-form.st-on[data-cur="1"] .af-bar { padding-left:10px; }
   }
   @keyframes stIn { from { opacity:0; transform:translateX(14px); } to { opacity:1; transform:none; } }
   @media (prefers-reduced-motion:reduce) { .add-form.st-on [data-st] { animation:none !important; } }
@@ -2317,12 +2437,12 @@ if ('serviceWorker' in navigator) {
   .demo-tg:active { transform:scale(.96); }
   @media (min-width:900px) { .demo-tg { bottom:24px; right:24px; } }
   @media (max-width:899px) { .demo-tg { display:none; } }
-  .demo-bar .demo-ask { background:#229ED9; display:inline-flex; align-items:center; gap:6px; }
+  .demo-bar .demo-ask { background:#229ED9; color:#fff; display:inline-flex; align-items:center; gap:6px; }
   .demo-tg-top { display:none; width:40px; height:40px; border-radius:20px; background:#229ED9; color:#fff; align-items:center; justify-content:center; font-size:22px; text-decoration:none; flex:none; }
   @media (max-width:899px) { .demo-tg-top { display:flex; } }
   .bottom-bar .bb-dots { justify-content:center; }
   .bottom-bar .bb-dots i { font-size:24px; }
-  .hw-top { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; }
+  .hw-top { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; margin-bottom:14px; }
   .hw .hm-hello { margin:2px 2px 0; min-width:0; }
   .hw-cfg { flex:none; display:flex; align-items:center; gap:7px; height:40px; padding:0 14px; border:1px solid #E2E8F0; border-radius:20px; background:#fff;
     color:#334155; font:inherit; font-size:14px; font-weight:700; cursor:pointer; box-shadow:0 2px 8px -4px rgba(15,23,42,.15); }
@@ -2330,7 +2450,7 @@ if ('serviceWorker' in navigator) {
   @media (max-width:430px) { .hw-cfg span { display:none; } .hw-cfg { width:40px; padding:0; justify-content:center; } }
   .hw-ebar { display:none; align-items:center; gap:10px; position:sticky; top:8px; z-index:30; padding:8px; border-radius:20px; background:rgba(255,255,255,.94);
     -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); border:1px solid #E2E8F0; box-shadow:0 10px 26px -12px rgba(15,23,42,.35); }
-  .hw-editing .hw-ebar { display:flex; animation:hwIn .25s ease both; }
+  .hw-editing .hw-ebar { display:flex; margin-bottom:14px; animation:hwIn .25s ease both; }
   .hw-editing .hw-cfg { visibility:hidden; }
   .hw-hint { flex:1; min-width:0; font-size:12.5px; color:#64748B; line-height:1.3; }
   @media (max-width:380px) { .hw-hint { visibility:hidden; } }
@@ -2342,10 +2462,12 @@ if ('serviceWorker' in navigator) {
   @media (min-width:1280px) { .hw-grid { grid-template-columns:repeat(4,minmax(0,1fr)); } }
   .hw-full { grid-column:1 / -1; }
   .hw-w2 { grid-column:span 2; }
+  @media (max-width:639px) { .hw-tile.hw-alone { grid-column:1 / -1; min-height:0; } }
   .hw-tile { position:relative; display:flex; flex-direction:column; align-items:stretch; gap:4px; text-align:left; border:1px solid #E2E8F0; cursor:pointer; font:inherit; color:#0F172A;
     background:#fff; border-radius:22px; padding:14px 14px 13px; min-height:138px; box-sizing:border-box; min-width:0;
     box-shadow:0 4px 14px -6px rgba(15,82,186,.12); transition:transform .2s ease, box-shadow .2s ease, opacity .18s ease; animation:hwIn .45s ease both;
     -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; }
+  .hw-tile.hw-full { min-height:0; }
   .hw-tile:nth-child(2) { animation-delay:.04s; } .hw-tile:nth-child(3) { animation-delay:.08s; } .hw-tile:nth-child(4) { animation-delay:.12s; }
   .hw-tile:nth-child(5) { animation-delay:.16s; } .hw-tile:nth-child(n+6) { animation-delay:.2s; }
   .hw-tile:active { transform:scale(.97); }
@@ -2363,7 +2485,7 @@ if ('serviceWorker' in navigator) {
   .hw-big.neg { color:#DC2626; }
   .hw-sumrow { display:flex; align-items:baseline; gap:6px; min-width:0; }
   .hw-sumrow small { font-size:14px; color:#64748B; font-weight:600; flex:none; }
-  .hw-ts { font-size:12.5px; font-weight:600; color:#64748B; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+  .hw-ts { font-size:12.5px; line-height:1.25; font-weight:600; color:#64748B; overflow:hidden; max-width:100%; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
   .hw-ts.bad { color:#DC2626; } .hw-ts.warn { color:#C2410C; } .hw-ts.ok { color:#15803D; }
   @media (max-width:430px) { .hw-chev { display:none; } .hw-th { gap:8px; } .hw-tn { font-size:14.5px; } .hw-big { font-size:25px; } .hw-big.xl { font-size:30px; } .hw-big.md { font-size:21px; } .hw-big.sm { font-size:18px; }
     .hw-sg { grid-template-columns:repeat(2,minmax(0,1fr)); } .hw-sc { flex-direction:row; align-items:baseline; gap:8px; } }
@@ -2385,6 +2507,7 @@ if ('serviceWorker' in navigator) {
   .hw-rc b { font-size:18px; font-weight:800; font-family:var(--font-mono); line-height:1.15; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; }
   .hw-rc small { font-size:12px; font-weight:600; color:#64748B; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .hw-rc.mute b { color:#475569; }
+  @media (max-width:400px) { .hw-rc { padding:9px 8px; } .hw-rc b { font-size:17px; letter-spacing:-.02em; } }
   .hw-pay { display:flex; flex-direction:column; gap:7px; margin-top:12px; }
   .hw-payb { display:flex; gap:3px; height:10px; border-radius:6px; overflow:hidden; background:#F1F5F9; }
   .hw-payb i { display:block; height:100%; border-radius:3px; transform-origin:left; animation:hwGrowX .8s cubic-bezier(.3,.8,.2,1) both; }
@@ -2410,7 +2533,7 @@ if ('serviceWorker' in navigator) {
   }
   /* компьютер и планшет в альбомной: самое нужное — на одном экране, без прокрутки */
   @media (min-width:1100px) {
-    .hw .hm-hello { margin-bottom:10px; }
+    .hw .hm-hello { margin-bottom:0; }
     .hw .hm-title { font-size:28px; }
     .hw-grid { grid-template-columns:repeat(4,minmax(0,1fr)); grid-auto-rows:minmax(132px,auto); gap:14px; }
     .hw-tile { min-height:132px; }
@@ -2544,9 +2667,9 @@ if ('serviceWorker' in navigator) {
   .rt-card h3 { margin:0 0 4px; font-size:16px; font-weight:700; }
   .rt-sub { font-size:13px; color:#64748B; line-height:1.45; }
   .rt-hero { background:linear-gradient(160deg, #0A2540, #0F3D7A); color:#fff; border:0; }
-  .rt-hero .rt-lbl { font-size:13px; font-weight:600; color:#B9CCE8; }
+  .rt-hero .rt-lbl { font-size:13px; font-weight:600; color:#E3EDFB; }
   .rt-hero .rt-sum { font-family:var(--font-display); font-size:36px; font-weight:700; letter-spacing:-.01em; margin:4px 0 2px; line-height:1.1; }
-  .rt-hero .rt-sum small { font-size:16px; font-weight:600; color:#B9CCE8; }
+  .rt-hero .rt-sum small { font-size:16px; font-weight:600; color:#E3EDFB; }
   .rt-x { display:inline-flex; align-items:center; gap:6px; margin-top:6px; padding:5px 10px; border-radius:10px; background:#059669; font-size:13px; font-weight:700; }
   .rt-x span { font-weight:500; opacity:.9; }
   .rt-tiles { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; margin-top:14px; }
@@ -2554,8 +2677,9 @@ if ('serviceWorker' in navigator) {
   .rt-tile b { display:block; font-size:19px; font-weight:800; font-variant-numeric:tabular-nums; }
   .rt-tile small { display:block; font-size:11.5px; line-height:1.3; color:#C7D7EE; margin-top:2px; }
   .rt-tile i { display:block; font-style:normal; font-size:12px; color:#fff; opacity:.85; margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .rt-cmp { margin-top:12px; font-size:13px; color:#C7D7EE; }
-  .rt-cmp b.up { color:#6EE7B7; } .rt-cmp b.down { color:#FCA5A5; }
+  .rt-cmp { margin-top:12px; font-size:13px; color:#E3EDFB; }
+  .rt-cmp b { border-radius:999px; padding:2px 8px; background:#fff; white-space:nowrap; }
+  .rt-cmp b.up { color:#15803D; } .rt-cmp b.down { color:#B3241C; }
   .rt-fun { display:flex; flex-direction:column; gap:6px; margin-top:10px; }
   .rt-fun div { box-sizing:border-box; min-width:44%; border-radius:10px; padding:10px 12px; display:flex; justify-content:space-between; gap:8px; font-size:14px; transition:width .5s; }
   .rt-fun .f1 { background:#DCE8F8; color:#0A2540; } .rt-fun .f2 { background:#8FB3E6; color:#0A2540; } .rt-fun .f3 { background:#0F52BA; color:#fff; }
@@ -2763,9 +2887,15 @@ if ('serviceWorker' in navigator) {
     <span style="display:flex; align-items:center; gap:8px;">{% if demo_tg %}<a class="demo-tg-top" href="https://t.me/{{ demo_tg }}" target="_blank" rel="noopener" aria-label="{{ T.demo_tg }}"><i class="fa-brands fa-telegram"></i></a>{% endif %}<button class="lang-btn" onclick="switchLanguage()">{{ T.lang_switch_short }}</button></span>
   </div>
 
-  {% if demo_session %}<div class="demo-bar"><i class="fa-solid fa-flask"></i><span>{{ T.demo_banner }}</span><a href="/register?lang={{ lang }}">{{ T.demo_reg }}</a>{% if demo_tg %}<a class="demo-ask" href="https://t.me/{{ demo_tg }}" target="_blank" rel="noopener"><i class="fa-brands fa-telegram"></i> {{ T.demo_tg }}</a>{% endif %}</div>{% endif %}
+  {% if demo_session %}<div class="demo-bar"><i class="fa-solid fa-flask"></i><span>{{ T.demo_banner }}</span>{% if demo_back %}<a href="/demo/exit">{{ T.demo_back }}</a>{% else %}<a href="/register?lang={{ lang }}">{{ T.demo_reg }}</a>{% endif %}{% if demo_tg %}<a class="demo-ask" href="https://t.me/{{ demo_tg }}" target="_blank" rel="noopener"><i class="fa-brands fa-telegram"></i> {{ T.demo_tg }}</a>{% endif %}</div>{% endif %}
   {% if sub_banner %}{% if sub_banner.link %}<a class="sub-banner{% if sub_banner.ro %} ro{% endif %}" href="/subscription"><i class="fa-solid fa-credit-card"></i><span>{{ sub_banner.text }}</span><i class="fa-solid fa-chevron-right"></i></a>{% else %}<div class="sub-banner{% if sub_banner.ro %} ro{% endif %}"><i class="fa-solid fa-circle-info"></i><span>{{ sub_banner.text }}</span></div>{% endif %}{% endif %}
-  {% if tips_show %}<div class="tp-bn" id="tpBanner" role="button" tabindex="0" onclick="tipsOpen()" onkeydown="if (event.key === 'Enter') tipsOpen()">
+  {% if tips_show and guide %}<div class="tp-bn tg-bn" id="tpBanner" role="button" tabindex="0" onclick="tipsOpen()" onkeydown="if (event.key === 'Enter') tipsOpen()">
+    <span class="tp-bn-ic"><i class="fa-solid fa-hand"></i></span>
+    <span class="tp-bn-t"><b>{{ T.guide_hello }}</b><small id="tgCount">{{ T.guide_count.replace('{n}', guide_done|string).replace('{t}', guide|length|string) }}</small>
+      <span class="tg-bar"><i id="tgBar" style="width:{{ (guide_done * 100 / guide|length)|round|int }}%"></i></span></span>
+    <a class="tg-video" href="{{ guide_video }}" target="_blank" rel="noopener" onclick="event.stopPropagation()"><i class="fa-solid fa-play"></i> {{ T.guide_video }}</a>
+    <button type="button" class="tp-bn-x" onclick="event.stopPropagation(); tipsDone()" aria-label="{{ T.close }}"><i class="fa-solid fa-xmark"></i></button>
+  </div>{% elif tips_show %}<div class="tp-bn" id="tpBanner" role="button" tabindex="0" onclick="tipsOpen()" onkeydown="if (event.key === 'Enter') tipsOpen()">
     <span class="tp-bn-ic"><i class="fa-solid fa-lightbulb"></i></span>
     <span class="tp-bn-t"><b>{{ T.tips_banner }}</b><small>{{ T.tips_banner_sub }}</small></span>
     <i class="fa-solid fa-chevron-right tp-bn-go"></i>
@@ -2776,6 +2906,15 @@ if ('serviceWorker' in navigator) {
     <div class="hw-sheet-grab"></div>
     <div class="tp-h"><b id="tpTitle">{{ T.tips_title }}</b><button type="button" class="hw-sheet-x" onclick="tipsClose()" aria-label="{{ T.close }}"><i class="fa-solid fa-xmark"></i></button></div>
     <div class="tp-list">
+      {% if guide %}
+      <a class="tg-video tg-wide" href="{{ guide_video }}" target="_blank" rel="noopener"><i class="fa-solid fa-play"></i> {{ T.guide_video }}</a>
+      {% for st in guide %}
+      <div class="tp-st tp-link{% if st.done %} tg-done{% endif %}" data-g="{{ st.key }}" role="button" tabindex="0" onclick="tipsGo('{{ st.tab }}')"><span class="tp-n">{{ loop.index }}</span>
+        <span class="tp-tx"><b>{{ T['guide_' ~ st.key ~ '_t'] }}</b><small>{{ T['guide_' ~ st.key ~ '_d'] }}</small></span>
+        <span class="tp-go"><i class="fa-solid fa-chevron-right"></i></span>
+      </div>
+      {% endfor %}
+      {% else %}
       {% set tp_steps = [('myshop', 'fa-store', 's1')] %}
       {% if warehouse_enabled %}{% set tp_steps = tp_steps + [('warehouse', 'fa-boxes-stacked', 's2')] %}{% endif %}
       {% set tp_steps = tp_steps + [('add', 'fa-plus', 's3'), ('', 'fa-paper-plane', 's4'), ('home' if home_on else '', 'fa-house', 's5')] %}
@@ -2785,6 +2924,7 @@ if ('serviceWorker' in navigator) {
         {% if tab %}<span class="tp-go"><i class="fa-solid fa-chevron-right"></i></span>{% endif %}
       </div>
       {% endfor %}
+      {% endif %}
     </div>
     <div class="tp-help">
       <a class="tp-lnk tg" href="https://t.me/{{ tips_tg }}" target="_blank" rel="noopener"><i class="fa-brands fa-telegram"></i><span>{{ T.tips_ask }}<small>@{{ tips_tg }}</small></span></a>
@@ -3052,11 +3192,11 @@ if ('serviceWorker' in navigator) {
         <div class="row2" style="margin-bottom:-10px;">
           <div class="field">
             <label style="font-size:11px;">{{ T.debt_installment_amount }}</label>
-            <input id="debt_installment_amount" type="number" placeholder="100000">
+            <input id="debt_installment_amount" type="number" placeholder="100000" oninput="debtTermClear()">
           </div>
           <div class="field">
             <label style="font-size:11px;">{{ T.debt_interval_days }}</label>
-            <input id="debt_interval_days" type="number" placeholder="14">
+            <input id="debt_interval_days" type="number" placeholder="14" oninput="debtTermClear()">
           </div>
         </div>
         <div class="af-sub" style="margin-top:14px;">{{ T.debt_term_label }}</div>
@@ -3075,7 +3215,7 @@ if ('serviceWorker' in navigator) {
 
     <div class="af-bar">
       <div class="af-bar-total" onclick="openReceiptSheet()" role="button" tabindex="0"><span id="barCount">{{ T.field_total }}</span><b id="totalCost">0</b></div>
-      {% if steps_on %}<button type="button" class="st-back" onclick="stSet(stCur() - 1)" aria-label="{{ T.st_back }}"><i class="fa-solid fa-chevron-left"></i></button>
+      {% if steps_on %}<button type="button" class="st-back" onclick="stSet(stCur() - 1)" aria-label="{{ T.steps_back }}"><i class="fa-solid fa-chevron-left"></i></button>
       <button type="button" class="st-next" onclick="stNext()">{{ T.st_next }} <i class="fa-solid fa-chevron-right"></i></button>{% endif %}
       <button class="af-save" onclick="submitCar()"><i class="fa-solid fa-check"></i> {{ T.btn_save }}<kbd class="af-kbd">{{ T.kbd_save }}</kbd></button>
     </div>
@@ -3134,7 +3274,10 @@ if ('serviceWorker' in navigator) {
       </div>
       <div id="svSend"></div>
       <button type="button" class="sv-next" id="svNext" onclick="closeSaved(true)">+ {{ T.sv_next_car }}</button>
-      {% if receipt_print %}<button type="button" class="sv-print" id="svPrint" hidden onclick="printReceipt(SAVED.printId, this)"><i class="fa-solid fa-print"></i> {{ T.rp_btn }}</button>{% endif %}
+      {% if receipt_print or car_sticker %}<div class="sv-prints">
+        {% if receipt_print %}<button type="button" class="sv-print" id="svPrint" hidden onclick="printReceipt(SAVED.printId, this)"><i class="fa-solid fa-print"></i> {{ T.rp_btn }}</button>{% endif %}
+        {% if car_sticker %}<button type="button" class="sv-print" id="svSticker" hidden onclick="printReceipt(SAVED.printId, this, 'sticker')"><i class="fa-solid fa-droplet"></i> {{ T.st_btn }}</button>{% endif %}
+      </div>{% endif %}
       <button type="button" class="sv-more" id="svMore" hidden onclick="toggleSavedDetails()"><span>{{ T.sv_details }}</span> <i class="fa-solid fa-chevron-down"></i></button>
       <div class="sv-card" id="svCard"></div>
       <div class="sv-row">
@@ -3187,7 +3330,7 @@ if ('serviceWorker' in navigator) {
   <div id="view-queue" style="display:none;">
     <div class="pr-head"><h2>{{ T.q_title }}</h2><div class="pr-hint">{{ T.q_hint }}</div></div>
     <div class="q-add">
-      <div class="plate-wrap"><input id="qPlate" placeholder="01A123BC" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="{{ T.q_plate_ph }}" oninput="this.value = this.value.toUpperCase(); qErr('')" onkeydown="if (event.key === 'Enter') qAdd()"></div>
+      <div class="plate-wrap"><input id="qPlate" placeholder="01A123BC" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="{{ T.q_plate_ph }}" oninput="plateInputFix(this); qErr('')" onkeydown="if (event.key === 'Enter') qAdd()"></div>
       <div class="pr-chips" id="qChips"></div>
       <input id="qWhat" class="q-what" maxlength="80" placeholder="{{ T.q_what_ph }}" aria-label="{{ T.q_what_ph }}" onkeydown="if (event.key === 'Enter') qAdd()">
       <div class="ds-err" id="qErr"></div>
@@ -3477,7 +3620,7 @@ if ('serviceWorker' in navigator) {
       <p style="margin-top:0;">{{ T.export_p1 }}</p>
       <p class="hint-text">{{ T.export_p2 }}</p>
       <button class="submit" onclick="obDownload('/api/export')">{{ T.export_btn }}</button>
-      <button class="submit" style="background:#1a7a3d; margin-top:8px;" onclick="obDownload('/api/export_excel')">{{ T.export_excel_btn }}</button>
+      <button class="submit" style="background:#1a7a3d; color:#fff; margin-top:8px;" onclick="obDownload('/api/export_excel')">{{ T.export_excel_btn }}</button>
       <p class="hint-text">{{ T.export_excel_hint }}</p>
     </div>
   </div>
@@ -3705,8 +3848,8 @@ if ('serviceWorker' in navigator) {
       <div class="card" style="margin-top:14px;">
         <div class="wh-toolbar">
           <div class="wh-search"><i class="fa-solid fa-magnifying-glass"></i><input id="whSearch" placeholder="{{ T.whs_search }}" oninput="renderProductCards()" autocomplete="off"></div>
-          <button class="wh-tbtn wh-tbtn-primary" onclick="openAddProductModal()"><i class="fa-solid fa-plus"></i> {{ T.whs_add_short }}</button>
-          <button class="wh-tbtn" title="{{ T.imp_title }}" onclick="openImportModal()"><i class="fa-solid fa-file-excel" style="color:#15803D;"></i> Excel</button>
+          {% if wh_v2 %}<button class="wh-tbtn wh-tbtn-primary" onclick="openAddProductModal()"><i class="fa-solid fa-plus"></i> {{ T.whs_add_short }}</button>
+          <button class="wh-tbtn" title="{{ T.imp_title }}" onclick="openImportModal()"><i class="fa-solid fa-file-excel" style="color:#15803D;"></i> Excel</button>{% endif %}
         </div>
         <div class="brand-chips" id="whCatChips"></div>
         <div id="whCards"></div>
@@ -3723,16 +3866,17 @@ if ('serviceWorker' in navigator) {
     </div>
 
     <div id="whNetworkView" style="display:none;">
-      <div class="card">
-        <label style="font-size:15px; color:var(--text); font-weight:600; display:block; margin-bottom:4px;">{{ T.whn_title }}</label>
-        <div class="hint-text" style="margin-bottom:12px;">{{ T.whn_hint }}</div>
-        <div class="net-actions">
-          <button class="wh-tbtn wh-tbtn-primary" onclick="openShipModal()"><i class="fa-solid fa-truck"></i> {{ T.shp_title }}</button>
-          <button class="wh-tbtn" onclick="openCatalogModal()"><i class="fa-solid fa-copy"></i> {{ T.cat_title }}</button>
-          <button class="wh-tbtn" onclick="openTransferModal({})"><i class="fa-solid fa-right-left"></i> {{ T.whn_transfer_one }}</button>
-        </div>
-        <div id="whNetMatrix">{{ T.stats_loading }}</div>
-      </div>
+      <div id="mvCards"><div class="card">{{ T.stats_loading }}</div></div>
+      <button class="wh-tbtn wh-tbtn-wide mv-other" onclick="openShipModal()"><i class="fa-solid fa-right-left"></i> {{ T.mv_other }}</button>
+      <div id="mvWay"></div>
+      <details class="card wh-more mv-all" id="mvAll">
+        <summary>{{ T.mv_all }}<i class="fa-solid fa-chevron-down"></i></summary>
+        <div class="hint-text" style="margin-bottom:10px;">{{ T.mv_all_hint }}</div>
+        <div class="wh-search"><i class="fa-solid fa-magnifying-glass"></i><input id="mvSearch" placeholder="{{ T.whs_search }}" oninput="mvTable(true)" autocomplete="off"></div>
+        <div class="brand-chips" id="mvChips" style="margin-top:10px;"></div>
+        <div id="whNetMatrix"></div>
+      </details>
+      <button class="wh-tbtn wh-tbtn-wide" onclick="openCatalogModal()"><i class="fa-solid fa-copy"></i> {{ T.cat_title }}</button>
     </div>
 
     <div id="whBranchesView" style="display:none;">
@@ -3874,7 +4018,7 @@ if ('serviceWorker' in navigator) {
           <h3 style="text-align:center; margin-top:0;">{{ T.whs_purchase_list }}</h3>
           <div class="hint-text" style="margin-bottom:10px;">{{ T.whs_purchase_hint }}</div>
           <div id="purchaseListBody"></div>
-          <button class="submit" onclick="sendPurchaseList('tg')" style="background:#2AABEE;"><i class="fa-brands fa-telegram"></i> {{ T.whs_send_tg }}</button>
+          <button class="submit" onclick="sendPurchaseList('tg')" style="background:#2AABEE; color:#fff;"><i class="fa-brands fa-telegram"></i> {{ T.whs_send_tg }}</button>
           <button class="submit" onclick="sendPurchaseList('copy')" style="background:var(--border); color:var(--text);"><i class="fa-regular fa-copy"></i> {{ T.whs_copy }}</button>
           {% if not is_branch and not is_employee %}<button class="submit" id="plOrderBtn" onclick="purchaseToOrder()" style="background:#DBEAFE; color:#0F52BA; display:none;"><i class="fa-solid fa-truck-ramp-box"></i> {{ T.ord_from_purchase }}</button>{% endif %}
           <button class="close-btn" onclick="closeWhModal('purchaseListModal')">{{ T.modal_close }}</button>
@@ -3925,6 +4069,11 @@ if ('serviceWorker' in navigator) {
               <input id="sup_note" maxlength="300">
             </div>
           </div>
+          {% if supplier_v2 %}<div class="field">
+            <label>{{ T.sv_cur }}</label>
+            <select id="sup_debt_currency"><option value="USD">{{ T.sp_cur_usd }}</option><option value="UZS">{{ T.sp_cur_uzs }}</option></select>
+            <div class="hint-text" style="margin-top:4px;">{{ T.sv_cur_hint }}</div>
+          </div>{% endif %}
           <div id="supTgBlock" class="sup-tg" style="display:none;"></div>
           <button class="submit" onclick="saveSupplier()">{{ T.sup_save }}</button>
           <button class="submit" id="supDeleteBtn" onclick="deleteSupplierBtn()" style="background:#FEE2E2; color:#B91C1C;">{{ T.sup_delete }}</button>
@@ -3984,31 +4133,6 @@ if ('serviceWorker' in navigator) {
         </div>
       </div>
       {% endif %}
-      <div class="modal-overlay" id="transferModal">
-        <div class="modal modal-wide" style="text-align:left;">
-          <h3 style="text-align:center; margin-top:0;">{{ T.whn_transfer }}</h3>
-          <div class="row2">
-            <div class="field">
-              <label>{{ T.whn_from }}</label>
-              <select id="tr_from" onchange="onTransferFromChanged()"></select>
-            </div>
-            <div class="field">
-              <label>{{ T.whn_to }}</label>
-              <select id="tr_to"></select>
-            </div>
-          </div>
-          <div class="field">
-            <label>{{ T.whn_product }}</label>
-            <select id="tr_product" onchange="onTransferProductChanged()"></select>
-            <div class="hint-text" id="tr_available"></div>
-          </div>
-          <div class="field">
-            <label>{{ T.whn_qty }}</label>
-            <input id="tr_qty" type="number" step="0.5" min="0">
-          </div>
-          <button class="submit" onclick="submitTransfer()">{{ T.whn_send }}</button>
-          <button class="close-btn" onclick="closeWhModal('transferModal')">{{ T.modal_close }}</button>
-        </div>
       </div>
       <div class="modal-overlay" id="editProductModal">
         <div class="modal modal-wide" style="text-align:left;">
@@ -4036,6 +4160,7 @@ if ('serviceWorker' in navigator) {
               <input id="ep_sell_usd" type="number" step="0.01" placeholder="$" oninput="onUsdFieldEdited('ep_sell_usd', 'ep_sell')">
             </div>
           </div>
+          <div class="hint-text" id="ep_sell_lock" style="display:none; margin:-4px 0 10px;"><i class="fa-solid fa-lock"></i> {{ T.nc_locked }}</div>
           <div id="ep_cur_wrap">
             <div class="cur-switch" id="ep_cur"><button type="button" data-cur="UZS" class="on" onclick="curSet('ep', 'UZS')">{{ T.usd_cur_uzs }}</button><button type="button" data-cur="USD" onclick="curSet('ep', 'USD')">{{ T.usd_cur_usd }}</button></div>
             <div class="hint-text" id="ep_cur_hint" style="margin:-2px 0 8px;">{{ T.usd_cur_hint_uzs }}</div>
@@ -4069,15 +4194,16 @@ if ('serviceWorker' in navigator) {
       </div>
       <div class="modal-overlay" id="shipModal">
         <div class="modal modal-wide ship-modal" style="text-align:left;">
-          <h3 style="text-align:center; margin-top:0;">{{ T.shp_title }}</h3>
-          <div class="row2">
-            <div class="field"><label>{{ T.whn_from }}</label><select id="shp_from" onchange="loadShipPlan()"></select></div>
-            <div class="field"><label>{{ T.whn_to }}</label><select id="shp_to" onchange="loadShipPlan()"></select></div>
+          <div class="mv-h" style="margin-bottom:8px;"><b>{{ T.shp_title }}</b><button class="wh-tbtn wh-tbtn-sm" onclick="closeWhModal('shipModal')">{{ T.modal_close }}</button></div>
+          <div class="mv-route">
+            <div class="field"><label for="shp_from">{{ T.whn_from }}</label><select id="shp_from" onchange="shipRoute('from')"></select></div>
+            <button type="button" class="wh-tbtn" onclick="shipSwap()" aria-label="{{ T.mv_swap }}" title="{{ T.mv_swap }}"><i class="fa-solid fa-right-left"></i></button>
+            <div class="field"><label for="shp_to">{{ T.whn_to }}</label><select id="shp_to" onchange="shipRoute('to')"></select></div>
           </div>
           <div class="wh-toolbar" style="margin-bottom:8px;">
             <div class="wh-search"><i class="fa-solid fa-magnifying-glass"></i><input id="shp_search" placeholder="{{ T.whs_search }}" oninput="renderShipRows()" autocomplete="off"></div>
           </div>
-          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
+          <div class="ship-tools">
             <button class="wh-tbtn wh-tbtn-sm" onclick="shipAutofill()"><i class="fa-solid fa-wand-magic-sparkles"></i> {{ T.shp_autofill }}</button>
             <button class="wh-tbtn wh-tbtn-sm" onclick="shipClear()"><i class="fa-solid fa-eraser"></i> {{ T.shp_clear }}</button>
             <label class="wh-tbtn wh-tbtn-sm" style="display:inline-flex; align-items:center; gap:6px; margin:0; text-transform:none; letter-spacing:0; color:var(--text);"><input type="checkbox" id="shp_only_selected" onchange="renderShipRows()" style="width:auto; margin:0;"> {{ T.shp_only_selected }}</label>
@@ -4086,9 +4212,8 @@ if ('serviceWorker' in navigator) {
           <div id="shp_list" class="ship-list">{{ T.stats_loading }}</div>
           <div class="ship-foot">
             <span id="shp_summary"></span>
-            <button class="submit" style="width:auto; padding:10px 18px; margin:0;" onclick="submitShip()"><i class="fa-solid fa-truck"></i> {{ T.shp_send }}</button>
+            <button class="submit" style="margin:0;" onclick="submitShip()"><i class="fa-solid fa-truck"></i> <span id="shp_btn">{{ T.shp_send }}</span></button>
           </div>
-          <button class="close-btn" onclick="closeWhModal('shipModal')">{{ T.modal_close }}</button>
         </div>
       </div>
 
@@ -4162,9 +4287,9 @@ MODAL_AND_SCRIPT = """
     <div class="hint-text">{{ T.modal_hint }}</div>
     <img id="modalQr" alt="QR">
     <div class="link-text" id="modalLink"></div>
-    <a class="wa-btn" id="modalTg" href="#" target="_blank"><button class="submit" type="button" style="background:#2AABEE;">{{ T.modal_send_tg }}</button></a>
+    <a class="wa-btn" id="modalTg" href="#" target="_blank"><button class="submit" type="button" style="background:#2AABEE; color:#fff;">{{ T.modal_send_tg }}</button></a>
     <a class="wa-btn" id="modalWa" href="#" target="_blank"><button class="submit" type="button">{{ T.modal_send_wa }}</button></a>
-    <button class="submit" onclick="copyLink()" style="background:var(--border);">{{ T.modal_copy }}</button>
+    <button class="submit" onclick="copyLink()" style="background:var(--border); color:var(--text);">{{ T.modal_copy }}</button>
     <button class="close-btn" onclick="closeModal()">{{ T.modal_close }}</button>
   </div>
 </div>
@@ -4223,12 +4348,12 @@ MODAL_AND_SCRIPT = """
     <div class="field">
       <label style="font-size:15px; color:var(--text); font-weight:600;">{{ T.section_fluids }}</label>
     </div>
-    <div id="svcFluidsList"></div>
+    <div id="svcFluidsList" class="svc-rows"></div>
 
     <div class="field" style="margin-top:10px;">
       <label style="font-size:15px; color:var(--text); font-weight:600;">{{ T.section_filters }}</label>
     </div>
-    <div id="svcFiltersList"></div>
+    <div id="svcFiltersList" class="svc-rows"></div>
 
     <div class="field" style="margin-top:10px;">
       <label style="font-size:15px; color:var(--text); font-weight:600;">{{ T.section_other }}</label>
@@ -4249,7 +4374,7 @@ MODAL_AND_SCRIPT = """
       <label style="font-size:15px; color:var(--text); font-weight:600;">{{ T.wh_other_stock_title }}</label>
     </div>
     <div id="svcOtherStockRows"></div>
-    <button type="button" class="submit" style="padding:8px; background:var(--border);" onclick="addOtherStockRow('svcOther')">{{ T.wh_add_row }}</button>
+    <button type="button" class="submit" style="padding:10px; background:var(--border); color:var(--text); font-size:14px;" onclick="addOtherStockRow('svcOther')">{{ T.wh_add_row }}</button>
     {% endif %}
     <div class="hint-text" id="svcKeepNote" style="display:none; margin-top:10px;"></div>
 
@@ -4273,13 +4398,14 @@ MODAL_AND_SCRIPT = """
       <div class="row2">
         <div class="field">
           <label style="font-size:11px;"><i class="fa-solid fa-money-bill"></i> {{ T.payment_cash }}</label>
-          <input id="svc_pay_cash" type="number" placeholder="0" oninput="onSvcPayCashInput()">
+          <input id="svc_pay_cash" type="number" placeholder="0" oninput="onSvcPayInput('svc_pay_cash', 'svc_pay_card')">
         </div>
         <div class="field">
           <label style="font-size:11px;"><i class="fa-solid fa-credit-card"></i> {{ T.payment_card }}</label>
-          <input id="svc_pay_card" type="number" placeholder="0" oninput="onSvcPayCardInput()">
+          <input id="svc_pay_card" type="number" placeholder="0" oninput="onSvcPayInput('svc_pay_card', 'svc_pay_cash')">
         </div>
       </div>
+      <div class="hint-text" id="svcDebtNote" style="display:none; margin-top:-6px; color:var(--danger); font-weight:700;"></div>
     </div>
 
     <div class="field" style="margin-top:10px;">
@@ -4307,6 +4433,8 @@ const LANG = {{ lang|tojson }};
 const WAREHOUSE_ENABLED = {{ warehouse_enabled|tojson }};
 const STORE_ENABLED = {{ store_enabled|tojson }};
 const FREQ_IN_SEARCH = {{ freq_in_search|tojson }};
+const SUP_V2 = {{ supplier_v2|tojson }};  // расчёты с фирмой: возврат, график, долг в $ (supplier_ui.py)
+const SUP_LOOK = {{ supplier_look|tojson }};  // карточка фирмы в стиле остальных разделов
 const STOCK_VALUES = {{ stock_values|tojson }};  // суммы склада по местам + остатки поставщика (бета-переключатель)
 const RECEIPT_PRINT = {{ receipt_print|tojson }};
 const BONUS_ON = {{ bonus_items|tojson }};  // бонус клиенту товаром со склада (бета-переключатель)  // печать чека на принтер 80 мм (бета-переключатель)  // частые товары — внутри поиска (бета-переключатель)
@@ -4386,14 +4514,15 @@ function obUpdate(token, fn) {
 }
 async function obSync(manual) {
   if (OBS.busy) return;
-  // другая вкладка уже отправляет — не мешаем (номер отправки всё равно защищает от дубля)
-  try {
-    const lk = Number(localStorage.getItem(OB_KEY + '_lock') || 0);
-    if (Date.now() - lk < 30000 && !manual) return;
-    localStorage.setItem(OB_KEY + '_lock', String(Date.now()));
-  } catch (e) {}
   const todo = obList().filter(x => x.status === 'wait' || (manual && x.status === 'error'));
   if (!todo.length) { obRender(); return; }
+  // другая вкладка уже отправляет — не мешаем (номер отправки всё равно защищает
+  // от дубля), но проверяем позже ещё раз: та вкладка могла закрыться
+  try {
+    const lk = Number(localStorage.getItem(OB_KEY + '_lock') || 0);
+    if (Date.now() - lk < 30000 && !manual) { obSchedule(); return; }
+    localStorage.setItem(OB_KEY + '_lock', String(Date.now()));
+  } catch (e) {}
   OBS.busy = true;
   obRender();
   let sent = 0, stopped = false;
@@ -4405,7 +4534,9 @@ async function obSync(manual) {
       try { data = await res.json(); } catch (e) { data = null; }
     } catch (e) { stopped = true; break; }  // связи всё ещё нет — попробуем позже
     try { localStorage.setItem(OB_KEY + '_lock', String(Date.now())); } catch (e) {}
-    if (res.status === 402 || res.status >= 500 || !data) { stopped = true; break; }  // подписка / сервер занят — позже
+    // подписка, сервер занят, «слишком часто», такой же запрос ещё выполняется — попробуем позже
+    if (res.status === 402 || res.status === 429 || res.status >= 500 || !data
+        || (res.status === 409 && !data.wrong_owner)) { stopped = true; break; }
     if (data.ok) { obUpdate(it.token, () => null); sent++; continue; }
     obUpdate(it.token, x => Object.assign(x, { status: 'error', error: String(data.error || res.status).slice(0, 300) }));
   }
@@ -4456,6 +4587,12 @@ function obWarnHtml() {
   const n = obList().length;
   return n ? `<div class="ob-warn"><i class="fa-solid fa-mobile-screen-button"></i> ${escapeHtml(T.off_dc_warn.replace('{n}', n))}</div>` : '';
 }
+// выход из аккаунта, когда в телефоне лежат неотправленные замены: предупреждаем
+document.addEventListener('click', e => {
+  const a = e.target && e.target.closest ? e.target.closest('a[href="/logout"]') : null;
+  const n = a ? obList().length : 0;
+  if (n && !confirm(T.off_logout_warn.replace('{n}', n))) e.preventDefault();
+}, true);
 window.addEventListener('online', () => setTimeout(() => obSync(false), 1500));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) obSync(false); });
 window.addEventListener('storage', e => { if (e.key === OB_KEY) obRender(); });
@@ -4541,8 +4678,17 @@ let openHistoryRow = null;
 let historyDataCache = {};  // { plate: [entry, entry, ...] } — чтобы кнопки не тащили сырые данные записи (с заметками, апострофами и т.п.) прямо в HTML-атрибут onclick, а брали их отсюда по id
 
 let CURRENT_TAB = {{ ('home' if home_on else 'add')|tojson }};
+// Человек что-то набрал в открытом разделе и ещё не сохранил: такой раздел сам
+// не перезагружаем, иначе набранное пропадёт (ушёл в карты за адресом — вернулся).
+const OB_DIRTY = {};
+document.addEventListener('input', e => {
+  const t = e.target, v = t && t.closest ? t.closest('[id^="view-"]') : null;
+  if (v && t.type !== 'search' && !/search|filter/i.test(t.id || '')) OB_DIRTY[v.id] = true;
+}, true);
+window.obClean = () => { delete OB_DIRTY['view-' + CURRENT_TAB]; };  // запись сохранена
 function showTab(t, keepScroll) {
   CURRENT_TAB = t;
+  delete OB_DIRTY['view-' + t];
   const homeView = document.getElementById('view-home');
   if (homeView) homeView.style.display = t === 'home' ? 'block' : 'none';
   if (t === 'home') loadHome();
@@ -4584,7 +4730,7 @@ function showTab(t, keepScroll) {
   if (t === 'queue') qOpen();
   const saleView = document.getElementById('view-sale');
   if (saleView) saleView.style.display = t === 'sale' ? 'block' : 'none';
-  if (t === 'sale') { wsRender(); if (!ITEM_CATALOG_OK) loadItemCatalog().then(() => wsRender()); }
+  if (t === 'sale') { wsEnter(); if (!ITEM_CATALOG_OK) loadItemCatalog().then(() => wsRender()); }
   const priceView = document.getElementById('view-price');
   if (priceView) priceView.style.display = t === 'price' ? 'block' : 'none';
   if (t === 'price') prOpen();
@@ -4667,6 +4813,20 @@ function tipsOpen() {
   if (!sh) return;
   sh.classList.add('open');
   document.getElementById('tpBg').classList.add('open');
+  guideRefresh();
+}
+// галочки чек-листа — по свежим данным, без перезагрузки страницы
+function guideRefresh() {
+  const rows = document.querySelectorAll('#tpSheet [data-g]');
+  if (!rows.length) return;
+  fetch('/api/start_guide').then(r => r.json()).then(d => {
+    if (!d.ok) return;
+    const n = d.steps.filter(s => s.done).length;
+    d.steps.forEach(s => { const el = document.querySelector('#tpSheet [data-g="' + s.key + '"]'); if (el) el.classList.toggle('tg-done', s.done); });
+    const c = document.getElementById('tgCount'), b = document.getElementById('tgBar');
+    if (c) c.textContent = T.guide_count.replace('{n}', n).replace('{t}', d.steps.length);
+    if (b) b.style.width = Math.round(n * 100 / d.steps.length) + '%';
+  }).catch(() => {});
 }
 function tipsClose() {
   const sh = document.getElementById('tpSheet');
@@ -4724,7 +4884,7 @@ function hwNum(v, cls) {
 }
 function hwSub(text, cls) { return `<span class="hw-ts${cls ? ' ' + cls : ''}">${escapeHtml(text)}</span>`; }
 function hwChips(d) {
-  return `<span class="hw-nr"><span class="hw-chip new"><i></i>${escapeHtml(T.hw_new)} <b>${d.new || 0}</b></span><span class="hw-chip ret"><i></i>${escapeHtml(T.hw_ret)} <b>${d.returning || 0}</b></span></span>`;
+  return `<span class="hw-nr"><span class="hw-chip new"><i></i>${escapeHtml(T.hw_new)} <b>${d.new || 0}</b></span><span class="hw-chip ret"><i></i>${escapeHtml(T.hw_ret)} <b>${d.returning || 0}</b></span>${d.sales ? `<span class="hw-chip"><i></i>${escapeHtml(T.hw_sales)} <b>${d.sales}</b></span>` : ''}</span>`;
 }
 function hwBody(id, d) {
   if (d === undefined) return '<span class="hw-shim"></span><span class="hw-shim s"></span>';
@@ -4819,7 +4979,7 @@ function hwBody(id, d) {
     case 'recent': {
       const rows = (d.rows || []).map((r, i) => `
         <span class="hm-li"><span class="hm-ic-s ${['hm-sblue', 'hm-sorange', 'hm-spurple', 'hm-sgreen'][i % 4]}"><i class="fa-solid fa-car"></i></span>
-          <span class="hm-rt"><b>${escapeHtml(r.plate)}${r.car ? ' · ' + escapeHtml(r.car) : ''}</b><small>${escapeHtml(hmTime(r.at))} · ${escapeHtml(String(r.at || '').slice(0, 10))}</small></span>
+          <span class="hm-rt"><b>${escapeHtml(r.plate)}${r.car ? ' · ' + escapeHtml(r.car) : ''}</b><small>${escapeHtml(hmTime(r.at))} · ${escapeHtml(debtDate(r.at))}</small></span>
           ${r.cost !== undefined ? `<span class="hm-cost">${fmtNum(r.cost)}</span>` : ''}</span>`).join('');
       return `<span class="hw-recent">${rows || `<span class="hm-empty">${escapeHtml(T.home_none)}</span>`}</span>`;
     }
@@ -4863,7 +5023,15 @@ function hwRender() {
   if (!grid) return;
   hwInitGrid();
   grid.innerHTML = HW.layout.map(hwTile).join('') || `<button type="button" class="hw-empty" onclick="hwEdit(true); hwOpenAdd()"><i class="fa-solid fa-plus"></i> ${escapeHtml(T.hw_add_title)}</button>`;
+  hwFill(grid);
   hwCount(grid);
+}
+// на телефоне плитки стоят по две: если последней не хватило пары, она
+// занимает всю ширину — без пустого места справа
+function hwFill(grid) {
+  const half = Array.prototype.filter.call(grid.querySelectorAll('.hw-tile[data-w]'),
+    t => !t.classList.contains('hw-full') && !t.classList.contains('hw-w2'));
+  half.forEach((t, i) => t.classList.toggle('hw-alone', half.length % 2 === 1 && i === half.length - 1));
 }
 function hwCount(root) {
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -4884,11 +5052,17 @@ async function loadHome() {
   hmSet('hmDate', escapeHtml(hmDate()));
   const seq = ++HW.seq;
   let d;
-  try { d = await (await fetch('/api/home')).json(); } catch (e) { return; }
-  if (seq !== HW.seq || !d || !d.ok) return;
+  try { d = await (await fetch('/api/home')).json(); } catch (e) { d = null; }
+  if (seq !== HW.seq) return;
+  if (!d || !d.ok) { if (!HW.loaded) hwFail(); return; }
   HW.emp = !!d.employee; HW.avail = d.available || []; HW.data = d.data || {}; HW.loaded = true;
   if (!HW.drag) { HW.layout = d.layout || []; hwRender(); }
 }
+function hwFail() {
+  const grid = document.getElementById('hwGrid');
+  if (grid) grid.innerHTML = `<div class="hw-full pr-empty" style="grid-column:1 / -1;">${escapeHtml(T.dc_err_net)}<br><button type="button" class="badge active" style="margin-top:12px;" onclick="loadHome()">${escapeHtml(T.off_retry)}</button></div>`;
+}
+window.addEventListener('online', () => { if (CURRENT_TAB === 'home' && !HW.loaded) loadHome(); });
 function hwEdit(on) {
   HW.edit = !!on;
   const v = document.getElementById('view-home');
@@ -5036,6 +5210,7 @@ function hwRelease() {
   d.tile.style.transform = '';
   HW.suppress = Date.now() + 400;
   HW.layout = Array.prototype.slice.call(document.querySelectorAll('#hwGrid .hw-tile[data-w]')).map(t => t.dataset.w);
+  hwFill(document.getElementById('hwGrid'));
   hwSave();
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && HW.edit) hwEdit(false); });
@@ -5083,6 +5258,8 @@ document.addEventListener('DOMContentLoaded', () => {
   if (!document.getElementById('view-home')) return;
   const q = new URLSearchParams(location.search).get('tab');
   if (q && q !== 'home') return;
+  // «Внести замену сейчас» с экрана «OilBook обновляется»
+  if (new URLSearchParams(location.search).has('copy')) { history.replaceState(null, '', '/'); showTab('add', true); return; }
   // без интернета «Главной» нечего показать — сразу форма замены (она работает офлайн)
   if (navigator.onLine === false) { showTab('add', true); return; }
   showTab('home', true);
@@ -5307,7 +5484,7 @@ async function renderTeamEmp(focusPay) {
   const posDef = (d.settings.positions || {})[e.position || 'master'] || 0;
   const hist = (d.ops || []).map(o => `<div class="tm-hist ${o.status !== 'active' ? 'cancelled' : ''}">
       <div><b>${o.kind === 'payout' ? escapeHtml(T.team_k_payout) : escapeHtml(T.team_k_adjust)} · ${(o.kind === 'adjust' && o.amount > 0 ? '+' : (o.amount < 0 ? '−' : ''))}${escapeHtml(teamMoney(Math.abs(o.amount)))}</b>
-      <small>${escapeHtml(String(o.created_at || '').slice(0, 16))} · ${escapeHtml(teamMonthLabel(o.period))}${o.note ? ' · ' + escapeHtml(o.note) : ''}${o.status === 'removed' ? ' · ' + escapeHtml(T.team_removed) : ''}</small></div>
+      <small>${escapeHtml(cashDateTime(o.created_at))} · ${escapeHtml(teamMonthLabel(o.period))}${o.note ? ' · ' + escapeHtml(o.note) : ''}${o.status === 'removed' ? ' · ' + escapeHtml(T.team_removed) : ''}</small></div>
       ${o.status === 'active' ? `<button type="button" onclick="cancelTeamOp(${o.id})">${escapeHtml(T.cancel)}</button>` : ''}</div>`).join('');
   const posOpts = ['intern', 'master', 'senior', 'expert', 'cashier'].map(k => `<option value="${k}" ${k === (e.position || 'master') ? 'selected' : ''}>${escapeHtml(teamPos(k))}</option>`).join('');
   const v = (x) => (x === null || x === undefined || x === 0 || x === '') ? '' : x;
@@ -5483,13 +5660,13 @@ async function loadActionLog() {
   box.innerHTML = d.log.map(r => {
     const x = r.details || {};
     const what = { delete_service: T.alog_delete_service, edit_service: T.alog_edit_service, delete_car: T.alog_delete_car }[r.action] || r.action;
-    let info = [x.plate ? `<span class="pl-mini">${escapeHtml(x.plate)}</span>` : '', x.date ? escapeHtml(x.date) : ''].filter(Boolean).join(' · ');
+    let info = [x.plate ? `<span class="pl-mini">${escapeHtml(x.plate)}</span>` : '', x.date ? escapeHtml(debtDate(x.date)) : ''].filter(Boolean).join(' · ');
     if (r.action === 'delete_service') info += ` · ${sum(x.cost)} ${T.currency}`;
     if (r.action === 'edit_service' && x.before && x.after) info += ` · ${sum(x.before.cost)} → <b>${sum(x.after.cost)}</b> ${T.currency}`;
     const who = escapeHtml(r.actor || '—') + (r.is_employee ? ` <span class="staff-pill">${escapeHtml(T.alog_employee)}</span>` : '');
     return `<div class="staff-row" style="${r.action === 'edit_service' ? '' : 'border-left:3px solid #DC2626;'}">
       <div class="staff-who"><b>${escapeHtml(what)}</b><span class="hint-text">${info}</span>
-        <span class="hint-text">${escapeHtml(String(r.created_at || '').slice(0, 16))} · ${who}</span></div></div>`;
+        <span class="hint-text">${escapeHtml(cashDateTime(r.created_at))} · ${who}</span></div></div>`;
   }).join('');
 }
 async function loadStaff() {
@@ -5569,11 +5746,11 @@ function cashDateTime(d) {
 function cashParse(v) { const n = parseInt(String(v || '').replace(/[^0-9]/g, ''), 10); return isNaN(n) ? 0 : n; }
 function cashLines(c) {
   const rows = [];
-  if (c.services) rows.push(`<div class="cash-line"><span>${escapeHtml(staffFmt(T.cash_services_n, { n: c.services }))}${c.since ? ' · ' + escapeHtml(staffFmt(T.cash_since, { date: cashDate(c.since) })) : ''}</span><b></b></div>`);
+  if (c.services) rows.push(`<div class="cash-line"><span>${escapeHtml(stCars(c.cars, c.sales))}${c.since ? ' · ' + escapeHtml(staffFmt(T.cash_since, { date: cashDate(c.since) })) : ''}</span><b></b></div>`);
   if (c.services_cash) rows.push(`<div class="cash-line"><span>${escapeHtml(T.cash_from_services)}</span><b>${cashMoney(c.services_cash)}</b></div>`);
-  if (c.debt_cash) rows.push(`<div class="cash-line"><span>${escapeHtml(staffFmt(T.cash_from_debts, { n: c.debt_payments }))}</span><b>${cashMoney(c.debt_cash)}</b></div>`);
+  if (c.debt_cash || c.debt_card) rows.push(`<div class="cash-line"><span>${escapeHtml(staffFmt(T.cash_from_debts, { n: c.debt_payments }))}</span><b>${cashMoney(c.debt_cash)}</b></div>`);
   if (c.carry) rows.push(`<div class="cash-line"><span>${escapeHtml(T.cash_carry)}</span><b>${c.carry > 0 ? '' : '−'}${cashMoney(Math.abs(c.carry))}</b></div>`);
-  if (c.services_card) rows.push(`<div class="cash-line muted"><span>${escapeHtml(T.cash_card_info)}</span><b>${cashMoney(c.services_card)}</b></div>`);
+  if (c.services_card || c.debt_card) rows.push(`<div class="cash-line muted"><span>${escapeHtml(T.cash_card_info)}</span><b>${cashMoney((c.services_card || 0) + (c.debt_card || 0))}</b></div>`);
   return rows.length ? `<div class="cash-lines">${rows.join('')}</div>` : '';
 }
 function cashBalHtml(c) {
@@ -5811,7 +5988,7 @@ function renderShopReviews(s, rule) {
     <div style="padding:12px 0; border-top:1px solid var(--border);">
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">${rvStars(r.rating)}
         <b style="font-size:14px; color:var(--text);">${escapeHtml(r.author || T.prv_driver)}</b>
-        <span class="hint-text" style="margin:0;">${escapeHtml([r.car, r.date].filter(Boolean).join(' · '))}</span></div>
+        <span class="hint-text" style="margin:0;">${escapeHtml([r.car, debtDate(r.date)].filter(Boolean).join(' · '))}</span></div>
       ${r.tags.length ? `<div style="display:flex; gap:5px; flex-wrap:wrap; margin-top:6px;">${r.tags.map(t => `<span style="font-size:12px; font-weight:600; background:rgba(10,132,255,.08); color:var(--text); border-radius:9px; padding:3px 8px;">${escapeHtml(rvTag(t))}</span>`).join('')}</div>` : ''}
       ${r.comment ? `<div style="font-size:14px; line-height:1.45; color:var(--text); margin-top:6px;">${escapeHtml(r.comment)}</div>` : ''}
       ${r.reply
@@ -6155,7 +6332,7 @@ async function loadCourse() {
 // дольше минуты или страница восстановлена из кеша браузера (кнопка «назад»,
 // возврат в приложение), тихо перезагружаем открытый раздел — без прокрутки вверх.
 function refreshCurrentView() {
-  if (CURRENT_TAB === 'add') return;  // форму ввода не трогаем — там могут быть несохранённые данные
+  if (CURRENT_TAB === 'add' || OB_DIRTY['view-' + CURRENT_TAB]) return;  // не трогаем несохранённый ввод
   showTab(CURRENT_TAB, true);
   const vis = id => { const el = document.getElementById(id); return el && el.style.display !== 'none'; };
   if (CURRENT_TAB === 'warehouse') {
@@ -6164,6 +6341,15 @@ function refreshCurrentView() {
   }
   if (CURRENT_TAB === 'stats' && vis('statsBranchesView')) { loadNetworkCompare(); loadNetwork(); }
 }
+// наступил новый день, а экран открыт (компьютер на точке не выключают):
+// «сегодня» должно стать новым, а не показывать вчерашние цифры
+let OB_DAY = fmtDate(new Date());
+setInterval(() => {
+  const d = fmtDate(new Date());
+  if (d === OB_DAY) return;
+  OB_DAY = d;
+  if (!document.hidden) refreshCurrentView();
+}, 60 * 1000);
 let HIDDEN_AT = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { HIDDEN_AT = Date.now(); return; }
@@ -6224,9 +6410,11 @@ function closeMore() {
     const vis = [...gl.querySelectorAll('.more-item')].filter(el => !el.classList.contains('hidden-in-more') && getComputedStyle(el).display !== 'none');
     if (vis.length) vis[vis.length - 1].classList.add('last-vis');
   });
-  // закрытие свайпом вниз
+  // закрытие свайпом вниз — только за шапку: по самому списку палец лишь листает
   let startY = null;
-  sheet.addEventListener('touchstart', e => { startY = e.touches[0].clientY; }, { passive: true });
+  sheet.addEventListener('touchstart', e => {
+    startY = sheet.scrollTop <= 0 && e.target.closest('.more-grab, .more-head') ? e.touches[0].clientY : null;
+  }, { passive: true });
   sheet.addEventListener('touchend', e => {
     if (startY !== null && e.changedTouches[0].clientY - startY > 60) closeMore();
     startY = null;
@@ -6462,6 +6650,7 @@ const WHCTX = {
 
 async function loadWarehouse() {
   if (IS_EMPLOYEE) { if (STORE_ENABLED) loadStore(); return; }
+  WH.net = null;  // остатки могли поменяться: «Сеть» и перемещение возьмут свежие
   renderWarehouseCategoryOptions();
   let data = null;
   try { data = await (await fetch('/api/warehouse/overview')).json(); } catch (e) {}
@@ -6581,6 +6770,13 @@ function openWhValue(i) {
   if (l.kind === 'main') showWhSubTab('own');
   else if (l.kind === 'store') showWhSubTab('store');
   else { WH.branchId = l.id; showWhSubTab('branches'); }
+  whToGoods();
+}
+// на телефоне товары ниже экрана — сразу показываем их
+function whToGoods() {
+  const tabs = document.querySelector('#view-warehouse .subtabs'), bar = document.querySelector('.topbar');
+  const top = bar && getComputedStyle(bar).display !== 'none' ? bar.offsetHeight : 0;
+  if (tabs) window.scrollTo({ top: tabs.getBoundingClientRect().top + window.scrollY - top - 10, behavior: 'smooth' });
 }
 
 // ---- «Склад магазина» ----
@@ -6707,12 +6903,12 @@ function renderStoreCards() {
 }
 
 // ---- перенос основной склад → магазин ----
-function openStoreMove(onlyId) {
+function openStoreMove(onlyId) {  // id товара или список id: отметить только их
   const list = (WHCTX.own.products || []).filter(p => (p.main_qty || 0) > 0);
   if (!list.length) { showMsg(T.st_nothing_main, false); return; }
   ST.sel = {};
   list.forEach(p => {
-    const want = onlyId ? p.id === onlyId : (p.store_status !== 'ok' && (p.store_suggest || 0) > 0);
+    const want = Array.isArray(onlyId) ? onlyId.includes(p.id) : onlyId ? p.id === onlyId : (p.store_status !== 'ok' && (p.store_suggest || 0) > 0);
     const qty = p.store_suggest > 0 ? p.store_suggest : '';
     ST.sel[p.id] = { on: !!want, qty: want ? (qty || '') : qty };
   });
@@ -6720,7 +6916,7 @@ function openStoreMove(onlyId) {
   if (sr) sr.value = '';
   renderStoreMoveRows();
   document.getElementById('storeMoveModal').classList.add('open');
-  if (onlyId) setTimeout(() => { const el = document.getElementById('sm_q_' + onlyId); if (el) { el.focus(); el.select(); } }, 150);
+  if (onlyId && !Array.isArray(onlyId)) setTimeout(() => { const el = document.getElementById('sm_q_' + onlyId); if (el) { el.focus(); el.select(); } }, 150);
 }
 
 function renderStoreMoveRows() {
@@ -6815,7 +7011,7 @@ function renderWarehouseSummary(key) {
   if (!kpis) return;
   const s = ctx.summary;
   if (!s) { kpis.innerHTML = ''; return; }
-  const problems = (s.low_count || 0) + (s.out_count || 0);
+  const problems = (ctx.products || []).filter(p => p.status === 'out' || whLow(p)).length;
   const boxes = [];
   if (ctx.showCost) {
     const usdLine = (v, sign) => (USD_RATE > 0 && v != null) ? `<em class="wh-kpi-usd">≈ ${v < 0 ? '−' : (sign && v > 0 ? '+' : '')}${fmtUsdShort(Math.round(Math.abs(v) / USD_RATE))}</em>` : '';
@@ -6838,19 +7034,21 @@ function renderWarehouseSummary(key) {
 
   const att = whEl(key, 'Attention');
   const list = ctx.products;
-  const urgent = list.filter(p => p.status === 'out' || p.status === 'low')
-    .sort((a, b) => (a.stock_qty || 0) - (b.stock_qty || 0)).slice(0, 6);
+  // сначала то, что покупают: пустая полка у ходового товара важнее
+  const urgent = list.filter(p => p.status === 'out' || whLow(p))
+    .sort((a, b) => (b.per_day > 0) - (a.per_day > 0) || (a.stock_qty || 0) - (b.stock_qty || 0)).slice(0, 10);
   const dead = list.filter(p => p.dead)
     .sort((a, b) => (b.stock_qty * (b.purchase_price || 0)) - (a.stock_qty * (a.purchase_price || 0))).slice(0, 4);
   const noPrice = ctx.showCost && key === 'br' ? list.filter(p => p.purchase_price == null) : [];
   let html = '';
   if (urgent.length) {
-    html += `<div class="wh-att-title">${T.whs_att_urgent}</div>` + urgent.map(p => `
+    const rows = urgent.map(p => `
       <div class="wh-att">
         <i class="fa-solid fa-triangle-exclamation" style="color:${p.status === 'out' ? '#DC2626' : '#D97706'};"></i>
         <div class="wa-main"><b>${escapeHtml(p.name)}</b><span>${whStatusText(p)}</span></div>
         <button class="wh-tbtn wh-tbtn-sm" onclick="openRestockModal(${p.id}, ${escapeHtml(JSON.stringify(p.name))}, ${ctx.shopId || 'null'})">+ ${T.wh_restock_action}</button>
-      </div>`).join('');
+      </div>`);
+    html += `<div class="wh-att-title">${T.whs_att_urgent}</div>` + rows.slice(0, 3).join('') + whMore(T.sp_show_more + ' ' + (rows.length - 3), rows.slice(3).join(''));
   }
   if (noPrice.length) {
     html += `<div class="wh-att-title">${T.whb_att_no_price}</div>` + noPrice.slice(0, 6).map(p => `
@@ -6861,11 +7059,11 @@ function renderWarehouseSummary(key) {
       </div>`).join('');
   }
   if (dead.length) {
-    html += `<div class="wh-att-title">${T.whs_att_dead}</div>` + dead.map(p => `
+    html += whMore(`${T.whs_att_dead}: ${list.filter(p => p.dead).length}`, dead.map(p => `
       <div class="wh-att">
         <i class="fa-solid fa-hourglass-half" style="color:#94A3B8;"></i>
         <div class="wa-main"><b>${escapeHtml(p.name)}</b><span>${whQty(p.stock_qty)} ${whUnit(p.unit)}${ctx.showCost && p.purchase_price ? ` · ${T.whs_frozen} ${fmtShort(p.stock_qty * p.purchase_price)} ${T.currency}` : ''}</span></div>
-      </div>`).join('');
+      </div>`).join(''));
   }
   if (!html && list.length) html = `<div class="wh-att-title" style="color:#15803D;"><i class="fa-solid fa-circle-check"></i> ${T.whs_att_ok}</div>`;
   if (key === 'own' && ctx.showCost && s) {
@@ -6879,12 +7077,18 @@ function renderWarehouseSummary(key) {
   att.innerHTML = html;
 }
 
+// «мало» — только у товара, который покупают; остальное уже видно как «без продаж»
+function whLow(p) { return p.status === 'low' && !p.dead; }
+function whMore(title, rows) {
+  return rows ? `<details class="wh-more"><summary>${title}<i class="fa-solid fa-chevron-down"></i></summary>${rows}</details>` : '';
+}
+
 function whHealthHtml(list) {
   // инфографика «Здоровье склада»: доля товаров в норме / мало / нет / без продаж
   if (!list.length) return '';
   const out = list.filter(p => p.status === 'out').length;
-  const low = list.filter(p => p.status === 'low').length;
-  const dead = list.filter(p => p.status !== 'out' && p.status !== 'low' && p.dead).length;
+  const low = list.filter(whLow).length;
+  const dead = list.filter(p => p.status !== 'out' && p.dead).length;
   const ok = list.length - out - low - dead;
   const parts = [[ok, '#22C55E', T.ig_ok], [low, '#F59E0B', T.ig_low], [out, '#EF4444', T.ig_out], [dead, '#94A3B8', T.ig_dead]]
     .filter(x => x[0] > 0);
@@ -6929,6 +7133,7 @@ function setWhCat(key, k) {
   renderProductCards(key);
 }
 
+function whSt(p) { return p.status === 'low' && p.dead ? 'ok' : (p.status || 'ok'); }
 function renderProductCards(key) {
   key = key || 'own';
   const ctx = WHCTX[key];
@@ -6940,7 +7145,10 @@ function renderProductCards(key) {
   const list = all
     .filter(p => ctx.cat === 'all' || p.category === ctx.cat)
     .filter(p => !q || p.name.toLowerCase().includes(q))
-    .sort((a, b) => (rank[a.status] ?? 2) - (rank[b.status] ?? 2) || a.name.localeCompare(b.name));
+    .sort((a, b) => (rank[whSt(a)] ?? 2) - (rank[whSt(b)] ?? 2) || a.name.localeCompare(b.name));
+  // длинный склад — частями; новый поиск или тип начинает список сначала
+  const sig = ctx.cat + '|' + q;
+  if (ctx.sig !== sig) { ctx.sig = sig; ctx.shown = 30; }
   const maxStock = Math.max(1, ...all.map(p => p.stock_qty || 0));
 
   const btn = whEl(key, 'PurchaseBtn');
@@ -6954,15 +7162,16 @@ function renderProductCards(key) {
 
   const canTransfer = !IS_BRANCH && WH.hasBranches;
   const storeOwn = STORE_ENABLED && key === 'own';
-  box.innerHTML = list.map(p => {
-    const st = p.status || 'ok';
+  box.innerHTML = list.slice(0, ctx.shown).map(p => {
+    const st = whSt(p);
     const width = (p.days_left !== null && p.days_left !== undefined)
       ? Math.min(100, Math.max(3, p.days_left / 60 * 100))
       : Math.min(100, Math.max(3, (p.stock_qty || 0) / maxStock * 100));
     const color = st === 'out' ? '#DC2626' : st === 'low' ? '#F59E0B' : (p.dead ? '#CBD5E1' : '#22C55E');
     const missingPrice = key === 'br' && p.purchase_price == null;
     const price = [
-      p.sell_price ? `${fmtNum(p.sell_price)} ${T.currency}` : '',
+      PRICE_EDIT ? `<button type="button" class="nc-tap" title="${T.wh_sell_price}" onclick="ncTap('${key}', ${p.id})">${p.sell_price != null ? `${fmtNum(p.sell_price)} ${T.currency}` : T.wh_sell_price}<i class="fa-solid fa-pen"></i></button>`
+        : (p.sell_price ? `${fmtNum(p.sell_price)} ${T.currency}` : ''),
       ctx.showCost && p.purchase_price ? `${T.whs_buy} ${fmtNum(p.purchase_price)}${p.purchase_currency === 'USD' && p.purchase_usd_cents != null ? `<span class="usd-tag">${fmtUsdShort(p.purchase_usd_cents / 100)}</span>` : ''}` : '',
       ctx.showCost && p.margin_pct !== null && p.margin_pct !== undefined
         ? (p.margin_pct < 0 ? `<span style="color:#B91C1C; font-weight:700;">⚠️ ${p.margin_pct}% ${T.whs_below_cost}</span>` : `<span class="mg">+${p.margin_pct}%</span>`) : '',
@@ -6990,7 +7199,7 @@ function renderProductCards(key) {
           <div class="whc-actions">${actions}</div>
         </div>
       </div>`;
-  }).join('');
+  }).join('') + (list.length > ctx.shown ? `<button class="wh-tbtn wh-tbtn-wide" onclick="WHCTX['${key}'].shown += 60; renderProductCards('${key}')">${T.sp_show_more} (${list.length - ctx.shown})</button>` : '');
 }
 
 function openAddProductModal() {
@@ -7123,6 +7332,12 @@ async function loadSuppliers() {
     NAV_BADGES.suppliers = (d.totals && d.totals.overdue_count) || 0;
     renderNavBadges();
   }
+  if (!d.ok && !SUP.loaded) {  // ответа нет — «долг 0» показывать нельзя
+    const hero = document.getElementById('spHero'), el = document.getElementById('supList');
+    if (hero) hero.innerHTML = '';
+    if (el) el.innerHTML = `<div class="hint-text" style="text-align:center; padding:24px 12px;">${ordErr(d)}<br><button type="button" class="wh-tbtn" style="margin-top:12px;" onclick="loadSuppliers()">${T.off_retry}</button></div>`;
+    return;
+  }
   renderSuppliers();
 }
 
@@ -7181,13 +7396,13 @@ function renderSuppliers() {
   }
   const heroCard = hero && hero.querySelector('.sp-hero');
   if (heroCard && STOCK_VALUES && SUP.stockTotal > 0) {
-    heroCard.insertAdjacentHTML('beforeend', `<div class="sup-stk-h"><i class="fa-solid fa-boxes-stacked"></i> ${T.sps_hero_stock.replace('{sum}', fmtShort(SUP.stockTotal) + ' ' + T.currency)}${USD_RATE > 0 ? ' · ≈ ' + fmtUsdShort(Math.round(SUP.stockTotal / USD_RATE)) : ''}</div>`);
+    heroCard.insertAdjacentHTML('beforeend', SUP_LOOK ? `<div class="sup-stk-h"><span>${T.sv_stock}</span><b>${fmtShort(SUP.stockTotal)} ${T.currency}${USD_RATE > 0 ? ' · ' + fmtUsdShort(Math.round(SUP.stockTotal / USD_RATE)) : ''}</b></div>` : `<div class="sup-stk-h"><i class="fa-solid fa-boxes-stacked"></i> ${T.sps_hero_stock.replace('{sum}', fmtShort(SUP.stockTotal) + ' ' + T.currency)}${USD_RATE > 0 ? ' · ≈ ' + fmtUsdShort(Math.round(SUP.stockTotal / USD_RATE)) : ''}</div>`);
   }
   const list = SUP.list.slice().sort((a, b) => (b.overdue > 0) - (a.overdue > 0) || b.balance - a.balance || a.name.localeCompare(b.name));
   el.innerHTML = list.length ? list.map(s => {
     const st = supStatus(s);
-    const amt = s.balance ? `<b>${supShort(Math.abs(s.balance))}</b><span>${USD_RATE ? '≈ ' + fmtUsd(Math.abs(s.balance) / USD_RATE) : T.currency}</span>` : `<b>0</b><span>${T.currency}</span>`;
-    const stk = STOCK_VALUES && s.stock && s.stock.items ? `<span class="sup-stk"><i class="fa-solid fa-boxes-stacked"></i>${T.sps_list_stock.replace('{sum}', fmtShort(s.stock.value) + ' ' + T.currency)}${USD_RATE > 0 && s.stock.value ? ' · ≈ ' + fmtUsdShort(Math.round(s.stock.value / USD_RATE)) : ''}</span>` : '';
+    const amt = s.cur === 'USD' && s.cur_balance ? `<b>${fmtUsd(Math.abs(s.cur_balance))}</b><span>≈ ${supShort(Math.abs(s.balance))}</span>` : s.balance ? `<b>${supShort(Math.abs(s.balance))}</b><span>${USD_RATE ? '≈ ' + fmtUsd(Math.abs(s.balance) / USD_RATE) : T.currency}</span>` : `<b>0</b><span>${T.currency}</span>`;
+    const stk = STOCK_VALUES && s.stock && s.stock.items ? `<span class="sup-stk"><i class="fa-solid fa-boxes-stacked"></i>${T.sps_list_stock.replace('{sum}', fmtShort(s.stock.value) + ' ' + T.currency)}${USD_RATE > 0 && s.stock.value && !SUP_LOOK ? ' · ≈ ' + fmtUsdShort(Math.round(s.stock.value / USD_RATE)) : ''}</span>` : '';
     return `<div class="sp-row" onclick="openSupplierCard(${s.id})">
       <div class="sp-av ${st.c}">${escapeHtml(supInitials(s.name))}</div>
       <div class="sp-mid"><div class="sp-nm">${escapeHtml(s.name)}${s.tg_connected ? ' <i class="fa-brands fa-telegram" style="color:#229ED9; font-size:13px;"></i>' : ''}</div><span class="sp-chip ${st.c}">${st.t}</span>${stk}</div>
@@ -7234,13 +7449,14 @@ async function restoreSupplier(id) {
   openSupplierCard(id);
 }
 
-const SUP_FIELDS = ['name', 'phone', 'telegram', 'contact', 'delivery_days', 'note', 'pay_days'];
+const SUP_FIELDS = ['name', 'phone', 'telegram', 'contact', 'delivery_days', 'note', 'pay_days'].concat(SUP_V2 ? ['debt_currency'] : []);
 
 function openSupplierModal(id) {
   const s = id ? SUP.list.find(x => x.id === id) : null;
   SUP.editId = s ? s.id : null;
   document.getElementById('supModalTitle').textContent = s ? T.sup_edit : T.sup_add;
   SUP_FIELDS.forEach(k => { document.getElementById('sup_' + k).value = s && s[k] != null && s[k] !== '' ? (k === 'telegram' ? '@' + s[k] : s[k]) : ''; });
+  if (SUP_V2) document.getElementById('sup_debt_currency').value = s ? (s.debt_currency || 'UZS') : (USD_RATE ? 'USD' : 'UZS');
   document.getElementById('supDeleteBtn').style.display = s ? '' : 'none';
   renderSupTgBlock(s);
   document.getElementById('supplierModal').classList.add('open');
@@ -7369,6 +7585,7 @@ async function saveSupplierProducts() {
   });
   closeWhModal('supProductsModal');
   showMsg(T.sup_assign_saved, true);
+  if (SUP_V2 && d.opening && d.opening.amount > 0) SV.op = { id, ...d.opening };
   await loadSuppliers();
   if (ordDraftOpen() && ORD.cur.supplier_id === id) loadOrderSuggestion();
   // сразу показываем, сколько товара этого поставщика сейчас на складе
@@ -7641,7 +7858,7 @@ function orderText() {
 
 function renderOrderSend() {
   const s = ORD.cur.supplier || {};
-  const bot = s.tg_connected ? `<button class="submit" onclick="sendOrderBot()" style="background:#2AABEE;"><i class="fa-solid fa-robot"></i> ${T.ord_send_bot}</button>` : '';
+  const bot = s.tg_connected ? `<button class="submit" onclick="sendOrderBot()" style="background:#2AABEE; color:#fff;"><i class="fa-solid fa-robot"></i> ${T.ord_send_bot}</button>` : '';
   const invite = !s.tg_connected && s.id && SUP.botReady ? `
     <div class="sup-tg"><b>${T.sup_tg_title}</b><div class="hint-text">${T.ord_tg_connect_hint}</div>
       <button class="wh-tbtn wh-tbtn-primary" onclick="shareSupplierLink(${s.id}, 'tg')"><i class="fa-brands fa-telegram"></i> ${T.sup_tg_send_link}</button></div>` : '';
@@ -7649,8 +7866,8 @@ function renderOrderSend() {
     <div class="hint-text">${T.ord_send_hint}</div>
     <pre class="ord-text">${escapeHtml(orderText())}</pre>
     ${bot}
-    <button class="submit" onclick="sendOrderVia('tg')" style="${s.tg_connected ? 'background:var(--border); color:var(--text);' : 'background:#2AABEE;'}"><i class="fa-brands fa-telegram"></i> ${T.whs_send_tg}${s.telegram ? ' · @' + escapeHtml(s.telegram) : ''}</button>
-    ${s.phone ? `<button class="submit" onclick="sendOrderVia('wa')" style="background:#25D366;"><i class="fa-brands fa-whatsapp"></i> WhatsApp · ${escapeHtml(s.phone)}</button>` : ''}
+    <button class="submit" onclick="sendOrderVia('tg')" style="${s.tg_connected ? 'background:var(--border); color:var(--text);' : 'background:#2AABEE; color:#fff;'}"><i class="fa-brands fa-telegram"></i> ${T.whs_send_tg}${s.telegram ? ' · @' + escapeHtml(s.telegram) : ''}</button>
+    ${s.phone ? `<button class="submit" onclick="sendOrderVia('wa')" style="background:#16A34A; color:#fff;"><i class="fa-brands fa-whatsapp"></i> WhatsApp · ${escapeHtml(s.phone)}</button>` : ''}
     <button class="submit" onclick="sendOrderVia('copy')" style="background:var(--border); color:var(--text);"><i class="fa-regular fa-copy"></i> ${T.whs_copy}</button>
     <button class="submit" onclick="ORD.mode='view'; renderOrderModal();" style="background:#DBEAFE; color:#0F52BA;">${T.ord_done_btn}</button>
     ${invite}`;
@@ -7824,12 +8041,27 @@ async function keepAllOrder() {
   await postDistribute([]);
 }
 
-// из «Списка закупки» — сразу в новый заказ поставщику
-function purchaseToOrder() {
-  const first = (WH.purchaseItems || []).find(p => p.supplier_id);
-  closeWhModal('purchaseListModal');
-  showTab('suppliers');
-  openNewOrder(first ? first.supplier_id : null);
+// из «Списка закупки» — в заказ поставщику: берём то, что отмечено галочкой, с
+// количеством, которое исправил человек; у каждого поставщика — свой черновик
+async function purchaseToOrder() {
+  if (!WH_V2) {  // прежний «Склад»: открываем новый заказ, как раньше
+    const first = (WH.purchaseItems || []).find(p => p.supplier_id);
+    closeWhModal('purchaseListModal');
+    showTab('suppliers');
+    openNewOrder(first ? first.supplier_id : null);
+    return;
+  }
+  const lines = [], skipped = [];
+  (WH.purchaseItems || []).forEach(p => {
+    const on = document.getElementById('pl_on_' + p.id);
+    const qty = parseFloat((document.getElementById('pl_qty_' + p.id) || {}).value);
+    if (!on || !on.checked || !(qty > 0)) return;
+    const pid = 'pid' in p ? p.pid : p.id;
+    if (pid) lines.push({ product_id: pid, qty }); else skipped.push(p.name);
+  });
+  // товар есть только у филиала — заказать его можно, когда он заведён на главном
+  if (skipped.length && !confirm(T.wn_order_skip.replace('{names}', skipped.join(', ')))) return;
+  if (await whhDraftOrders(lines)) closeWhModal('purchaseListModal');
 }
 
 // ---- карточка поставщика: долг, оплаты, история цен ----
@@ -7872,21 +8104,24 @@ const SUP_METHODS = ['cash', 'card', 'transfer'];
 function supMethodName(m) { return SUP_METHODS.includes(m) ? T['sp_m_' + m] : ''; }
 
 function supEntryLine(e) {
-  const pay = e.type === 'payment';
+  const ret = e.type === 'return', usdLed = SUP.card.debt.cur === 'USD';
+  const pay = e.type === 'payment' || ret;   // уменьшает долг
   const off = e.status === 'cancelled';
-  const title = e.type === 'order' ? T.ord_title_n.replace('{n}', e.number) : pay ? T.sd_payment : T.sd_charge;
-  const click = e.type === 'order' ? `onclick="closeWhModal('supCardModal'); openOrder(${e.id});" style="cursor:pointer;"` : '';
+  const title = e.type === 'order' ? T.ord_title_n.replace('{n}', e.number) : ret ? T.sv_return : e.type === 'refund' ? T.sv_refund : pay ? T.sd_payment : T.sd_charge;
+  const click = e.type === 'order' ? `onclick="closeWhModal('supCardModal'); openOrder(${e.id});" style="cursor:pointer;"` : ret && SUP_V2 ? `onclick="svRetInfo(${e.id}, this)" style="cursor:pointer;"` : '';
   const act = SUP.card.supplier.is_active;
-  const x = e.type !== 'order' && !off && act ? `<button class="ord-x" onclick="cancelSupPayment(${e.id})" aria-label="${T.sp_cancel}"><i class="fa-solid fa-xmark"></i></button>` : '';
-  const meta = [ordDate(e.date), e.type === 'order' && e.positions ? e.positions + ' ' + T.ord_positions : '', supMethodName(e.method),
+  const x = e.type !== 'order' && !off && act && (!ret || SUP_V2) ? `<button class="ord-x" onclick="event.stopPropagation(); ${ret ? 'svRetCancel' : 'cancelSupPayment'}(${e.id})" aria-label="${T.sp_cancel}"><i class="fa-solid fa-xmark"></i></button>` : '';
+  const meta = [ordDate(e.date), (e.type === 'order' || ret) && e.positions ? e.positions + ' ' + T.ord_positions : '', supMethodName(e.method),
+    e.refund ? T.sv_refund_part.replace('{sum}', usdLed ? fmtUsd(e.refund_usd) : fmtSum(e.refund)) : '',
     e.note ? escapeHtml(e.note) : '', e.unpriced ? '⚠️ ' + T.sd_unpriced_short : '',
     off ? `<span style="color:#B91C1C;">${T.sp_cancelled}${e.cancel_reason ? ': ' + escapeHtml(e.cancel_reason) : ''}</span>` : ''].filter(Boolean).join(' · ');
-  const usd = e.currency === 'USD' && e.amount_usd != null
+  const big = usdLed && e.usd != null ? fmtUsd(e.usd) : fmtNum(e.amount);
+  const usd = usdLed && e.usd != null ? `${fmtNum(e.amount)} · ${T.sp_rate_short} ${supRateStr(e.usd_rate)}` : e.currency === 'USD' && e.amount_usd != null
     ? `${fmtUsd(e.amount_usd)} · ${T.sp_rate_short} ${supRateStr(e.usd_rate)}`
     : e.usd != null && e.amount ? `≈ ${fmtUsd(e.usd)} · ${T.sp_rate_short} ${supRateStr(e.usd_rate)}` : (e.amount ? T.sp_no_rate : '');
   return `<div class="ord-line ${off ? 'cancelled' : ''}" ${click}>
     <div class="pl-name"><b>${title}</b><span>${meta}</span></div>
-    <div><b style="white-space:nowrap; display:block; text-align:right; color:${off ? '#94A3B8' : pay ? '#15803D' : '#B91C1C'};">${pay ? '−' : '+'}${fmtNum(e.amount)}</b><div class="sp-sub">${usd}</div></div>${x}
+    <div><b style="white-space:nowrap; display:block; text-align:right; color:${off ? '#94A3B8' : pay ? '#15803D' : '#B91C1C'};">${pay ? '−' : '+'}${big}</b><div class="sp-sub">${usd}</div></div>${x}
   </div>`;
 }
 
@@ -7910,7 +8145,7 @@ function renderSupplierCard() {
   ].filter(Boolean).join('');
   const notes = [
     s.pay_days == null && d.balance > 0 ? `<div class="hint-text" style="margin-top:8px;">${T.sd_no_terms}</div>` : '',
-    d.unpriced_orders ? `<div class="sd-note warn" style="margin-top:8px;">${T.sd_unpriced}</div>` : '',
+    d.unpriced_orders ? `<div class="sd-note warn" style="margin-top:8px;">${T.sup_unpriced_note}</div>` : '',
     !act ? `<div class="sd-note warn" style="margin-top:8px;">${T.sp_in_archive}</div>` : '',
   ].join('');
   const tt = c.period;
@@ -7932,7 +8167,7 @@ function renderSupplierCard() {
       </div>
       <div class="pr-hist">${hist}</div>
     </div>`;
-  }).join('') : `<div class="hint-text">${T.pr_empty}</div>`;
+  }).join('') : `<div class="hint-text">${T.sup_pr_empty}</div>`;
   const yStart = c.year ? c.year + '-01-01' : (c.years.length ? c.years[c.years.length - 1] + '-01-01' : '');
   const yEnd = c.year && c.year !== String(new Date().getFullYear()) ? c.year + '-12-31' : fmtDate(new Date());
   const acts = act ? `<div class="sp-acts">
@@ -7960,7 +8195,7 @@ function renderSupplierCard() {
     </details>
     <details class="sp-det">
       <summary>${T.pr_title}<span>${c.prices.length || ''}</span></summary>
-      <div class="sp-det-in"><div class="hint-text" style="margin-bottom:4px;">${T.pr_hint}</div>${prices}</div>
+      <div class="sp-det-in"><div class="hint-text" style="margin-bottom:4px;">${T.sup_pr_hint}</div>${prices}</div>
     </details>
     <details class="sp-det">
       <summary>${T.ss_title}<span>Excel</span></summary>
@@ -7974,6 +8209,7 @@ function renderSupplierCard() {
       </div>
     </details>`;
   renderSupCardFoot();
+  if (SUP_V2) svCard();
 }
 
 // ---- остатки товаров поставщика (основной склад, магазин, филиалы) ----
@@ -7986,6 +8222,7 @@ async function loadSupStock(id) {
   if (box) box.innerHTML = supStockHtml();
   const sum = document.getElementById('supStockSum');
   if (sum) sum.textContent = supStockSumText();
+  if (SUP_V2) svTiles();
 }
 
 function supStockSumText() {
@@ -8059,7 +8296,7 @@ function renderSupCardFoot() {
   if (!s.is_active) { foot.innerHTML = `<button class="main" onclick="restoreSupplier(${s.id})">${T.sp_restore}</button>`; return; }
   if (SUP.pay) {
     foot.innerHTML = `<button class="sec" onclick="closeSupPayForm()">${T.sp_cancel_form}</button>
-      <button class="main" onclick="saveSupPayment('${SUP.pay.kind}')">${SUP.pay.kind === 'payment' ? T.sp_save_payment : T.sp_save_charge}</button>`;
+      <button class="main" onclick="saveSupPayment('${SUP.pay.kind}')">${SUP.pay.kind === 'payment' ? T.sp_save_payment : SUP.pay.kind === 'refund' ? T.sup_save : T.sp_save_charge}</button>`;
     return;
   }
   foot.innerHTML = `<button class="main" onclick="openSupPayForm('payment')"><i class="fa-solid fa-money-bill-wave"></i> ${T.sp_pay_btn}</button>`;
@@ -8085,21 +8322,22 @@ function supNewToken() {
 
 function openSupPayForm(kind) {
   const el = document.getElementById('supPayForm');
-  const d = SUP.card.debt;
+  const d = SUP.card.debt, inc = kind === 'refund';   // refund — фирма вернула нам переплату
   // один token на одну открытую форму: повторная отправка (плохая связь,
   // двойное нажатие) не создаст вторую оплату
   SUP.pay = { kind, cur: 'UZS', method: kind === 'payment' ? 'cash' : null, token: supNewToken() };
+  const due = d.next_due && d.plan && d.overdue <= 0 ? d.next_due.amount : d.plan && d.overdue > 0 ? d.overdue : d.balance;
   el.style.display = '';
   el.className = 'sp-form';
   el.innerHTML = `
-    <div class="sp-form-t">${kind === 'payment' ? T.sp_pay_title : T.sp_charge_title}</div>
-    <div class="sp-form-now">${T.sp_debt_now}: <b>${d.balance < 0 ? T.sp_st_overpaid + ' ' : ''}${fmtSum(Math.abs(d.balance))}</b>${usdTail(Math.abs(d.balance))}</div>
+    <div class="sp-form-t">${kind === 'payment' ? T.sp_pay_title : inc ? T.sv_refund : T.sp_charge_title}</div>
+    <div class="sp-form-now">${T.sp_debt_now}: <b>${d.balance < 0 ? T.sp_st_overpaid + ' ' : ''}${d.cur === 'USD' ? fmtUsd(Math.abs(d.cur_balance)) : fmtSum(Math.abs(d.balance))}</b>${d.cur === 'USD' ? ' · ≈ ' + fmtSum(Math.abs(d.balance)) : usdTail(Math.abs(d.balance))}</div>
     <div class="sp-seg">
       <button type="button" id="sp_cur_UZS" class="on" onclick="spSetCur('UZS')">${T.sp_cur_uzs}</button>
       <button type="button" id="sp_cur_USD" onclick="spSetCur('USD')">${T.sp_cur_usd}</button>
     </div>
     <div class="ord-recv-grid">
-      <label><span id="sp_amount_lbl">${kind === 'payment' ? T.sd_pay_amount : T.sd_charge_amount}</span><input type="number" inputmode="decimal" min="0" step="any" id="sp_amount" oninput="spRecalc()" value="${kind === 'payment' && d.balance > 0 ? Math.round(d.balance) : ''}"></label>
+      <label><span id="sp_amount_lbl">${kind === 'payment' ? T.sd_pay_amount : T.sd_charge_amount}</span><input type="number" inputmode="decimal" min="0" step="any" id="sp_amount" oninput="spRecalc()" value="${kind === 'payment' && d.balance > 0 ? Math.round(due) : inc ? Math.round(-d.balance) : ''}"></label>
       <label>${T.sp_rate_label}<input type="number" inputmode="decimal" min="0" step="any" id="sp_rate" oninput="spRecalc()" value="${USD_RATE || ''}" placeholder="12700"></label>
     </div>
     <div class="sp-eq" id="sp_eq"></div>
@@ -8109,6 +8347,11 @@ function openSupPayForm(kind) {
       <label>${T.sd_note}<input id="sp_note" maxlength="200" placeholder="${kind === 'payment' ? T.sp_note_ph_pay : T.sd_note_ph_charge}"></label>
     </div>
     <div class="sp-after" id="sp_after"></div>`;
+  if (d.cur === 'USD') {   // долг в долларах — и форма сразу в долларах
+    spSetCur('USD');
+    const v = kind === 'payment' && d.cur_balance > 0 ? (d.plan && d.cur_overdue > 0 ? d.cur_overdue : d.plan && d.next_due ? d.next_due.cur_amount : d.cur_balance) : inc ? -d.cur_balance : '';
+    document.getElementById('sp_amount').value = v;
+  }
   spRecalc();
   renderSupCardFoot();
   el.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -8131,7 +8374,13 @@ function spRecalc() {
   if (SUP.pay.cur === 'USD') eq.textContent = a.rate ? (a.usd ? `= ${fmtSum(a.sum)}` : T.sp_eq_hint_usd) : T.sp_err_rate;
   else eq.textContent = a.sum ? (a.rate ? `≈ ${fmtUsd(a.usd)}` : T.sp_no_rate_set) : T.sp_eq_hint_uzs;
   const after = document.getElementById('sp_after');
-  const bal = SUP.card.debt.balance + (SUP.pay.kind === 'payment' ? -a.sum : a.sum);
+  const L = SUP.card.debt, sg = SUP.pay.kind === 'payment' ? -1 : 1;
+  if (L.cur === 'USD') {
+    const u = a.usd != null ? Math.round((L.cur_balance + sg * a.usd) * 100) / 100 : null;
+    after.innerHTML = a.sum && u != null ? `${T.sp_debt_after}: <b style="color:${u > 0 ? '#B91C1C' : '#15803D'};">${u < 0 ? T.sp_st_overpaid + ' ' : ''}${fmtUsd(Math.abs(u))}</b>` : '';
+    return;
+  }
+  const bal = L.balance + sg * a.sum;
   after.innerHTML = a.sum ? `${T.sp_debt_after}: <b style="color:${bal > 0 ? '#B91C1C' : '#15803D'};">${bal < 0 ? T.sp_st_overpaid + ' ' : ''}${fmtSum(Math.abs(bal))}</b>${usdTail(Math.abs(bal))}` : '';
 }
 
@@ -8164,7 +8413,7 @@ async function saveSupPayment(kind) {
   const d = await ordFetch(`/api/suppliers/${SUP.cardId}/payments`, 'POST', body);
   if (!d.ok) { showMsg(ordErr(d), false); return; }
   SUP.pay = null;
-  showMsg(kind === 'payment' ? T.sd_payment_saved : T.sd_charge_saved, true);
+  showMsg(kind === 'payment' ? T.sd_payment_saved : kind === 'refund' ? T.sv_refund_ok : T.sd_charge_saved, true);
   loadSuppliers();
   reloadSupplierCard();
 }
@@ -8228,37 +8477,48 @@ async function saveOrderNewProduct() {
 // ---- накладная: отправка многих товаров сразу ----
 const SHIP = { rows: [], qty: {}, cat: 'all' };
 
-async function openShipModal(toShopId) {
+// магазин — часть основного склада: переносим между ними, а филиалам отдаёт основной
+const shipPair = (a, b) => a !== b && (a !== 's' || b === 'm') && (b !== 's' || a === 'm');
+async function openShipModal(toShopId, o) {
   if (!WH.net) await loadNetworkStock();
-  if (!WH.net) return;
-  const shops = WH.net.shops;
-  const opt = s => `<option value="${s.id}">${escapeHtml(s.name)}${s.is_head ? ' (' + T.branch_head_label + ')' : ''}</option>`;
-  const head = shops.find(s => s.is_head) || shops[0];
-  document.getElementById('shp_from').innerHTML = shops.map(opt).join('');
-  document.getElementById('shp_to').innerHTML = shops.map(opt).join('');
-  document.getElementById('shp_from').value = head.id;
-  const firstBranch = shops.find(s => !s.is_head);
-  document.getElementById('shp_to').value = toShopId || (firstBranch ? firstBranch.id : head.id);
-  document.getElementById('shp_search').value = '';
+  if (!MV.d) return;
+  o = o || {};
+  const L = MV.d.locations.filter(l => l.on !== false), opts = L.map(l => `<option value="${l.key}">${escapeHtml(mvName(l))}</option>`).join('');
+  const F = document.getElementById('shp_from'), S = document.getElementById('shp_to');
+  F.innerHTML = S.innerHTML = opts;
+  F.value = o.from || 'm';
+  S.value = o.to || (toShopId ? 'b' + toShopId : (L.find(l => l.kind === 'branch') || L[L.length - 1]).key);
+  document.getElementById('shp_search').value = o.q || '';
   document.getElementById('shp_only_selected').checked = false;
   SHIP.cat = 'all';
   document.getElementById('shipModal').classList.add('open');
   loadShipPlan();
 }
-
-async function loadShipPlan() {
-  const from = document.getElementById('shp_from').value;
-  const to = document.getElementById('shp_to').value;
+function shipRoute(changed) {
+  const F = document.getElementById('shp_from'), S = document.getElementById('shp_to');
+  if (!shipPair(F.value, S.value)) {
+    const el = changed === 'from' ? S : F, keep = changed === 'from' ? F.value : S.value;
+    const ok = [...el.options].find(x => changed === 'from' ? shipPair(keep, x.value) : shipPair(x.value, keep));
+    if (ok) el.value = ok.value;
+  }
+  loadShipPlan();
+}
+function shipSwap() {
+  const F = document.getElementById('shp_from'), S = document.getElementById('shp_to');
+  [F.value, S.value] = [S.value, F.value];
+  loadShipPlan();
+}
+function loadShipPlan() {
+  const from = document.getElementById('shp_from').value, to = document.getElementById('shp_to').value;
   SHIP.qty = {};
-  const list = document.getElementById('shp_list');
-  if (from === to) { SHIP.rows = []; list.innerHTML = `<div class="hint-text" style="padding:12px;">${T.whn_err_same}</div>`; updateShipSummary(); return; }
-  list.innerHTML = `<div class="hint-text" style="padding:12px;">${T.stats_loading}</div>`;
-  let data;
-  const seq = (SHIP.seq = (SHIP.seq || 0) + 1);
-  try { data = await (await fetch(`/api/warehouse/ship_plan?from=${from}&to=${to}`)).json(); } catch (e) { return; }
-  if (seq !== SHIP.seq) return;
-  if (!data.ok) { list.innerHTML = `<div class="hint-text" style="padding:12px;">${escapeHtml(data.error || '')}</div>`; return; }
-  SHIP.rows = data.rows;
+  // «нужно»: сколько не хватает получателю до месяца продаж, но отправитель оставляет запас и себе
+  const sup = from === 'm' && to[0] === 'b' ? Object.fromEntries((((MV.d.supply || {})[to.slice(1)] || {}).lines || []).map(x => [x.product_id, x.qty])) : null;
+  SHIP.rows = MV.d.goods.filter(r => r.cells[from] && r.cells[from].q > 0).map(r => {
+    const a = r.cells[from], b = r.cells[to], need = b ? (to === 's' ? b.sug : b.ro) || 0 : 0;
+    const spare = from === 's' ? 0 : to === 's' ? a.q : Math.max(0, a.q - Math.ceil((a.pd || 0) * 30));
+    return { id: a.id, name: r.n, category: r.c, unit: r.u, stock: a.q, to_qty: b ? b.q : null, to_per_day: b && to !== 's' ? b.pd : 0,
+      suggested: sup ? (sup[a.id] || 0) : Math.floor(Math.min(need, spare)) };
+  }).sort((x, y) => (y.suggested > 0) - (x.suggested > 0) || x.name.localeCompare(y.name));
   renderShipCats();
   renderShipRows();
 }
@@ -8276,7 +8536,6 @@ function renderShipCats() {
 function renderShipRows() {
   const q = document.getElementById('shp_search').value.trim().toLowerCase();
   const onlySel = document.getElementById('shp_only_selected').checked;
-  const toName = (document.getElementById('shp_to').selectedOptions[0] || {}).textContent || '';
   const rows = SHIP.rows.filter(r =>
     (SHIP.cat === 'all' || r.category === SHIP.cat) &&
     (!q || r.name.toLowerCase().includes(q)) &&
@@ -8287,14 +8546,14 @@ function renderShipRows() {
   list.innerHTML = rows.slice(0, 300).map(r => {
     const v = SHIP.qty[r.id] || '';
     const u = whUnit(r.unit);
-    const there = r.to_qty === null ? T.shp_not_there : `${whQty(r.to_qty)} ${u}${r.to_per_day ? ` · ~${whQty(r.to_per_day)}${T.whs_per_day}` : ''}`;
+    const there = r.to_qty === null ? T.shp_not_there : `${whQty(r.to_qty)} ${u}${r.to_per_day && r.to_qty > 0 ? `, ${T.mv_days.replace('{d}', Math.round(r.to_qty / r.to_per_day))}` : ''}`;
     return `
       <div class="sh-row ${v > 0 ? 'sel' : ''}" id="shr_${r.id}">
         <div class="sh-name">
           <b>${escapeHtml(r.name)}</b>
-          <span>${T.shp_have} ${whQty(r.stock)} ${u} · ${escapeHtml(toName.split(' (')[0])}: ${there}${r.suggested > 0 ? ` · <span class="need">${T.shp_need} ${whQty(r.suggested)}</span>` : ''}</span>
+          <span>${T.mv_here} ${whQty(r.stock)} ${u} · ${T.mv_theret} ${there}${r.suggested > 0 ? ` · <span class="need">${T.shp_need} ${whQty(r.suggested)}</span>` : ''}</span>
         </div>
-        <input type="number" min="0" step="0.5" value="${v}" placeholder="0" oninput="onShipQty(${r.id}, this)" class="${v > r.stock ? 'over' : ''}">
+        <div class="mv-step"><button type="button" onclick="shipStep(${r.id}, -1)" aria-label="−">−</button><input type="number" inputmode="decimal" min="0" step="any" value="${v}" placeholder="0" oninput="onShipQty(${r.id}, this)" class="${v > r.stock ? 'over' : ''}" aria-label="${escapeHtml(r.name)}"><button type="button" onclick="shipStep(${r.id}, 1)" aria-label="+">+</button></div>
         <span class="sh-unit">${u}</span>
       </div>`;
   }).join('') + (rows.length > 300 ? `<div class="hint-text" style="padding:10px;">${T.shp_more_rows.replace('{n}', rows.length - 300)}</div>` : '');
@@ -8311,10 +8570,18 @@ function onShipQty(id, input) {
   updateShipSummary();
 }
 
+function shipStep(id, d) {
+  const el = document.querySelector('#shr_' + id + ' input'), row = SHIP.rows.find(r => r.id === id);
+  const v = Math.min(row.stock, Math.max(0, Math.round(((SHIP.qty[id] || 0) + d) * 1000) / 1000));
+  el.value = v || '';
+  onShipQty(id, el);
+}
+
 function updateShipSummary() {
   const ids = Object.keys(SHIP.qty).filter(id => SHIP.qty[id] > 0);
   const over = SHIP.rows.filter(r => SHIP.qty[r.id] > r.stock).length;
-  document.getElementById('shp_summary').innerHTML = `${T.shp_selected} ${ids.length}` + (over ? ` · <span style="color:#B91C1C;">${T.shp_over} ${over}</span>` : '');
+  document.getElementById('shp_summary').innerHTML = over ? `<span style="color:#B91C1C;">${T.shp_over} ${over}</span>` : '';
+  document.getElementById('shp_btn').textContent = T.mv_send_n.replace('{n}', ids.length);
 }
 
 function shipAutofill() {
@@ -8337,24 +8604,11 @@ async function submitShip() {
   if (SHIP.rows.some(r => SHIP.qty[r.id] > r.stock)) { showMsg(T.shp_fix_over, false); return; }
   const toName = (document.getElementById('shp_to').selectedOptions[0] || {}).textContent || '';
   if (!confirm(`${T.shp_confirm} ${lines.length} → ${toName}?`)) return;
-  const res = await fetch('/api/warehouse/bulk_transfer', {
-    method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({ from_shop_id: from, to_shop_id: to, lines })
-  });
-  const data = await res.json();
-  if (data.ok) {
-    closeWhModal('shipModal');
-    showMsg(`${T.shp_done} ${data.lines} (№ ${data.batch})`, true);
-    WH.net = null;
-    loadNetworkStock();
-    loadWarehouse();
-    if (WH.branchId) selectWhBranch(WH.branchId);
-  } else if (data.error === 'problems') {
-    const names = data.problems.map(p => `${escapeHtml(p.name || '#' + p.product_id)}${p.available !== undefined ? ` (${T.whn_available} ${whQty(p.available)})` : ''}`).join(', ');
-    showMsg(`${T.whn_err_not_enough} ${names}`, false);
-  } else {
-    showMsg(T['whn_err_' + data.error] || data.error, false);
-  }
+  const btn = document.querySelector('#shipModal .submit');
+  btn.disabled = true;
+  const ok = await mvPost(from, to, lines.map(l => ({ id: l.product_id, q: l.quantity })));
+  btn.disabled = false;
+  if (ok) closeWhModal('shipModal');
 }
 
 // ---- скопировать каталог в филиал ----
@@ -8483,6 +8737,11 @@ function openEditProductModal(key, productId) {
   document.getElementById('ep_dir_wrap').style.display = showDir ? '' : 'none';
   if (showDir) document.getElementById('ep_dir').value = p.dir || '';
   document.getElementById('ep_sell').value = p.sell_price ?? '';
+  // филиалу без разрешения прежняя цена продажи закрыта — её меняет главная точка
+  const lockSell = !PRICE_EDIT && p.sell_price != null;
+  document.getElementById('ep_sell').disabled = lockSell;
+  document.getElementById('ep_sell_usd').disabled = lockSell;
+  document.getElementById('ep_sell_lock').style.display = lockSell ? '' : 'none';
   document.getElementById('ep_buy').value = canBuy ? (p.purchase_price ?? '') : '';
   const isUsd = canBuy && p.purchase_currency === 'USD' && p.purchase_usd_cents != null;
   document.getElementById('ep_buy_usd').value = isUsd ? p.purchase_usd_cents / 100 : '';
@@ -8559,9 +8818,10 @@ async function submitEditProduct() {
   const data = await res.json();
   if (data.ok) {
     closeWhModal('editProductModal');
-    showMsg(T.whe_saved, true);
+    showMsg(T.whe_saved + (data.kept ? '. ' + T.nc_kept_n.replace('{n}', data.kept) : ''), true);
     if (shopId) { selectWhBranch(shopId); WH.net = null; }
     loadWarehouse();
+    if (data.conflicts && data.conflicts.length) ncAsk(data.conflicts);
   } else {
     showMsg(T.msg_error + ' ' + data.error, false);
   }
@@ -8613,115 +8873,127 @@ async function editBranchPrice(productId, name, current) {
 }
 
 // ---- склады сети (главный) ----
+// ---- «Сеть и перемещения»: кому что нужно, что в пути, остатки по складам ----
+const MV = { d: null, f: null, shown: 30, seq: 0 };
+const mvName = l => l.kind === 'main' ? T.wv_main : l.kind === 'store' ? T.wv_store : l.name;
+const mvShort = l => l.kind === 'branch' ? l.name.replace(/^(филиал|filial)\\s+/i, '') : mvName(l);
+const mvLoc = key => MV.d.locations.find(l => l.key === key);
+const mvQU = (q, u) => `${whQty(q)}\u00a0${whUnit(u)}`;
+
 async function loadNetworkStock() {
-  const box = document.getElementById('whNetMatrix');
-  if (!box) return;
-  let data;
-  try { data = await (await fetch('/api/warehouse/network')).json(); } catch (e) { return; }
-  if (!data.ok) return;
-  WH.net = data;
-  if (!data.rows.length) { box.innerHTML = `<div class="hint-text">${T.wh_no_products}</div>`; return; }
-  const shops = data.shops;
-  box.innerHTML = `
-    <div class="table-wrap"><table class="wh-mx">
-      <thead><tr><th>${T.whn_product}</th>${shops.map(s => `<th>${escapeHtml(s.name)}${s.is_head ? `<br><span style="font-weight:500; color:#94A3B8;">${T.branch_head_label}</span>` : ''}</th>`).join('')}</tr></thead>
-      <tbody>${data.rows.map((r, i) => `
-        <tr>
-          <td>${escapeHtml(r.name)}<span>${escapeHtml(r.category === 'other' ? T.wh_category_other : (T[r.category] || r.category))}</span></td>
-          ${shops.map(s => {
-            const c = r.cells[String(s.id)];
-            if (!c) return `<td class="cell" onclick="openTransferModal({row: ${i}, to: ${s.id}})"><span class="q-none">—</span></td>`;
-            const cls = c.status === 'out' ? 'q-out' : c.status === 'low' ? 'q-low' : '';
-            return `<td class="cell" onclick="openTransferModal({row: ${i}, to: ${s.id}})"><span class="${cls}">${whQty(c.qty)}</span></td>`;
-          }).join('')}
-        </tr>`).join('')}
-      </tbody>
-    </table></div>
-    <div class="rv-legend">
-      <span><i style="background:#FEE2E2; border:1px solid #FCA5A5;"></i>${T.whs_out}</span>
-      <span><i style="background:#FEF3C7; border:1px solid #FCD34D;"></i>${T.whn_legend_low}</span>
-      <span>${T.whn_legend_click}</span>
-    </div>`;
+  if (!document.getElementById('whNetworkView')) return;
+  const seq = ++MV.seq;
+  const get = u => fetch(u).then(r => r.json()).catch(() => null);
+  const [d, rc] = await Promise.all([get('/api/wh/net'), get('/api/wh/receipts')]);
+  if (seq !== MV.seq) return;
+  if (!d || !d.ok) { document.getElementById('mvCards').innerHTML = `<div class="card">${T.msg_error}</div>`; return; }
+  MV.d = WH.net = d;
+  MV.rc = rc && rc.ok ? rc.receipts : [];
+  mvCards();
+  mvWay();
+  mvTable(true);
 }
 
-async function openTransferModal(opts) {
+function mvCards() {
+  const br = MV.d.locations.filter(l => l.kind === 'branch');
+  document.getElementById('mvCards').innerHTML = `<div class="mv-cards">${br.map(l => {
+    const s = MV.d.supply[l.id] || { lines: [], short: [] }, n = s.lines.length;
+    const row = (x, i) => `<div class="mv-row"><div class="mv-n"><b>${escapeHtml(x.name)}</b><span class="${x.status === 'ok' ? '' : 'bad'}">${x.to_qty > 0 ? T.mv_there.replace('{q}', mvQU(x.to_qty, x.unit)).replace('{d}', x.days_left) : T.mv_there_none}</span></div>
+      <input type="number" inputmode="decimal" min="0" max="${x.have}" step="any" value="${x.qty}" id="mvq_${l.id}_${i}" aria-label="${escapeHtml(x.name)}" oninput="mvCount(${l.id})"><span class="sh-unit">${whUnit(x.unit)}</span></div>`;
+    const rows = s.lines.map(row);
+    const short = s.short.length ? `<div class="mv-short">${T.mv_short} <b>${s.short.map(x => escapeHtml(x.name)).join(', ')}</b> <a href="javascript:void(0)" onclick="whhOpenOrder()">${T.mv_to_order} →</a></div>` : '';
+    const body = !l.on ? `<div class="mv-sub">${T.mv_off}</div>`
+      : n ? `<div class="mv-sub">${T.mv_need.replace('{n}', n)}</div>${rows.slice(0, 5).join('')}${whMore(T.sp_show_more + ' ' + (n - 5), rows.slice(5).join(''))}${short}
+        <button class="wh-tbtn wh-tbtn-primary wh-tbtn-wide" id="mvb_${l.id}" onclick="mvSend(${l.id}, this)"></button>`
+      : (short || `<div class="mv-sub ok"><i class="fa-solid fa-circle-check"></i> ${T.mv_enough}</div>`);
+    return `<div class="card"><div class="mv-h"><b>${escapeHtml(l.name)}</b>${l.on ? `<button class="wh-tbtn wh-tbtn-sm" onclick="openShipModal(${l.id})">${T.mv_pick}</button>` : ''}</div>${body}</div>`;
+  }).join('')}</div>`;
+  br.forEach(l => mvCount(l.id));
+}
+function mvLines(bid) {
+  return ((MV.d.supply[bid] || {}).lines || []).map((x, i) => ({ x, el: document.getElementById(`mvq_${bid}_${i}`) }))
+    .map(o => ({ ...o, q: parseFloat(o.el.value) || 0 }));
+}
+function mvCount(bid) {
+  const b = document.getElementById('mvb_' + bid);
+  if (!b) return;
+  const L = mvLines(bid);
+  L.forEach(o => o.el.classList.toggle('over', o.q > o.x.have || o.q < 0));
+  b.innerHTML = `<i class="fa-solid fa-truck"></i> ${T.mv_send_n.replace('{n}', L.filter(o => o.q > 0).length)}`;
+}
+async function mvPost(fromKey, toKey, lines) {
+  const f = mvLoc(fromKey), t = mvLoc(toKey), store = f.kind === 'store' || t.kind === 'store';
+  const body = store ? { back: f.kind === 'store', lines: lines.map(l => ({ product_id: l.id, qty: l.q })) }
+    : { moves: [{ from_shop_id: f.id, to_shop_id: t.id, lines: lines.map(l => ({ product_id: l.id, quantity: l.q })) }] };
+  let r;
+  try {
+    r = await (await fetch(store ? '/api/store/move' : '/api/wh/net/send', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) })).json();
+  } catch (e) { r = { ok: false, error: T.msg_error }; }
+  if (!r.ok) {
+    const names = (r.problems || []).map(p => `${escapeHtml(p.name || '#' + p.product_id)}${p.available !== undefined ? ` (${T.whn_available} ${whQty(p.available)})` : ''}`).join(', ');
+    showMsg(names ? `${T.whn_err_not_enough} ${names}` : (T['whn_err_' + r.error] || escapeHtml(r.error || T.msg_error)), false);
+    return false;
+  }
+  showMsg(`${T.shp_done} ${lines.length} → ${escapeHtml(mvName(t))}`, true);
+  WH.net = null;
+  loadNetworkStock();
+  loadWarehouse();
+  if (WH.branchId) selectWhBranch(WH.branchId);
+  if (typeof WHH !== 'undefined' && WHH.seg === 'hub') whhLoadHub();
+  return true;
+}
+async function mvSend(bid, btn) {
+  const L = mvLines(bid), on = L.filter(o => o.q > 0);
+  if (!on.length) { showMsg(T.shp_pick, false); return; }
+  if (L.some(o => o.q > o.x.have || o.q < 0)) { showMsg(T.shp_fix_over, false); return; }
+  if (!confirm(`${T.shp_confirm} ${on.length} → ${mvName(mvLoc('b' + bid))}?`)) return;
+  btn.disabled = true;
+  if (!await mvPost('m', 'b' + bid, on.map(o => ({ id: o.x.product_id, q: o.q })))) btn.disabled = false;
+}
+
+function mvWay() {
+  const nm = (id, n) => { const l = MV.d.locations.find(x => x.id === id && x.kind !== 'store'); return escapeHtml(l ? mvName(l) : n); };
+  const L = MV.rc.slice().sort((a, b) => (b.status === 'pending') - (a.status === 'pending') || b.id - a.id), wait = L.filter(r => r.status === 'pending').length;
+  const st = { pending: ['wait', T.mv_st_wait], diff: ['bad', T.mv_st_diff], ok: ['ok', T.mv_st_ok] };
+  const row = r => { const s = st[r.status] || st.ok; return `<button type="button" class="mv-way" onclick="whhOpenReceipt(${r.id})"><span class="mv-n"><b>${nm(r.from_id, r.from_name)} → ${nm(r.to_id, r.to_name)}</b>
+    <span>${r.lines.slice(0, 3).map(l => `${escapeHtml(l.name)} ${mvQU(l.qty, l.unit)}`).join(', ')}${r.lines.length > 3 ? ' ' + T.whh_and_more.replace('{n}', r.lines.length - 3) : ''}</span><span>${whhDate(r.created_at)}, ${whhTime(r.created_at)}</span></span><em class="${s[0]}">${s[1]}</em></button>`; };
+  const n = Math.max(wait, 5);
+  document.getElementById('mvWay').innerHTML = `<div class="card"><div class="mv-h"><b>${T.mv_way}</b></div>${L.length ? `<div class="mv-sub">${wait ? T.mv_way_n.replace('{n}', wait) : T.mv_way_all}</div>${L.slice(0, n).map(row).join('')}${whMore(T.sp_show_more + ' ' + (Math.min(L.length, 60) - n), L.slice(n, 60).map(row).join(''))}` : `<div class="mv-sub">${T.mv_way_none}</div>`}</div>`;
+}
+
+const mvBad = c => c && (c.st === 'out' || c.st === 'low');
+function mvTable(reset) {
+  const d = MV.d, box = document.getElementById('whNetMatrix');
+  if (!d || !box) return;
+  if (reset) MV.shown = 30;
+  const need = d.goods.filter(r => Object.values(r.cells).some(mvBad));
+  if (!MV.f) MV.f = need.length ? 'need' : 'all';
+  document.getElementById('mvChips').innerHTML = [['need', T.mv_f_need, need.length], ['all', T.whs_all, d.goods.length]]
+    .map(([k, t, n]) => `<button type="button" class="brand-chip ${MV.f === k ? 'active' : ''}" aria-pressed="${MV.f === k}" onclick="MV.f='${k}'; mvTable(true)">${t}<span class="bc-sub">${n}</span></button>`).join('');
+  const q = document.getElementById('mvSearch').value.trim().toLowerCase();
+  // поиск — всегда по всем товарам, какой бы отбор ни стоял
+  const L = (q ? d.goods.filter(r => r.n.toLowerCase().includes(q)) : MV.f === 'need' ? need : d.goods);
+  if (!L.length) { box.innerHTML = `<div class="hint-text" style="padding:14px 0;">${q ? T.whs_nothing_found : T.mv_enough}</div>`; return; }
+  box.innerHTML = `<div class="table-wrap"><table class="wh-mx"><thead><tr><th>${T.whn_product}</th>${d.locations.map(l => `<th>${escapeHtml(mvShort(l))}</th>`).join('')}</tr></thead><tbody>
+    ${L.slice(0, MV.shown).map(r => `<tr><td>${escapeHtml(r.n)}<span>${escapeHtml(r.c === 'other' ? T.wh_category_other : (T[r.c] || r.c))}, ${whUnit(r.u)}</span></td>${d.locations.map(l => { const c = r.cells[l.key];
+      return `<td class="cell"><button type="button" onclick="mvCell(${d.goods.indexOf(r)}, '${l.key}')" aria-label="${escapeHtml(r.n + ' → ' + mvName(l))}"><span class="${!c ? 'q-none' : !mvBad(c) ? '' : c.q > 0 ? 'q-low' : 'q-out'}">${c ? whQty(c.q) : '—'}</span></button></td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
+    <div class="rv-legend"><span><i style="background:#FEE2E2; border:1px solid #FCA5A5;"></i>${T.whs_out}</span><span><i style="background:#FEF3C7; border:1px solid #FCD34D;"></i>${T.whn_legend_low}</span></div>
+    ${L.length > MV.shown ? `<button class="wh-tbtn wh-tbtn-wide" onclick="MV.shown += 60; mvTable()">${T.sp_show_more} (${L.length - MV.shown})</button>` : ''}`;
+}
+// нажали на остаток — открываем отправку туда, со склада, где этого товара больше всего
+function mvCell(i, to) {
+  const r = MV.d.goods[i], can = MV.d.locations.filter(l => l.key !== to && shipPair(l.key, to) && r.cells[l.key] && r.cells[l.key].q > 0);
+  const from = can.find(l => l.key === 'm') || can.sort((a, b) => r.cells[b.key].q - r.cells[a.key].q)[0];
+  if (!from) { showMsg(T.mv_nowhere.replace('{n}', escapeHtml(r.n)), false); return; }
+  openShipModal(null, { from: from.key, to, q: r.n });
+}
+// отправка одного товара с карточки: то же окно, товар уже найден
+async function openTransferModal(o) {
   if (!WH.net) await loadNetworkStock();
-  if (!WH.net) return;
-  const shops = WH.net.shops;
-  const opt = s => `<option value="${s.id}">${escapeHtml(s.name)}${s.is_head ? ' (' + T.branch_head_label + ')' : ''}</option>`;
-  const fromSel = document.getElementById('tr_from');
-  const toSel = document.getElementById('tr_to');
-  fromSel.innerHTML = shops.map(opt).join('');
-  toSel.innerHTML = shops.map(opt).join('');
-  const head = shops.find(s => s.is_head) || shops[0];
-  let fromId = head.id, productKey = null, toId = null;
-
-  if (opts.productId) {
-    fromId = opts.fromShop || head.id;
-    const row = WH.net.rows.find(r => r.cells[String(fromId)] && r.cells[String(fromId)].product_id === opts.productId);
-    if (row) productKey = WH.net.rows.indexOf(row);
-  }
-  if (opts.row !== undefined) {
-    productKey = opts.row;
-    toId = opts.to;
-    // отправляем с той точки, где этого товара больше всего
-    const cells = WH.net.rows[opts.row].cells;
-    const best = shops.filter(s => s.id !== opts.to && cells[String(s.id)] && cells[String(s.id)].qty > 0)
-      .sort((a, b) => cells[String(b.id)].qty - cells[String(a.id)].qty)[0];
-    if (best) fromId = best.id;
-  }
-  fromSel.value = fromId;
-  const firstOther = shops.find(s => s.id !== fromId);
-  toSel.value = toId && toId !== fromId ? toId : (firstOther ? firstOther.id : fromId);
-  onTransferFromChanged(productKey);
-  document.getElementById('tr_qty').value = '';
-  document.getElementById('transferModal').classList.add('open');
-}
-
-function onTransferFromChanged(preselectRow) {
-  const fromId = document.getElementById('tr_from').value;
-  const sel = document.getElementById('tr_product');
-  const rows = WH.net.rows.map((r, i) => ({ r, i })).filter(x => x.r.cells[fromId] && x.r.cells[fromId].qty > 0);
-  sel.innerHTML = rows.length
-    ? rows.map(x => `<option value="${x.i}">${escapeHtml(x.r.name)} — ${whQty(x.r.cells[fromId].qty)} ${whUnit(x.r.unit)}</option>`).join('')
-    : `<option value="">${T.whn_nothing_to_send}</option>`;
-  if (preselectRow !== undefined && preselectRow !== null && rows.some(x => x.i === preselectRow)) sel.value = preselectRow;
-  onTransferProductChanged();
-}
-
-function onTransferProductChanged() {
-  const fromId = document.getElementById('tr_from').value;
-  const idx = document.getElementById('tr_product').value;
-  const el = document.getElementById('tr_available');
-  if (idx === '') { el.textContent = ''; return; }
-  const r = WH.net.rows[idx];
-  el.textContent = `${T.whn_available} ${whQty(r.cells[fromId].qty)} ${whUnit(r.unit)}`;
-}
-
-async function submitTransfer() {
-  const fromId = document.getElementById('tr_from').value;
-  const toId = document.getElementById('tr_to').value;
-  const idx = document.getElementById('tr_product').value;
-  const qty = parseFloat(document.getElementById('tr_qty').value);
-  if (idx === '' || !(qty > 0)) { showMsg(T.whn_err_fill, false); return; }
-  if (fromId === toId) { showMsg(T.whn_err_same, false); return; }
-  const r = WH.net.rows[idx];
-  const res = await fetch('/api/warehouse/transfer', {
-    method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({ from_shop_id: fromId, to_shop_id: toId, product_id: r.cells[fromId].product_id, quantity: qty })
-  });
-  const data = await res.json();
-  if (data.ok) {
-    closeWhModal('transferModal');
-    showMsg(T.whn_done, true);
-    WH.net = null;
-    loadNetworkStock();
-    loadWarehouse();
-    if (WH.branchId) selectWhBranch(WH.branchId);
-  } else {
-    const msg = data.error === 'not_enough' ? `${T.whn_err_not_enough} ${whQty(data.available)}` : (T['whn_err_' + data.error] || data.error);
-    showMsg(msg, false);
-  }
+  if (!MV.d) return;
+  const from = o.fromShop && o.fromShop !== MV.d.head ? 'b' + o.fromShop : 'm';
+  const r = MV.d.goods.find(g => g.cells[from] && g.cells[from].id === o.productId);
+  openShipModal(null, { from, to: from === 'm' ? null : 'm', q: r ? r.n : '' });
 }
 
 function fitSubtabs(box) {
@@ -8737,6 +9009,7 @@ function showWhSubTab(t) {
     if (tab) tab.classList.toggle('active', t === k);
   });
   WH.sub = t;
+  if (typeof whAddBarSync === 'function') whAddBarSync();
   if (STOCK_VALUES) markWhValues();
   if (t === 'network') { WH.net = null; loadNetworkStock(); }
   if (t === 'store') renderStore();
@@ -8971,8 +9244,8 @@ async function createProduct() {
   }
 }
 
-async function deleteProduct(id, name) {
-  if (!confirm(T.wh_delete_confirm)) return;
+async function deleteProduct(id, name, ask) {
+  if (!confirm(ask || T.wh_delete_confirm)) return;
   const res = await fetch('/api/products/' + id, { method: 'DELETE' });
   const data = await res.json();
   if (data.ok) {
@@ -9028,6 +9301,10 @@ async function submitRestock() {
     showMsg(T.wh_restocked, true);
     if (restockingShopId) { selectWhBranch(restockingShopId); WH.net = null; loadNetworkStock(); }
     loadWarehouse();
+    if (SUP_V2 && !restockingShopId) {
+      if (!SUP.loaded) await loadSuppliers();
+      svAfterRestock(WHCTX.own.products.find(p => p.id === restockingProductId), parseFloat(payload.quantity), parseFloat(payload.purchase_price), parseFloat(payload.purchase_usd));
+    }
   } else {
     showMsg(T.msg_error + ' ' + data.error, false);
   }
@@ -9054,7 +9331,7 @@ function renderMovements(el, moves, showPrice) {
     return `
     <div class="wh-att">
       <i class="fa-solid ${ic}" style="color:${col};"></i>
-      <div class="wa-main"><b>${escapeHtml(m.product_name)}</b><span>${m.date} · ${what}${showPrice && m.purchase_price ? ` · ${fmtNum(m.purchase_price)} ${T.currency}/${T.whs_per_unit}` : ''}</span></div>
+      <div class="wa-main"><b>${escapeHtml(m.product_name)}</b><span>${debtDate(m.date)} · ${what}${showPrice && m.purchase_price ? ` · ${fmtNum(m.purchase_price)} ${T.currency}/${T.whs_per_unit}` : ''}</span></div>
       <b style="color:${col}; white-space:nowrap;">${sign}${whQty(m.quantity)} ${whUnit(m.unit)}</b>
     </div>`;
   }).join('');
@@ -9107,12 +9384,12 @@ function drawRevenueBars(canvasId, summaryId, dailyData, prevInstance) {
   const avg = workDays ? Math.round(sum / workDays) : 0;
   const maxVal = Math.max(0, ...totals);
   const bestIdx = maxVal > 0 ? totals.indexOf(maxVal) : -1;
-  const visits = dailyData.reduce((a, d) => a + (d.count || 0), 0);
+  const visits = dailyData.reduce((a, d) => a + (d.count || 0), 0), noCar = dailyData.reduce((a, d) => a + (d.sales || 0), 0);
 
   const summaryEl = document.getElementById(summaryId);
   if (summaryEl) {
     summaryEl.innerHTML = `
-      <div class="rv-box"><b>${fmtShort(sum)}</b><span>${T.rv_total} · ${visits} ${T.brands_visits}</span></div>
+      <div class="rv-box"><b>${fmtShort(sum)}</b><span>${T.rv_total} · ${stCars(visits, noCar)}</span></div>
       <div class="rv-box"><b>${fmtShort(avg)}</b><span>${T.rv_avg_day}</span></div>
       <div class="rv-box"><b>${workDays} / ${dailyData.length}</b><span>${T.rv_work_days}</span></div>
       ${bestIdx >= 0 ? `<div class="rv-box best"><b>${fmtShort(maxVal)}</b><span>${T.rv_best_day}: ${rvDateLabel(dailyData[bestIdx].date, false)}</span></div>` : ''}
@@ -9183,7 +9460,7 @@ function drawRevenueBars(canvasId, summaryId, dailyData, prevInstance) {
             label: item => `${fmtNum(item.raw)} ${T.currency}`,
             afterLabel: item => {
               const d = dailyData[item.dataIndex];
-              return d.count ? `${d.count} ${T.brands_visits}` : T.rv_no_sales;
+              return d.count || d.sales ? stCars(d.count, d.sales) : (d.total ? '' : T.rv_no_sales);
             },
           }
         }
@@ -9279,8 +9556,8 @@ function renderDebtHtml(ds) {
   return `
     <div class="dash-summary-grid">
       <div class="dash-summary-box">
-        <div class="dsb-num">${ds.total_remaining.toLocaleString('ru-RU')} ${T.currency}</div>
-        <div class="dsb-label">${T.dash_total_owed}</div>
+        <div class="dsb-num" style="white-space:nowrap;">${ds.total_remaining.toLocaleString('ru-RU')}</div>
+        <div class="dsb-label">${T.dash_total_owed}, ${T.currency}</div>
       </div>
       <div class="dash-summary-box">
         <div class="dsb-num ${ds.overdue_count > 0 ? 'warn' : ''}">${ds.overdue_count} / ${ds.count}</div>
@@ -9294,7 +9571,7 @@ function renderLowStockHtml(list, withShop) {
   return list.map(p => `
     <div class="dash-row">
       <span class="dash-row-name">${escapeHtml(p.name)}${withShop && p.shop_name ? ` <span class="hint-text">· ${escapeHtml(p.shop_name)}</span>` : ''}</span>
-      <span class="dash-row-value warn">${p.stock_qty} ${p.unit === 'pc' ? T.unit_pc : T.unit_l}</span>
+      <span class="dash-row-value warn">${whQty(p.stock_qty)} ${p.unit === 'pc' ? T.unit_pc : T.unit_l}${p.days_left ? ` <span class="hint-text"><span class="hint-dot">· </span>${T.whs_enough_for} ${p.days_left} ${T.whs_days}</span>` : ''}</span>
     </div>`).join('');
 }
 
@@ -9496,6 +9773,8 @@ function stMoneyNote(d) {
   return txt.charAt(0).toUpperCase() + txt.slice(1);
 }
 
+// «10 машин · 5 без машины»: купившие без машины — отдельно, они не машины
+function stCars(n, sales) { return `${n || 0} ${T.st_n_cars}${sales ? ` · ${sales} ${T.st_n_sales}` : ''}`; }
 function renderStatCard(o) {
   // o = { label, d: {total,count,avg,paid_count,cash,card,repaid,debt_out,clients}, cmp, cmpNote, profit, orange }
   const d = o.d || {};
@@ -9507,7 +9786,7 @@ function renderStatCard(o) {
   const clSum = cl.total || 1;
   const badgeLine = cmp && cmp.pct !== null && cmp.pct !== undefined
     ? `${stBadge(cmp.pct)}<span class="st-badge-note">${o.cmpNote || ''}</span>` : '';
-  const empty = !d.count;
+  const empty = !d.count && !d.sales && !d.total;
   const note = stMoneyNote(d);
   return `
     <div class="st-card ${o.orange ? 'orange' : ''}"${o.id ? ` id="${o.id}"` : ''}>
@@ -9522,6 +9801,7 @@ function renderStatCard(o) {
       ${o.chart || ''}
       ${empty ? `<div class="st-empty">${T.st_no_visits}</div>` : `
       <div class="st-row"><span>${T.st_services}</span><b>${d.count}</b></div>
+      ${d.sales ? `<div class="st-row"><span>${T.st_sales}</span><b>${d.sales} · ${fmtNum(d.sales_total)} ${T.currency}</b></div>` : ''}
       ${d.paid_count ? `<div class="st-row"><span>${T.st_avg}</span><b>${fmtNum(d.avg)} ${T.currency}${cmp ? stBadge(cmp.avg_pct) : ''}</b></div>` : ''}
       ${cl.total ? `
       <div class="st-block">
@@ -9544,9 +9824,10 @@ function renderStatCard(o) {
 function renderTodayStrip(d, profit, withDetails) {
   d = d || {};
   const cl = d.clients || {};
-  const chips = d.count ? `
+  const chips = d.count || d.sales || d.total ? `
     <div class="st-today-chips">
       <span class="st-chip">${T.st_services}: <b>${d.count}</b></span>
+      ${d.sales ? `<span class="st-chip">${T.st_sales}: <b>${d.sales}</b></span>` : ''}
       ${d.paid_count ? `<span class="st-chip">${T.st_avg}: <b>${fmtShort(d.avg)}</b></span>` : ''}
       ${cl.total ? `<span class="st-chip">${T.st_clients}: <b>${cl.total}</b> (${cl.new} ${T.st_new})</span>` : ''}
       ${profit !== null && profit !== undefined ? `<span class="st-chip" style="background:#DCFCE7;">${T.st_profit}: <b style="color:#15803D;">${fmtShort(profit)}</b></span>` : ''}
@@ -9576,7 +9857,7 @@ const DP_MIX_COLORS = { oil: '#0F52BA', fluids: '#6366F1', filters: '#14B8A6', w
   goods: '#8B5CF6', tire: '#475569', part: '#DB2777', used: '#A16207' };
 
 function stPct(cur, prev) {
-  if (!prev) return null;
+  if (!prev || prev < 0) return null;   // от убытка проценты не считают
   return Math.round((cur - prev) / prev * 1000) / 10;
 }
 
@@ -9680,6 +9961,7 @@ function renderTodayPulse(s, profit, o) {
       <div class="dp-cmp" id="${px}dpCmp"></div>
       <div id="${px}dpChart"><div class="dp-skel"></div></div>
       <div class="dp-tiles">${tiles}</div>
+      ${d.sales ? `<div class="st-row"><span>${T.st_sales}</span><b>${d.sales} · ${fmtNum(d.sales_total)} ${T.currency}</b></div>` : ''}
       <div id="${px}dpMix"></div>
       ${(cash || card || debtOut) ? `
       <div>
@@ -9873,9 +10155,9 @@ function nsRenderRating(data) {
   const sub = r => {
     if (NET.period === 'today') {
       const m = r.top_master ? ` · ${escapeHtml(r.top_master.name)} ${r.top_master.count}` : '';
-      return `${r.count} ${T.dp_cars}${m}`;
+      return `${stCars(r.count, r.sales)}${m}`;
     }
-    return `${r.count} ${T.dp_cars}${r.paid_count ? ` · ${T.st_avg.toLowerCase()} ${fmtShort(r.avg)}` : ''}`;
+    return `${stCars(r.count, r.sales)}${r.paid_count ? ` · ${T.st_avg.toLowerCase()} ${fmtShort(r.avg)}` : ''}`;
   };
   const warns = NET.period === 'today' ? rows.filter(r => r.idle).map(r => {
     const t = r.idle.since ? T.ns_idle_since.replace('{t}', r.idle.since) : T.ns_idle_none;
@@ -9982,7 +10264,7 @@ async function loadNetworkCompare() {
   const sum = f => rows.reduce((a, r) => a + f(r), 0);
   const totPaid = sum(r => r.paid_count);
   const tot = {
-    total: sum(r => r.total), count: sum(r => r.count),
+    total: sum(r => r.total), count: sum(r => r.count), sales: sum(r => r.sales || 0),
     clients: sum(r => r.clients.total), newc: sum(r => r.clients.new),
     profit: sum(r => r.profit), expenses: sum(r => r.expenses), net: sum(r => r.net_profit),
   };
@@ -9993,7 +10275,7 @@ async function loadNetworkCompare() {
     <div class="table-wrap"><table class="net-cmp">
       <thead><tr>
         <th>${T.net_col_shop}</th><th>${T.net_col_revenue}</th><th>${T.net_col_change}</th>
-        <th>${T.net_col_services}</th><th>${T.net_col_avg}</th><th>${T.net_col_clients}</th>
+        <th>${T.net_col_services}</th><th>${T.net_col_sales}</th><th>${T.net_col_avg}</th><th>${T.net_col_clients}</th>
         <th>${T.net_col_profit}</th><th>${T.net_col_expenses}</th><th>${T.net_col_net}</th>
       </tr></thead>
       <tbody>${rows.map((r, i) => `
@@ -10002,6 +10284,7 @@ async function loadNetworkCompare() {
           <td class="${cls(r.total, best.total)}">${fmtNum(r.total)}</td>
           <td>${r.pct === null || r.pct === undefined ? '—' : stBadge(r.pct)}</td>
           <td class="${cls(r.count, best.count)}">${r.count}</td>
+          <td>${r.sales || 0}</td>
           <td class="${cls(r.avg, best.avg)}">${r.paid_count ? fmtNum(r.avg) : '—'}</td>
           <td class="${cls(r.clients.total, best.clients)}">${r.clients.total} <span class="hint-text">(${r.clients.new})</span></td>
           <td class="${cls(r.profit, best.profit)}">${r.unpriced > 0 ? `<span title="${T.np_row_unpriced} ${fmtNum(r.unpriced)} ${T.currency}" style="cursor:help;">⚠️</span> ` : ''}${fmtNum(r.profit)}</td>
@@ -10010,7 +10293,7 @@ async function loadNetworkCompare() {
         </tr>`).join('')}
       </tbody>
       <tfoot><tr>
-        <td>${T.net_total_row}</td><td>${fmtNum(tot.total)}</td><td></td><td>${tot.count}</td>
+        <td>${T.net_total_row}</td><td>${fmtNum(tot.total)}</td><td></td><td>${tot.count}</td><td>${tot.sales}</td>
         <td>${totPaid ? fmtNum(totAvg) : '—'}</td><td>${tot.clients} <span class="hint-text">(${tot.newc})</span></td>
         <td>${fmtNum(tot.profit)}</td><td>${fmtNum(tot.expenses)}</td>
         <td class="${tot.net < 0 ? 'neg' : ''}">${fmtNum(tot.net)}</td>
@@ -10117,10 +10400,13 @@ function renderAnalytics() {
   let heat = '';
   if (hasHours) {
     const hMax = Math.max(1, ...Object.values(d.hours));
-    heat = '<div class="an-heat"><span></span>' + Array.from({ length: 12 }, (_, i) => `<span style="text-align:center">${i + 8}</span>`).join('');
+    // обычно 8–19 ч, но если точка работает раньше или позже — показываем и эти часы
+    const hrs = Object.keys(d.hours).map(k => parseInt(k.split('-')[1]));
+    const h0 = Math.min(8, ...hrs), h1 = Math.max(19, ...hrs), n = h1 - h0 + 1;
+    heat = `<div class="an-heat" style="grid-template-columns:26px repeat(${n}, minmax(0, 1fr))"><span></span>` + Array.from({ length: n }, (_, i) => `<span style="text-align:center">${n > 14 && i % 2 ? '' : i + h0}</span>`).join('');
     for (let w = 0; w < 7; w++) {
       heat += `<span>${escapeHtml(wd[w] || '')}</span>`;
-      for (let h = 8; h < 20; h++) heat += `<i data-o="${(0.08 + 0.92 * ((d.hours[w + '-' + h] || 0) / hMax)).toFixed(2)}"></i>`;
+      for (let h = h0; h <= h1; h++) heat += `<i data-o="${(0.08 + 0.92 * ((d.hours[w + '-' + h] || 0) / hMax)).toFixed(2)}"></i>`;
     }
     heat += '</div>';
   }
@@ -10177,7 +10463,8 @@ function dirRange(period) {
   const d = new Date(), f = x => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
   const to = f(d);
   if (period === 'today') return [to, to];
-  if (period === 'week') { const a = new Date(d); a.setDate(a.getDate() - 6); return [f(a), to]; }
+  // «Неделя» — с понедельника, как во всей статистике
+  if (period === 'week') { const a = new Date(d); a.setDate(a.getDate() - (a.getDay() + 6) % 7); return [f(a), to]; }
   if (period === 'year') return [`${d.getFullYear()}-01-01`, to];
   return [f(new Date(d.getFullYear(), d.getMonth(), 1)), to];
 }
@@ -10330,6 +10617,8 @@ function renderSdTab(k) {
 }
 
 async function loadStats() {
+  statsRollDay('stats_from', 'stats_to');
+  statsRollDay('branch_stats_from', 'branch_stats_to');
   if (SD.k !== 'all' && document.getElementById('sdPane')) loadSdTab(SD.k);
   loadDashboard();
   loadAnalytics();
@@ -10417,7 +10706,7 @@ async function loadDayDetails(day) {
     ${t.repaid ? tile(T.dd_repaid, t.repaid, '#15803D') : ''}
   </div>`;
 
-  html += `<div class="dd-sec"><span>🚗 ${T.dd_services}</span><small>${t.count} · ${money(t.revenue)}</small></div>`;
+  html += `<div class="dd-sec"><span>🚗 ${T.dd_services}</span><small>${stCars(t.cars, t.sales)} · ${money(t.revenue)}</small></div>`;
   html += data.services.length ? data.services.map(s => {
     const car = [s.car_brand, s.car_model].filter(Boolean).join(' ');
     const owner = [s.owner_name, s.owner_phone].filter(Boolean).join(' · ');
@@ -10433,23 +10722,29 @@ async function loadDayDetails(day) {
       s.debt ? `<span class="debt">${T.st_debt_part}: ${fmtNum(s.debt)}</span>` : '',
     ].join('');
     return `<div class="dd-item">
-      <div class="dd-item-h"><span class="dd-plate">${escapeHtml(s.walkin ? (s.walkin === 'sale' ? T.ws_title : T.ds_title) : (s.plate || ''))}</span><b>${money(s.cost)}</b></div>
+      <div class="dd-item-h"><span class="dd-plate">${escapeHtml(s.walkin ? (s.walkin === 'sale' ? T.ws_title : s.walkin === 'used_oil' ? T.uo_stat_title : T.ds_title) : (s.plate || ''))}</span><b>${money(s.cost)}</b></div>
       ${car || owner ? `<div class="dd-sub">${escapeHtml(car)}${car && owner ? ' — ' : ''}${escapeHtml(owner)}</div>` : ''}
       ${s.mileage ? `<div class="dd-sub">${T.dd_mileage}: ${fmtNum(s.mileage)} ${T.dd_km}</div>` : ''}
       ${lines ? `<ul class="dd-lines">${lines}</ul>` : (s.service_type ? `<div class="dd-sub">${escapeHtml(s.service_type)}</div>` : '')}
       ${s.notes ? `<div class="dd-sub">📝 ${escapeHtml(s.notes)}</div>` : ''}
       ${pays ? `<div class="dd-pay">${pays}</div>` : ''}
+      ${s.walkin === 'sale' && !window.DD_SCOPE && document.getElementById('view-sale') ? `<button type="button" class="dd-ws-edit" onclick="wsOpenSale(${Number(s.id) || 0}, '${escapeHtml(String(day || ''))}')"><i class="fa-solid fa-pen"></i> ${escapeHtml(T.ws_edit)}</button>` : ''}
     </div>`;
   }).join('') : `<div class="dd-empty">${T.dd_no_services}</div>`;
 
   if (data.repaid.length) {
     html += `<div class="dd-sec"><span>💰 ${T.dd_repaid}</span><small>${money(t.repaid)}</small></div>`;
-    html += data.repaid.map(p => `<div class="dd-row"><span><b class="dd-plate" style="font-size:13px;">${escapeHtml(p.plate || '')}</b> ${escapeHtml(p.owner_name || '')}${p.remaining > 0 ? ` <span class="dd-sub" style="display:inline;">(${T.dd_left} ${fmtNum(p.remaining)})</span>` : ''}</span><b style="color:#15803D;">+${fmtNum(p.amount)}</b></div>`).join('');
+    html += data.repaid.map(p => `<div class="dd-row"><span><b class="dd-plate" style="font-size:13px;">${escapeHtml(p.walkin ? T.ws_title : (p.plate || ''))}</b> ${escapeHtml(p.owner_name || '')}${p.remaining > 0 ? ` <span class="dd-sub" style="display:inline;">(${T.dd_left} ${fmtNum(p.remaining)})</span>` : ''}</span><b style="color:#15803D;">${p.method === 'card' ? `<i class="fa-solid fa-credit-card" style="color:#64748B; font-size:12px;" title="${T.payment_card}"></i> ` : ''}+${fmtNum(p.amount)}</b></div>`).join('');
   }
   html += `<div class="dd-sec"><span>🧾 ${T.dd_expenses}</span><small>${money(t.expenses)}</small></div>`;
   html += data.expenses.length
     ? data.expenses.map(e => `<div class="dd-row"><span>${escapeHtml(e.category || '')}${e.name ? ` — ${escapeHtml(e.name)}` : ''}</span><b style="color:#B91C1C;">−${fmtNum(e.amount)}</b></div>`).join('')
     : `<div class="dd-empty">${T.dd_none}</div>`;
+  if ((data.writeoffs || []).length) {
+    // списанный долг или товар: прибыль меньше, но деньги из кассы не уходили
+    html += `<div class="dd-sec"><span>🗑 ${T.dd_writeoffs}</span><small>${money(t.writeoffs)}</small></div>`;
+    html += data.writeoffs.map(e => `<div class="dd-row"><span>${escapeHtml(e.category || '')}${e.name ? ` — ${escapeHtml(e.name)}` : ''}</span><b>${fmtNum(e.amount)}</b></div>`).join('');
+  }
   if (data.supplier_payments.length) {
     html += `<div class="dd-sec"><span>🚚 ${T.dd_suppliers}</span><small>${money(t.suppliers)}</small></div>`;
     html += data.supplier_payments.map(p => `<div class="dd-row"><span>${escapeHtml(p.supplier || '')}${p.note ? ` — ${escapeHtml(p.note)}` : ''}</span><b style="color:#B91C1C;">−${fmtNum(p.amount)}</b></div>`).join('');
@@ -10516,6 +10811,14 @@ function setStatsRange(from, to) {
   applyStatsRange();
 }
 
+// период «сегодня» по умолчанию переносим на новый день, если приложение не закрывали
+function statsRollDay(a, b) {
+  const f = document.getElementById(a), t = document.getElementById(b), now = fmtDate(new Date());
+  if (!f || !t) return;
+  const was = f.dataset.today || now;
+  if (was !== now && f.value === was && t.value === was) { f.value = now; t.value = now; }
+  f.dataset.today = now;
+}
 function renderStatsPresets() {
   const presetsEl = document.getElementById('statsPresets');
   if (!presetsEl) return;  // вкладка "Статистика" скрыта (например, для сотрудника)
@@ -10541,7 +10844,7 @@ function renderStatsPresets() {
     }],
   ];
   document.getElementById('statsPresets').innerHTML = presets.map(([label], i) =>
-    `<button class="lang-btn" onclick="STATS_PRESETS[${i}]()">${label}</button>`
+    `<button class="lang-btn" onclick="renderStatsPresets(); STATS_PRESETS[${i}]()">${label}</button>`
   ).join('');
   window.STATS_PRESETS = presets.map(p => p[1]);
   const from = document.getElementById('stats_from');
@@ -10562,7 +10865,7 @@ async function applyStatsRange() {
   if (!data.ok) { document.getElementById('statsRangeResult').innerHTML = ''; return; }
   const hasProfit = data.profit !== undefined;
   document.getElementById('statsRangeResult').innerHTML = `
-    ${renderStatCard({ label: `${T.stats_range_result} ${from} — ${to}`, d: data, profit: hasProfit ? data.profit : null, profitUsd: hasProfit ? data.profit_usd : null })}
+    ${renderStatCard({ label: `${T.stats_range_result} ${debtDate(from)} — ${debtDate(to)}`, d: data, profit: hasProfit ? data.profit : null, profitUsd: hasProfit ? data.profit_usd : null })}
     ${hasProfit ? `
     <div class="stats-card" style="margin-top:10px; background:linear-gradient(135deg, #F0FDF4, #ECFDF5); border-color:#86EFAC;">
       ${renderNetProfitHtml({ oil_profit: data.goods_profit || 0, services: data.services || 0, unpriced: data.unpriced || 0, discounts: data.discounts || 0, markups: data.markups || 0, bonuses: data.bonuses || 0, expenses_total: data.expenses || 0, net_profit: data.net_profit, net_profit_usd: data.net_profit_usd })}
@@ -10627,7 +10930,7 @@ function renderBranchStatsPresets() {
     }],
   ];
   presetsEl.innerHTML = presets.map(([label], i) =>
-    `<button class="lang-btn" onclick="BRANCH_STATS_PRESETS[${i}]()">${label}</button>`
+    `<button class="lang-btn" onclick="renderBranchStatsPresets(); BRANCH_STATS_PRESETS[${i}]()">${label}</button>`
   ).join('');
   window.BRANCH_STATS_PRESETS = presets.map(p => p[1]);
   const from = document.getElementById('branch_stats_from');
@@ -10660,7 +10963,7 @@ async function applyBranchStatsRange() {
   `).join('');
 
   document.getElementById('branchStatsRangeResult').innerHTML = `
-    <div style="margin-bottom:14px;">${renderStatCard({ label: `${T.stats_range_result} ${from} — ${to}`, d: data.revenue, profit: data.profit, orange: true })}</div>
+    <div style="margin-bottom:14px;">${renderStatCard({ label: `${T.stats_range_result} ${debtDate(from)} — ${debtDate(to)}`, d: data.revenue, profit: data.profit, orange: true })}</div>
     <div class="table-wrap"><table>
       <thead><tr><th>${T.branch_col_label}</th><th>${T.stats_revenue_label}</th><th>${T.stats_profit_label}</th></tr></thead>
       <tbody>${breakdownRows}</tbody>
@@ -10700,6 +11003,14 @@ async function switchLanguage() {
   window.location.reload();
 }
 
+// время в базе у рассылок хранится по Гринвичу — показываем местное
+function utcLocal(s) {
+  const d = new Date(String(s || '').slice(0, 19).replace(' ', 'T') + 'Z');
+  if (isNaN(d)) return String(s || '');
+  const p = n => String(n).padStart(2, '0');
+  return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
 async function loadBroadcastInfo() {
   const res = await fetch('/api/broadcast/recipients');
   const data = await res.json();
@@ -10711,7 +11022,7 @@ async function loadBroadcastInfo() {
   document.getElementById('broadcastHistory').innerHTML = items.length ? items.map(b => `
     <div style="padding:8px 0;border-bottom:1px dashed var(--border);font-size:13px;">
       <div>${escapeHtml(b.message.length > 80 ? b.message.slice(0,80) + '…' : b.message)}</div>
-      <div class="hint-text">${escapeHtml(b.created_at)} — ${T.broadcast_status_label} ${escapeHtml(b.status)}${b.status === 'done' ? `, ${T.broadcast_delivered} ${b.total_sent}, ${T.broadcast_failed} ${b.total_failed}` : ''}</div>
+      <div class="hint-text">${escapeHtml(utcLocal(b.created_at))} — ${escapeHtml(T['broadcast_st_' + b.status] || b.status)}${b.status === 'done' ? `, ${T.broadcast_delivered} ${b.total_sent}, ${T.broadcast_failed} ${b.total_failed}` : ''}</div>
     </div>
   `).join('') : `<div class="hint-text">${T.broadcast_none_yet}</div>`;
 }
@@ -10787,10 +11098,12 @@ async function fxSendNow() {
   fxRender(note, kind);
 }
 
+let MSG_TIMER = null;
 function showMsg(text, ok) {
   const el = document.getElementById('msg');
-  el.innerHTML = `<div class="msg ${ok ? 'ok' : 'err'}">${text}</div>`;
-  setTimeout(() => { el.innerHTML = ''; }, 6000);
+  clearTimeout(MSG_TIMER);  // таймер прошлого сообщения не должен убрать новое раньше времени
+  el.innerHTML = `<div class="msg ${ok ? 'ok' : 'err'}" role="${ok ? 'status' : 'alert'}">${text}</div>`;
+  MSG_TIMER = setTimeout(() => { el.innerHTML = ''; }, 6000);
 }
 
 // ---- Жидкости и фильтры (детализация замены) ----
@@ -10828,13 +11141,46 @@ function brandFieldHtml(key, fieldId, onPickHandler) {
 
 function readBrandField(fieldId) {
   const el = document.getElementById(fieldId);
-  if (!el) return { brand: null, product_id: null };
+  if (!el || !el.value) return { brand: null, product_id: null, own: false };
+  const own = isOwnField(el);
   if (el.tagName === 'SELECT') {
-    if (!el.value) return { brand: null, product_id: null };
     const opt = el.options[el.selectedIndex];
-    return { brand: opt.dataset.name || null, product_id: parseInt(el.value) };
+    return { brand: opt.dataset.name || null, product_id: own ? null : (parseInt(el.value) || null), own };
   }
-  return { brand: el.value.trim() || null, product_id: null };
+  return { brand: el.value.trim() || null, product_id: null, own };
+}
+
+// «Клиент привёз своё» (масло, фильтр): в чеке 0, со склада не списывается, но
+// замена записана — напоминание и паспорт машины работают. В списке склада
+// такого товара нет, поэтому в поле «марка» добавляется отдельная строка.
+function setOwnField(el, name) {
+  if (!el) return;
+  if (el.tagName === 'SELECT') {
+    let o = Array.from(el.options).find(x => x.dataset.own);
+    if (!o) { o = document.createElement('option'); o.value = 'own'; o.dataset.own = '1'; el.appendChild(o); }
+    o.dataset.name = name;
+    o.textContent = name;
+    el.value = 'own';
+  } else {
+    el.value = name;
+    el.dataset.own = name;
+  }
+}
+function isOwnField(el) {
+  if (!el || !el.value) return false;
+  if (el.tagName === 'SELECT') { const o = el.options[el.selectedIndex]; return !!(o && o.dataset.own); }
+  return el.dataset.own === el.value;
+}
+// Строка «марка / цена / литры (шт)» → позиция чека; null — строка пустая.
+// Товар со склада, вписанная марка и «клиент привёз» остаются и при цене 0
+// (бесплатно, по гарантии) — раньше такая позиция молча пропадала.
+function itemFromFields(key, brandId, priceId, qty) {
+  const price = parseFloat((document.getElementById(priceId) || {}).value) || 0;
+  const { brand, product_id, own } = readBrandField(brandId);
+  if (!(qty > 0) || !(price > 0 || product_id || brand)) return null;
+  const it = { key, name: T[key], brand, product_id, unit_price: price, qty, total: Math.round(price * qty) };
+  if (own && !(price > 0)) it.own = 1;
+  return it;
 }
 
 function selectOrPreserveBrand(brandEl, it) {
@@ -10846,6 +11192,7 @@ function selectOrPreserveBrand(brandEl, it) {
   // поле: тогда добавляем в список одноразовую "историческую" опцию с
   // сохранённым названием, чтобы при обычном пересохранении (без изменения
   // этого поля) марка не терялась.
+  if (it.own && it.brand) { setOwnField(brandEl, it.brand); return; }
   if (brandEl.tagName === 'INPUT') {
     brandEl.value = it.brand || '';
     return;
@@ -11107,6 +11454,7 @@ function snapItemFields(listIds) {
       const isSel = el.tagName === 'SELECT';
       const opt = isSel ? el.options[el.selectedIndex] : null;
       snap[el.id] = { v: el.value, sel: isSel, name: opt ? (opt.dataset.name || '') : el.value };
+      if (isOwnField(el)) snap[el.id].own = 1;
     });
   });
   return snap;
@@ -11117,6 +11465,7 @@ function restoreItemFields(snap) {
     const el = document.getElementById(id);
     const s = snap[id];
     if (!el) return;
+    if (s.own) { setOwnField(el, s.name); n++; return; }
     if (el.tagName === 'SELECT') {
       const opts = Array.from(el.options);
       let o = s.sel ? opts.find(x => x.value === s.v) : null;
@@ -11268,14 +11617,12 @@ function addLabor() {
 }
 
 // долг: «вернёт через 1 нед / 2 нед / 1 мес» — одним платежом весь остаток
+var DEBT_TERM = 0;  // var: форма может пересчитать сумму раньше этой строки
 function setDebtTerm(days) {
-  const total = payTotal();
-  const cash = parseFloat(document.getElementById('pay_cash').value) || 0;
-  const card = parseFloat(document.getElementById('pay_card').value) || 0;
-  const rest = Math.max(0, Math.round(total - cash - card));
+  DEBT_TERM = days;
   document.getElementById('debt_interval_days').value = days;
-  if (rest > 0) document.getElementById('debt_installment_amount').value = rest;
   document.querySelectorAll('#debtTerms button').forEach(b => b.classList.toggle('on', b.dataset.d === String(days)));
+  updateDebtRemaining();
 }
 function openItemRow(key) {
   ROW_OPEN.add(key);
@@ -11379,7 +11726,7 @@ function renderCatTiles() {
       const n = c.keys.reduce((a, k) => a + productsForCategory(k === 'other_stock' ? 'other' : k).length, 0);
       sub = n ? n + ' ' + T.cat_in_stock : (c.id === 'fl' ? T.cat_fluids_sub : T.cat_manual);
     }
-    return `<button type="button" class="cat-tile${mine.length ? ' on' : ''}" onclick="openCatSheet('${c.id}')"><span class="ci ${c.cls}"><i class="fa-solid ${c.ic}"></i></span><div><b>${escapeHtml(catTitle(c))}</b><small>${escapeHtml(sub)}</small></div></button>`;
+    return `<button type="button" class="cat-tile${mine.length ? ' on' : ''}" onclick="openCatSheet('${c.id}')"><span class="ci ${c.cls}"><i class="fa-solid ${c.ic}"></i></span><div><b>${escapeHtml(catTitle(c)).replace('Шиномонтаж', 'Шино&shy;монтаж')}</b><small>${escapeHtml(sub)}</small></div></button>`;
   }).join('');
 }
 
@@ -11424,7 +11771,6 @@ function irStep(i, dir) {
     if (!t) return;
     t.qty = Math.round((t.qty + dir) * 10) / 10;
     if (t.qty <= 0) TSV.splice(it._ts, 1);
-    paymentSplitTouched = false;
     updateTotal();
     return;
   }
@@ -11462,6 +11808,7 @@ function csResetPick() {
   const key = CS.key;
   CS.srch = false;  // частые товары показываются только внутри поиска (если включено)
   CS.pid = ''; CS.qty = 0; CS.manual = null;
+  CS.own = isOwnField(document.getElementById(brandFieldIdFor(key))); CS.ownName = null;
   if (FLUID_KEYS.indexOf(key) >= 0 || FILTER_KEYS.indexOf(key) >= 0) {
     const sel = document.getElementById(brandFieldIdFor(key));
     if (sel && sel.tagName === 'SELECT') CS.pid = sel.value || '';
@@ -11505,6 +11852,7 @@ function renderCatSheet() {
   if (key === 'other') { searchEl.style.display = 'none'; renderCsWork(body, foot); return; }
   if (key === 'tire_svc') { searchEl.style.display = 'none'; renderCsTire(body, foot); return; }
   if (key === 'other_stock') { searchEl.style.display = ''; renderCsGoods(body, foot); return; }
+  if (CS.own) { searchEl.style.display = 'none'; renderCsOwn(body, foot); return; }
   if (!csHasProducts(key)) { searchEl.style.display = 'none'; renderCsManual(body, foot); return; }
   searchEl.style.display = '';
   const words = (searchEl.value || '').trim().split(' ').map(pickNorm).filter(Boolean);
@@ -11536,10 +11884,38 @@ function renderCatSheet() {
   }
   const rest = prods.slice().sort((a, b) => ((availOf(b) > 0) - (availOf(a) > 0)) || String(a.name).localeCompare(String(b.name)));
   html += `<div class="ps-grp">${T.cat_all_stock}</div>` + (rest.length ? rest.map(row).join('') : `<div class="pick-note">${T.pick_nothing}</div>`);
-  body.innerHTML = html;
+  body.innerHTML = (words.length ? '' : csOwnBtn()) + html;
   foot.innerHTML = csFootHtml(fluid, !!CS.pid, rowHasValue(key));
 }
-function csFootHtml(fluid, ready, inRcpt) {
+function csOwnBtn() {
+  return `<button type="button" class="cs-own" onclick="csOwn(true)"><i class="fa-solid fa-user-check"></i> ${T.own_btn}</button>`;
+}
+function csOwn(on) { CS.own = on; if (!on) { CS.pid = ''; CS.manual = { brand: '', price: '' }; } renderCatSheet(); }
+function renderCsOwn(body, foot) {
+  const key = CS.key;
+  if (CS.ownName == null) {
+    const el = document.getElementById(brandFieldIdFor(key));
+    const name = isOwnField(el) ? (readBrandField(el.id).brand || '') : '';
+    CS.ownName = name === T.own_default ? '' : name.replace(` (${T.own_tag})`, '');
+  }
+  body.innerHTML = `<div class="ps-grp" style="margin-top:0;">${T.own_btn}</div>
+    <input id="cs_own_brand" class="cs-own-in" maxlength="50" autocomplete="off" placeholder="${T.own_brand_ph}" value="${escapeHtml(CS.ownName)}" oninput="CS.ownName=this.value">
+    <div class="bn-hint">${escapeHtml(T.own_hint.replace('{work}', T.cat_work))}</div>
+    <button type="button" class="cs-own" onclick="csOwn(false)"><i class="fa-solid fa-arrow-left"></i> ${T.own_back}</button>`;
+  foot.innerHTML = csFootHtml(isFluidKey(key), true, rowHasValue(key), 'csOwnApply()');
+}
+function csOwnApply() {
+  const key = CS.key, fi = FLUID_KEYS.indexOf(key), ti = FILTER_KEYS.indexOf(key);
+  const typed = String(CS.ownName || '').trim();
+  setOwnField(document.getElementById(brandFieldIdFor(key)), typed ? `${typed} (${T.own_tag})` : T.own_default);
+  document.getElementById(fi >= 0 ? `fluid_price_${fi}` : `filter_price_${ti}`).value = '';
+  if (fi >= 0) document.getElementById(`fluid_liters_${fi}`).value = CS.qty || 1;
+  ROW_OPEN.add(key);
+  updateTotal();
+  closeObSheets();
+  if (typeof scheduleAddDraft === 'function') scheduleAddDraft();
+}
+function csFootHtml(fluid, ready, inRcpt, apply) {
   let h = '';
   if (fluid) {
     const opts = [1, 3, 3.5, 4, 4.5, 5];
@@ -11553,7 +11929,7 @@ function csFootHtml(fluid, ready, inRcpt) {
     h += `<div class="ps-grp" style="margin-top:0;">${T.qty_ph}</div>` +
       `<div class="cs-qty"><button type="button" onclick="csFltStep(-1)" aria-label="−">−</button><b>${filterQty(ti, '')} ${T.unit_pc}</b><button type="button" onclick="csFltStep(1)" aria-label="+">+</button></div>`;
   }
-  if (ready) h += `<button type="button" class="ps-go" id="csGoBtn" onclick="csApply()">${csGoText(fluid)}</button>`;
+  if (ready) h += `<button type="button" class="ps-go" id="csGoBtn" onclick="${apply || 'csApply()'}">${csGoText(fluid)}</button>`;
   if (inRcpt) h += `<button type="button" class="cs-del" onclick="csRemoveCur()">${T.cat_remove}</button>`;
   return h;
 }
@@ -11575,7 +11951,11 @@ function addSameFilter(key, id) {
   return true;
 }
 function csGoText(fluid) {
-  return T.cat_add + (fluid && CS.qty ? ' · ' + csQty(CS.qty) + ' ' + T.unit_l : '');
+  let s = T.cat_add + (fluid && CS.qty ? ' · ' + csQty(CS.qty) + ' ' + T.unit_l : '');
+  // сразу видно, сколько это будет стоить — мастер называет цену, не считая в уме
+  const p = fluid && CS.pid && !CS.own ? productsCache.find(x => String(x.id) === String(CS.pid)) : null;
+  if (p && p.sell_price && CS.qty) s += ' · ' + csMoney(p.sell_price * CS.qty);
+  return s;
 }
 // свой литраж вручную (например 3,8): пока печатают — только обновляем кнопку, без перерисовки
 function csParseQty(v) {
@@ -11616,6 +11996,9 @@ function csPick(id, qty) {
     return;
   }
   renderCatSheet();
+  // снизу появилась кнопка «Добавить» — выбранное масло не должно под ней спрятаться
+  const on = document.querySelector('#cs_body .ps-item.on');
+  if (on) on.scrollIntoView({ block: 'nearest' });
 }
 function csApply() {
   const key = CS.key;
@@ -11656,9 +12039,9 @@ function renderCsManual(body, foot) {
   html += `<div class="ps-grp">${T.cat_manual_title}</div><div class="cs-man">
     <input id="cs_m_brand" placeholder="${T.brand_ph}" value="${escapeHtml(CS.manual.brand || '')}" oninput="CS.manual.brand=this.value">
     <input id="cs_m_price" type="number" inputmode="numeric" placeholder="${fluid ? T.price_per_liter_ph : T.price_ph}" value="${escapeHtml(String(CS.manual.price || ''))}" oninput="CS.manual.price=this.value">
-  </div>`;
+  </div>` + csOwnBtn();
   body.innerHTML = html;
-  foot.innerHTML = csFootHtml(fluid, false, rowHasValue(key)).replace(/^/, '') + `<button type="button" class="ps-go" style="margin-top:4px;" onclick="csManApply()">${T.cat_add}</button>`;
+  foot.innerHTML = csFootHtml(fluid, true, rowHasValue(key), 'csManApply()');
 }
 function csManFreq(i) {
   const f = csFreqFor(CS.key).filter(x => x.label)[i];
@@ -11682,7 +12065,6 @@ function csManApply() {
     document.getElementById(`filter_price_${ti}`).value = price || '';
   }
   ROW_OPEN.add(key);
-  paymentSplitTouched = false;
   updateTotal();
   closeObSheets();
 }
@@ -11705,7 +12087,7 @@ function renderCsWork(body, foot) {
     <input id="cs_m_price" type="number" inputmode="numeric" placeholder="${T.field_price}" value="${escapeHtml(String(CS.manual.price || ''))}" oninput="CS.manual.price=this.value">
   </div>`;
   body.innerHTML = html;
-  const has = (parseFloat(document.getElementById('other_price').value) || 0) > 0;
+  const has = !!(document.getElementById('other_price').value || document.getElementById('other_name').value.trim());
   foot.innerHTML = `<button type="button" class="ps-go" onclick="csWorkApply()">${T.cat_add}</button>` + (has ? `<button type="button" class="cs-del" onclick="csRemoveCur()">${T.cat_remove}</button>` : '');
 }
 function csWorkFreq(i) {
@@ -11720,7 +12102,6 @@ function csWorkApply() {
   const price = parseFloat(CS.manual && CS.manual.price) || 0;
   document.getElementById('other_name').value = (CS.manual && CS.manual.brand || '').trim();
   document.getElementById('other_price').value = price || '';
-  paymentSplitTouched = false;
   updateTotal();
   closeObSheets();
 }
@@ -11804,7 +12185,6 @@ function tsApply() {
   const ex = TSV.find(t => t.name.toUpperCase() === name.toUpperCase());
   if (ex) { ex.price = price; ex.qty = qty; } else TSV.push({ name, price, qty });
   CS.tsQty = null;
-  paymentSplitTouched = false;
   updateTotal();
   closeObSheets();
   if (typeof scheduleAddDraft === 'function') scheduleAddDraft();
@@ -11825,7 +12205,6 @@ function csGoodsApply() {
     const q = document.getElementById(`other_stock_qty_${id}`);
     if (q) q.value = CS.qty;
   }
-  paymentSplitTouched = false;
   updateTotal();
   closeObSheets();
 }
@@ -11944,7 +12323,6 @@ function setProductInField(key, id, liters) {
   const fi = FLUID_KEYS.indexOf(key);
   if (fi >= 0 && liters) document.getElementById(`fluid_liters_${fi}`).value = liters;
   ROW_OPEN.add(key);
-  paymentSplitTouched = false;
   updateTotal();
   return true;
 }
@@ -12006,7 +12384,6 @@ function rcPrice(i) {
     const v = parseInt(String(raw).replace(/\\D/g, ''));
     if (!(v >= 0) || !TSV[it._ts]) return;
     TSV[it._ts].price = v;
-    paymentSplitTouched = false;
     updateTotal();
     renderReceiptSheet();
     return;
@@ -12018,7 +12395,6 @@ function rcPrice(i) {
   const v = parseInt(String(raw).replace(/\\D/g, ''));
   if (!(v >= 0)) return;
   el.value = v;
-  paymentSplitTouched = false;
   updateTotal();
   renderReceiptSheet();
 }
@@ -12048,8 +12424,10 @@ function rcRemove(i) {
 // Чек открывается в скрытом фрейме и сразу уходит на печать: окно выбора
 // принтера показывает Chrome (или печатает молча, если Chrome запущен с
 // --kiosk-printing — так точки настраивают печать одним нажатием).
-function printReceipt(id, btn) {
+// kind: 'receipt' — чек, 'sticker' — наклейка в машину 120×80 мм
+function printReceipt(id, btn, kind) {
   if (!id) return;
+  const url = '/print/' + (kind || 'receipt') + '/' + id;
   if (btn) { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 2500); }
   const old = document.getElementById('rpFrame');
   if (old) old.remove();
@@ -12061,15 +12439,17 @@ function printReceipt(id, btn) {
     try {
       const w = f.contentWindow;
       if (!w || !w.document || !w.document.querySelector('.shop')) throw new Error('no receipt');
-      w.focus();
-      w.print();
+      // ждём шрифты чека (не дольше 2,5 с), иначе принтер возьмёт запасной шрифт
+      const go = () => { w.focus(); w.print(); };
+      const ready = w.document.fonts && w.document.fonts.ready;
+      if (ready) Promise.race([ready, new Promise(r => setTimeout(r, 2500))]).then(go, go); else go();
     } catch (e) {
       // фрейм не открылся (нет сети, выход из аккаунта) — открываем чек отдельной вкладкой
-      const tab = window.open('/print/receipt/' + id + '?auto=1', '_blank');
+      const tab = window.open(url + '?auto=1', '_blank');
       if (!tab) showMsg(T.rp_err, false);
     }
   };
-  f.src = '/print/receipt/' + id;
+  f.src = url;
   document.body.appendChild(f);
 }
 
@@ -12079,12 +12459,12 @@ function showSaved(data, payload, items) {
   const scr = document.getElementById('savedScreen');
   if (!scr) return false;
   const money = v => (Math.round(Number(v) || 0)).toLocaleString('ru-RU');
-  const total = items.reduce((a, it) => a + it.total, 0);
+  const total = items.reduce((a, it) => a + it.total, 0) - (Number(payload.discount) || 0);
   const debt = Number(payload.debt_amount) || 0;
   document.getElementById('svSub').textContent = [String(payload.plate || '').toUpperCase(), payload.owner_name, money(total) + ' ' + T.currency].filter(Boolean).join(' · ');
   const rows = [];
   const nm = parseInt(payload.next_mileage) || 0;
-  rows.push([T.sv_next_change, (data.next_date || '—') + (nm ? ' · ' + nm.toLocaleString('ru-RU') + ' ' + T.km_short : '')]);
+  if (data.next_date || nm) rows.push([T.sv_next_change, [debtDate(data.next_date), nm ? nm.toLocaleString('ru-RU') + ' ' + T.km_short : ''].filter(Boolean).join(' · ')]);
   if (debt > 0) rows.push([T.sv_debt, money(debt) + ' ' + T.currency]);
   const left = items.filter(it => it.product_id).map(it => {
     const p = productsCache.find(x => x.id === it.product_id);
@@ -12106,16 +12486,18 @@ function showSaved(data, payload, items) {
     send.innerHTML = `<div class="ps-grp" style="margin-top:4px;">${T.sv_send}</div><div class="sv-send">
       <a class="sv-tg" target="_blank" rel="noopener" href="https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(T.share_text_tg)}"><i class="fa-brands fa-telegram"></i> Telegram</a>
       ${wa}</div>`;
-    document.getElementById('svQrImg').src = 'https://api.qrserver.com/v1/create-qr-code/?size=520x520&margin=0&data=' + encodeURIComponent(link);
+    document.getElementById('svQrImg').src = '/api/qr.svg?d=' + encodeURIComponent(link);
     setSavedQrMode(true);
   } else {
-    send.innerHTML = `<div class="sv-note"><i class="fa-brands fa-telegram"></i> ${T.sv_sent_tg}</div>`;
+    send.innerHTML = data.client_tg ? `<div class="sv-note"><i class="fa-brands fa-telegram"></i> ${T.sv_sent_tg}</div>` : '';
     setSavedQrMode(false);
   }
   SAVED.id = data.oc_id || null;
   SAVED.printId = data.oc_id || null;
   const pb = document.getElementById('svPrint');
   if (pb) { pb.hidden = !(RECEIPT_PRINT && SAVED.printId); pb.disabled = false; }
+  const sb = document.getElementById('svSticker');
+  if (sb) { sb.hidden = !SAVED.printId; sb.disabled = false; }
   clearInterval(SAVED.timer);
   const undo = document.getElementById('svUndo');
   if (SAVED.id && !data.duplicate) {
@@ -12192,14 +12574,13 @@ function setPayMode(m) {
   const debt = document.getElementById('debt_enabled');
   if (m === 'debt') {
     if (debt && !debt.checked) { debt.checked = true; toggleDebtSection(); }
-    paymentSplitTouched = true;
     document.getElementById('pay_cash').value = '';
     document.getElementById('pay_card').value = '';
     updateDebtRemaining();
     return;
   }
   if (debt && debt.checked) { debt.checked = false; toggleDebtSection(); }
-  paymentSplitTouched = false;
+  if (m === 'mix') document.getElementById('pay_card').value = '';
   updateTotal();
 }
 
@@ -12220,30 +12601,16 @@ function onFilterProductPicked(i) {
 function collectItems() {
   const items = [];
   FLUID_KEYS.forEach((key, i) => {
-    const price = parseFloat(document.getElementById(`fluid_price_${i}`).value) || 0;
-    const liters = parseFloat(document.getElementById(`fluid_liters_${i}`).value) || 0;
-    const { brand, product_id } = readBrandField(`fluid_brand_${i}`);
-    // товар со склада списывается и при цене 0 (бесплатно, по гарантии) —
-    // раньше такая позиция пропадала, и литры не уходили со склада
-    if (liters > 0 && (price > 0 || product_id)) {
-      items.push({
-        key, name: T[key], brand, product_id,
-        unit_price: price, qty: liters, total: Math.round(price * liters),
-      });
-    }
+    const it = itemFromFields(key, `fluid_brand_${i}`, `fluid_price_${i}`, parseFloat(document.getElementById(`fluid_liters_${i}`).value) || 0);
+    if (it) items.push(it);
   });
   FILTER_KEYS.forEach((key, i) => {
-    const price = parseFloat(document.getElementById(`filter_price_${i}`).value) || 0;
-    const brandEl = document.getElementById(`filter_brand_${i}`);
-    const { brand, product_id } = brandEl ? readBrandField(`filter_brand_${i}`) : { brand: null, product_id: null };
-    if (price > 0 || product_id) {
-      const qty = filterQty(i, '');
-      items.push({key, name: T[key], brand, product_id, unit_price: price, qty, total: Math.round(price * qty)});
-    }
+    const it = itemFromFields(key, `filter_brand_${i}`, `filter_price_${i}`, filterQty(i, ''));
+    if (it) items.push(it);
   });
   const otherName = document.getElementById('other_name').value.trim();
   const otherPrice = parseFloat(document.getElementById('other_price').value) || 0;
-  if (otherPrice > 0) {
+  if (otherPrice > 0 || otherName) {  // название без цены — бесплатная работа, она тоже видна в чеке
     items.push({key: 'other', name: `${T.other_prefix}: ${otherName || T.other_unnamed}`, unit_price: otherPrice, qty: 1, total: Math.round(otherPrice)});
   }
   items.push(...collectOtherStockItems('other'));
@@ -12383,8 +12750,6 @@ function bnRcptHtml(items, cls) {
   }).join('');
 }
 
-let paymentSplitTouched = false;
-
 // Скидка клиенту: 0% / 5% / 10% / своя (% или сумма). Клиент платит сумму
 // позиций минус скидку; при скидке процентом итог округляется до 1 000.
 let DISC = { mode: 'pct', pct: 0, custom: false, value: 0 };
@@ -12497,7 +12862,6 @@ function rcTotal(i) {
   const unit = it.qty ? Math.round(total / it.qty * 100) / 100 : total;
   if (it.key === 'tire_svc') {
     if (TSV[it._ts]) TSV[it._ts].price = unit;
-    paymentSplitTouched = false;
     updateTotal();
     if (document.getElementById('rcSheet') && document.getElementById('rcSheet').classList.contains('open')) renderReceiptSheet();
     return;
@@ -12508,7 +12872,6 @@ function rcTotal(i) {
   else el = rcPriceField(it);
   if (!el) return;
   el.value = it.key === 'other' ? total : unit;
-  paymentSplitTouched = false;
   updateTotal();
   if (document.getElementById('rcSheet') && document.getElementById('rcSheet').classList.contains('open')) renderReceiptSheet();
 }
@@ -12545,21 +12908,18 @@ function updateTotal() {
   const subtotal = itemsSubtotal(_items);
   const total = subtotal - discountFor(subtotal);
   renderDiscSummary(subtotal);
-  document.getElementById('totalCost').textContent = total.toLocaleString('ru-RU') + ' ' + T.currency;
+  const totEl = document.getElementById('totalCost');
+  totEl.innerHTML = `${total.toLocaleString('ru-RU')}<small> ${escapeHtml(T.currency)}</small>`;
+  // миллионы на телефоне — шрифтом поменьше, чтобы сумму не обрезало
+  totEl.classList.toggle('m', total >= 1e6 && total < 1e8);
+  totEl.classList.toggle('l', total >= 1e8);
   const payCash = document.getElementById('pay_cash');
   const payCard = document.getElementById('pay_card');
-  if (payCash && payCard && !paymentSplitTouched) {
-    if (typeof PAY_MODE !== 'undefined' && PAY_MODE === 'card') {
-      payCash.value = '';
-      payCard.value = total || '';
-    } else {
-      payCash.value = total || '';
-      payCard.value = '';
-    }
-  } else if (payCash && payCard && !(document.getElementById('debt_enabled') || {}).checked) {
-    // оплату уже меняли вручную, а потом добавили/изменили позиции — без
-    // долга нал + карта должны оставаться равны сумме (карту не трогаем)
-    const card = Math.min(parseFloat(payCard.value) || 0, total);
+  // «В долг» — предоплату не трогаем: раньше, если после неё добавляли ещё
+  // товар, вся сумма становилась «наличными», а долг пропадал. Без долга
+  // нал + карта всегда равны сумме; в «Нал + карта» карта остаётся, какой вписали
+  if (payCash && payCard && !(document.getElementById('debt_enabled') || {}).checked) {
+    const card = PAY_MODE === 'card' ? total : (PAY_MODE === 'mix' ? Math.min(parseFloat(payCard.value) || 0, total) : 0);
     payCard.value = card || '';
     payCash.value = Math.max(0, Math.round(total - card)) || '';
   }
@@ -12569,7 +12929,6 @@ function updateTotal() {
 }
 
 function onPayCashInput() {
-  paymentSplitTouched = true;
   const debtEnabled = document.getElementById('debt_enabled').checked;
   if (!debtEnabled) {
     const total = payTotal();
@@ -12580,7 +12939,6 @@ function onPayCashInput() {
 }
 
 function onPayCardInput() {
-  paymentSplitTouched = true;
   const debtEnabled = document.getElementById('debt_enabled').checked;
   if (!debtEnabled) {
     const total = payTotal();
@@ -12598,6 +12956,13 @@ function updateDebtRemaining() {
   const card = parseFloat(document.getElementById('pay_card').value) || 0;
   const remaining = Math.max(0, Math.round(total - cash - card));
   debtEl.textContent = remaining.toLocaleString('ru-RU') + ' ' + T.currency;
+  // срок выбран кнопкой «1 нед / 2 нед / 1 мес» — платёж всегда равен остатку
+  // (раньше, если потом меняли товары или предоплату, оставалась старая сумма)
+  if (DEBT_TERM && remaining > 0) document.getElementById('debt_installment_amount').value = remaining;
+}
+function debtTermClear() {
+  DEBT_TERM = 0;
+  document.querySelectorAll('#debtTerms button').forEach(b => b.classList.remove('on'));
 }
 
 function toggleDebtSection() {
@@ -12605,10 +12970,10 @@ function toggleDebtSection() {
   document.getElementById('debtFields').style.display = enabled ? 'block' : 'none';
   if (!enabled) {
     // выключили - возвращаем обычное поведение (наличные/карта снова = вся сумма)
-    paymentSplitTouched = false;
     updateTotal();
     document.getElementById('debt_installment_amount').value = '';
     document.getElementById('debt_interval_days').value = '';
+    debtTermClear();
   } else {
     updateDebtRemaining();
   }
@@ -12739,7 +13104,6 @@ function fillFromSpec() {
   if (s.liters) document.getElementById('fluid_liters_0').value = s.liters;
   ROW_OPEN.add('fluid_0');
   syncItemRows();
-  paymentSplitTouched = false;
   updateTotal();
   const multi = /\\)\\s*\\n|\\)\\s+[≈\\d]/.test(s.oil_vol || '');
   showMsg((filledProduct ? T.sp_filled : T.sp_filled_liters) + (multi ? ' ' + T.sp_volume_check : ''), true);
@@ -12769,6 +13133,7 @@ function repeatLastVisit(itemsArg, doneMsg) {
   const missing = [];
   const pickBrand = (el, it) => {
     if (!el) return null;
+    if (it.own && it.brand) { setOwnField(el, it.brand); return el.tagName === 'SELECT' ? el.options[el.selectedIndex] : null; }
     if (el.tagName !== 'SELECT') { el.value = it.brand || ''; return null; }
     const opts = Array.from(el.options);
     let opt = it.product_id ? opts.find(o => o.value === String(it.product_id)) : null;
@@ -12804,7 +13169,6 @@ function repeatLastVisit(itemsArg, doneMsg) {
   });
   const stockItems = items.filter(it => it.key === 'other_stock');
   if (stockItems.length) fillOtherStockRowsFrom('other', stockItems);
-  paymentSplitTouched = false;
   updateTotal();
   if (missing.length) showMsg(`${T.kc_repeat_missing} ${missing.join(', ')}`, false);
   else showMsg(doneMsg || T.kc_repeat_done, true);
@@ -13092,7 +13456,7 @@ async function uoDelCheck(id) {
 async function uoSaveCheck() {
   const raw = String(UO.checkVal || '').trim();
   const e = document.getElementById('uoChkErr');
-  if (raw === '' || !(uoNum(raw) >= 0)) { if (e) e.textContent = T.uo_err_amount; return; }
+  if (!/[0-9]/.test(raw)) { if (e) e.textContent = T.uo_err_amount; return; }
   let data = null;
   try {
     data = await (await fetch('/api/used_oil/check', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
@@ -13241,7 +13605,8 @@ function dcShift(day, n) {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 function dcDayLabel(day) { const p = day.split('-'); return p[2] + '.' + p[1]; }
-function dcOpen() { DC.justClosed = null; dcLoad(DC.day); }
+// «Сегодня» спрашиваем у сервера заново: приложение могло остаться открытым с вечера
+function dcOpen() { DC.justClosed = null; dcLoad(DC.day && DC.day !== DC.today ? DC.day : null); }
 function dcPickDay(n) {
   if (!DC.today) return dcLoad(null);
   DC.justClosed = null; DC.counted = ''; DC.note = '';
@@ -13265,8 +13630,9 @@ async function dcLoad(day) {
   catch (e) { if (seq === DC.seq) body.innerHTML = `<div class="pr-empty">${escapeHtml(T.dc_err_net)}</div>`; return; }
   if (seq !== DC.seq) return;
   if (!data.ok) { body.innerHTML = `<div class="pr-empty">${escapeHtml(data.error || T.dc_err_net)}</div>`; return; }
-  if (!DC.today || !day) DC.today = data.day;
-  if (day !== data.day) { DC.counted = ''; DC.note = ''; }
+  if (data.today) DC.today = data.today;
+  else if (!DC.today || !day) DC.today = data.day;
+  if (DC.day !== data.day) { DC.counted = ''; DC.note = ''; }
   DC.day = data.day; DC.data = data;
   dcMarkDays();
   dsvcRender();
@@ -13274,7 +13640,7 @@ async function dcLoad(day) {
 }
 function dcExpected() {
   const d = DC.data, t = d.totals, st = d.settings;
-  return (Number(st.float_start) || 0) + t.cash + t.repaid - (st.expenses_from_cash ? t.expenses : 0) - (st.suppliers_from_cash ? t.suppliers : 0);
+  return (Number(st.float_start) || 0) + t.cash + t.repaid - (t.repaid_card || 0) - (st.expenses_from_cash ? t.expenses : 0) - (st.suppliers_from_cash ? t.suppliers : 0);
 }
 function dcPillHtml(diff) {
   if (diff === 0) return `<span class="dc-pill ok"><i class="fa-solid fa-check"></i>${escapeHtml(T.dc_ok)}</span>`;
@@ -13298,10 +13664,11 @@ function dcRender() {
     <div class="dc-row"><span>${escapeHtml(T.dc_float)}</span><input type="number" inputmode="numeric" min="0" step="1000" id="dcFloat" value="${Number(st.float_start) || 0}" oninput="dcSet('float', this.value)"></div>
     <div class="dc-row"><span>${escapeHtml(T.dc_cash)}</span><b>+ ${dcMoney(t.cash)}</b></div>
     ${d.used_oil && d.used_oil.sum ? `<div class="dc-row"><span>${escapeHtml(T.uo_dc_row.replace('{l}', uoL(d.used_oil.sold)))}</span><b class="info">${dcMoney(d.used_oil.sum)}</b></div>` : ''}
-    ${t.repaid ? `<div class="dc-row"><span>${escapeHtml(T.dc_repaid)}</span><b>+ ${dcMoney(t.repaid)}</b></div>` : ''}
+    ${t.repaid - (t.repaid_card || 0) > 0 ? `<div class="dc-row"><span>${escapeHtml(T.dc_repaid)}</span><b>+ ${dcMoney(t.repaid - (t.repaid_card || 0))}</b></div>` : ''}
     ${t.expenses ? `<div class="dc-row"><label><input type="checkbox" ${st.expenses_from_cash ? 'checked' : ''} onchange="dcSet('exp', this.checked)">${escapeHtml(T.dc_exp_from_cash)}</label><b class="${st.expenses_from_cash ? 'minus' : 'info'}">− ${dcMoney(t.expenses)}</b></div>` : ''}
     ${t.suppliers ? `<div class="dc-row"><label><input type="checkbox" ${st.suppliers_from_cash ? 'checked' : ''} onchange="dcSet('sup', this.checked)">${escapeHtml(T.dc_sup_from_cash)}</label><b class="${st.suppliers_from_cash ? 'minus' : 'info'}">− ${dcMoney(t.suppliers)}</b></div>` : ''}
     <div class="dc-row"><span>${escapeHtml(T.dc_card)}</span><b class="info">${dcMoney(t.card)}</b></div>
+    ${t.repaid_card ? `<div class="dc-row"><span>${escapeHtml(T.dc_repaid)} · ${escapeHtml(T.payment_card.toLowerCase())}</span><b class="info">${dcMoney(t.repaid_card)}</b></div>` : ''}
     ${t.debt_out ? `<div class="dc-row"><span>${escapeHtml(T.dc_debt_out)}</span><b class="info">${dcMoney(t.debt_out)}</b></div>` : ''}
     ${d.staff_cash ? `<div class="dc-hint" style="margin:8px 0 0;">${escapeHtml(T.dc_staff_cash.replace('{sum}', dcMoney(d.staff_cash)))}</div>` : ''}
   </div>
@@ -13383,6 +13750,7 @@ function dcRenderReceipt(c) {
   body.innerHTML = `<div class="dc-card">
     <div class="dc-rc-top"><div><b>${escapeHtml(T.dc_rc_title)}</b><div class="dc-lbl">${dcDayLabel(c.day)}</div></div>${dcPillHtml(c.diff)}</div>
     <div class="dc-row"><span>${escapeHtml(T.dc_rc_services)}</span><b>${c.services}</b></div>
+    ${c.sales ? `<div class="dc-row"><span>${escapeHtml(T.st_sales)}</span><b>${c.sales}</b></div>` : ''}
     <div class="dc-row"><span>${escapeHtml(T.dc_rc_revenue)}</span><b>${dcMoney(c.revenue)}</b></div>
     ${c.expenses ? `<div class="dc-row"><span>${escapeHtml(T.dc_rc_expenses)}</span><b class="minus">− ${dcMoney(c.expenses)}</b></div>` : ''}
     ${profit !== undefined && profit !== null && profit > 0 ? `<div class="dc-row"><span>${escapeHtml(T.dc_rc_profit)}</span><b style="color:#166534;">+ ${dcMoney(profit)}</b></div>` : ''}
@@ -13492,7 +13860,8 @@ async function dsDelete(id) {
 }
 
 // ---- «Продажа без машины»: покупатель просто купил товар со склада ----
-const WS = { q: '', cart: [], pay: 'cash', cash: '', card: '', busy: false, token: null, err: '', dName: '', dPhone: '', dPaid: '', dDays: 7, qp: null, qv: null, lastId: null, lastSum: 0 };
+const WS = { q: '', cart: [], pay: 'cash', cash: '', card: '', busy: false, token: null, err: '', dName: '', dPhone: '', dPaid: '', dDays: 7, qp: null, qv: null, lastId: null, lastSum: 0,
+  disc: { mode: 'pct', pct: 0, value: 0, custom: false }, day: '', sales: null, salesErr: '', edit: null };
 function wsMoney(v) { return (Math.round(Number(v) || 0)).toLocaleString('ru-RU'); }
 function wsOpen() { showTab('sale'); }
 function wsRender() {
@@ -13514,10 +13883,10 @@ function wsRender() {
       <div><b>${escapeHtml(p.name)}</b><small class="${q > 0 ? '' : 'none'}">${q > 0 ? T.psh_instock + ' ' + whQty(q) + ' ' + unitOf(p) : T.psh_out}</small></div><em>${p.sell_price ? wsMoney(p.sell_price) : '—'}</em></button>`;
   }).join('') || `<div class="pick-note">${T.pick_nothing}</div>`;
   const total = wsTotal();
-  const cart = WS.cart.length ? WS.cart.map((c, i) => `<div class="ws-line">
-      <div class="ws-ln"><b>${escapeHtml(c.name)}</b><span><a onclick="wsPrice(${i})">${wsMoney(c.price)}</a> × <a class="ws-q" onclick="wsQtyOpen(${c.pid})">${String(c.qty).replace('.', ',')} ${escapeHtml(wsUnit(c.pid))}</a></span></div>
+  const cart = WS.cart.length ? WS.cart.map((c, i) => `<div class="ws-line${c.bonus ? ' ws-bn' : ''}">
+      <div class="ws-ln"><b>${c.bonus ? '🎁 ' : ''}${escapeHtml(c.name)}</b><span>${c.bonus ? `${escapeHtml(T.bn_tag)} · ${escapeHtml(T.bn_free)}` : `<a onclick="wsPrice(${i})">${wsMoney(c.price)}</a>`} × <a class="ws-q" onclick="wsQtyOpen(${c.pid})">${String(c.qty).replace('.', ',')} ${escapeHtml(wsUnit(c.pid))}</a>${BONUS_ON ? ` · <a class="ws-bn-t" onclick="wsBonus(${i})">${c.bonus ? escapeHtml(T.bn_remove || '✕') : escapeHtml(T.ws_bonus_btn)}</a>` : ''}</span></div>
       <span class="ir-step"><button type="button" onclick="wsStep(${i}, -1)" aria-label="−">−</button><button type="button" onclick="wsStep(${i}, 1)" aria-label="+">+</button></span>
-      <b class="ws-sum">${wsMoney(c.price * c.qty)}</b>
+      <b class="ws-sum">${c.bonus ? '0' : wsMoney(c.price * c.qty)}</b>
     </div>`).join('') : `<div class="pr-empty" style="padding:12px;">${escapeHtml(T.ws_empty)}</div>`;
   const printed = (RECEIPT_PRINT && WS.lastId && !WS.cart.length) ? `<div class="ws-printed"><span><i class="fa-solid fa-check"></i> ${wsMoney(WS.lastSum)} ${escapeHtml(T.currency)}</span><button type="button" class="sv-print" onclick="printReceipt(${Number(WS.lastId) || 0}, this)"><i class="fa-solid fa-print"></i> ${escapeHtml(T.rp_btn)}</button></div>` : '';
   box.innerHTML = `${printed}
@@ -13527,6 +13896,7 @@ function wsRender() {
     <div class="ws-cart">
       <div class="dc-lbl">${escapeHtml(T.rcpt_title)}</div>
       ${cart}
+      ${WS.cart.length ? wsDiscHtml() : ''}
       <div class="ws-pay">
         <button type="button" class="${WS.pay === 'cash' ? 'on' : ''}" onclick="WS.pay = 'cash'; wsRender()">${escapeHtml(T.ws_pay_cash)}</button>
         <button type="button" class="${WS.pay === 'card' ? 'on' : ''}" onclick="WS.pay = 'card'; wsRender()">${escapeHtml(T.ws_pay_card)}</button>
@@ -13538,7 +13908,10 @@ function wsRender() {
       <div class="ds-tot"><span>${escapeHtml(T.ds_total)}</span><b>${wsMoney(total)} ${escapeHtml(T.currency)}</b></div>
       <div class="ds-err" id="wsErr">${escapeHtml(WS.err)}</div>
       <button type="button" class="ds-go" onclick="wsSave()"${WS.busy ? ' disabled' : ''}>${escapeHtml(T.ws_sold)}</button>
-    </div>`;
+    </div>
+    <div id="wsSales" class="ws-sales"></div>`;
+  wsSalesRender();
+  if (WS.sales === null && !WS.salesBusy) wsLoadSales();
 }
 function wsRenderList() {
   const keep = document.activeElement && document.activeElement.id === 'wsQ';
@@ -13547,7 +13920,64 @@ function wsRenderList() {
 }
 // в магазине + на основном складе (если магазина не хватит, остальное берётся с основного)
 function wsAvail(p) { return (sellQty(p) || 0) + (STORE_ENABLED ? (mainQtyOf(p) || 0) : 0); }
-function wsTotal() { return WS.cart.reduce((a, c) => a + Math.round(c.price * c.qty), 0); }
+function wsSub() { return WS.cart.reduce((a, c) => a + (c.bonus ? 0 : Math.round(c.price * c.qty)), 0); }
+// скидка как в обычной замене: 0% / 5% / 10% / своя (% или сумма); процентом — итог округляется до 1 000
+function wsDisc(sub) {
+  if (!(sub > 0)) return 0;
+  const D = WS.disc;
+  let d = 0;
+  if (D.mode === 'sum') d = Math.round(D.value || 0);
+  else if (D.pct > 0) d = sub - Math.round(sub * (1 - Math.min(D.pct, 100) / 100) / 1000) * 1000;
+  return Math.max(0, Math.min(d, sub));
+}
+function wsDiscPct() { return WS.disc.mode === 'pct' && WS.disc.pct > 0 ? Math.min(WS.disc.pct, 100) : null; }
+function wsTotal() { const sub = wsSub(); return sub - wsDisc(sub); }
+function wsDiscHtml() {
+  const D = WS.disc, sub = wsSub(), d = wsDisc(sub);
+  const on = p => (D.custom ? p === 'c' : (D.mode === 'pct' && String(D.pct) === p)) ? 'on' : '';
+  const pct = wsDiscPct() || (sub ? Math.round(d / sub * 1000) / 10 : 0);
+  return `<div class="dc-lbl ws-dh"><i class="fa-solid fa-tag"></i> ${escapeHtml(T.disc_title)}</div>
+    <div class="ws-pay ws-disc">
+      <button type="button" class="${on('0')}" onclick="wsSetDisc(0)">0%</button>
+      <button type="button" class="${on('5')}" onclick="wsSetDisc(5)">5%</button>
+      <button type="button" class="${on('10')}" onclick="wsSetDisc(10)">10%</button>
+      <button type="button" class="${on('c')}" onclick="wsDiscCustom()">${escapeHtml(T.disc_custom)}</button>
+    </div>
+    ${D.custom ? `<div class="ws-mix ws-dcust"><input id="wsDiscIn" type="text" inputmode="decimal" placeholder="0" aria-label="${escapeHtml(T.disc_title)}" value="${escapeHtml(String(D.mode === 'sum' ? (D.value || '') : (D.pct || '')))}" oninput="wsDiscInput(this.value)">
+      <span class="ws-pay ws-dunit"><button type="button" class="${D.mode === 'pct' ? 'on' : ''}" onclick="wsDiscUnit('pct')">%</button><button type="button" class="${D.mode === 'sum' ? 'on' : ''}" onclick="wsDiscUnit('sum')">${escapeHtml(T.currency)}</button></span></div>` : ''}
+    <div id="wsDiscSum">${d ? `<div class="ws-dsum"><span>${escapeHtml(T.disc_subtotal)}</span><b>${wsMoney(sub)}</b></div><div class="ws-dsum ws-dminus"><span>${escapeHtml(T.disc_title)} (${String(pct).replace('.', ',')}%)</span><b>−${wsMoney(d)}</b></div>` : ''}</div>`;
+}
+function wsSetDisc(p) { WS.disc = { mode: 'pct', pct: p, value: 0, custom: false }; wsRender(); }
+function wsDiscCustom() {
+  WS.disc.custom = true;
+  wsRender();
+  const el = document.getElementById('wsDiscIn');
+  if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+}
+function wsDiscUnit(u) {
+  const D = WS.disc, el = document.getElementById('wsDiscIn');
+  D.mode = u; D.custom = true;
+  wsDiscInput(el ? el.value : '', true);
+}
+function wsDiscInput(raw, full) {
+  const D = WS.disc;
+  const num = Math.max(0, parseFloat(String(raw || '').replace(',', '.')) || 0);
+  if (D.mode === 'sum') { D.value = num; D.pct = 0; } else { D.pct = Math.min(num, 100); D.value = 0; }
+  if (full) { wsRender(); const el = document.getElementById('wsDiscIn'); if (el) el.focus(); return; }
+  // без перерисовки поля ввода: обновляем только итоги
+  const sub = wsSub(), d = wsDisc(sub), box = document.getElementById('wsDiscSum');
+  const pct = wsDiscPct() || (sub ? Math.round(d / sub * 1000) / 10 : 0);
+  if (box) box.innerHTML = d ? `<div class="ws-dsum"><span>${escapeHtml(T.disc_subtotal)}</span><b>${wsMoney(sub)}</b></div><div class="ws-dsum ws-dminus"><span>${escapeHtml(T.disc_title)} (${String(pct).replace('.', ',')}%)</span><b>−${wsMoney(d)}</b></div>` : '';
+  const tot = document.querySelector('#wsBody .ws-cart .ds-tot b');
+  if (tot) tot.textContent = wsMoney(wsTotal()) + ' ' + T.currency;
+  wsMixSync(); wsDebtSync();
+}
+function wsBonus(i) {
+  const c = WS.cart[i];
+  if (!c) return;
+  c.bonus = !c.bonus;
+  wsRender();
+}
 function wsMixSync() {
   const el = document.getElementById('wsCashTxt');
   if (el) el.textContent = T.ws_pay_cash + ': ' + wsMoney(Math.max(0, wsTotal() - (parseInt(WS.card) || 0)));
@@ -13642,8 +14072,8 @@ function wsStep(i, d) {
   const c = WS.cart[i];
   if (!c) return;
   const p = productsCache.find(x => x.id === c.pid);
-  const step = p && p.unit !== 'pc' ? 0.5 : 1;
-  c.qty = Math.round((c.qty + d * step) * 10) / 10;
+  const step = p && !wsIsPc(p) ? 0.5 : 1;
+  c.qty = Math.round((c.qty + d * step) * 100) / 100;
   if (c.qty <= 0) WS.cart.splice(i, 1);
   wsRender();
 }
@@ -13670,23 +14100,175 @@ async function wsSave() {
     debt = { name: WS.dName.trim(), phone: WS.dPhone.trim(), days: WS.dDays };
   }
   const items = WS.cart.map(c => {
+    if (c.bonus) return { key: 'bonus', name: c.name, brand: null, product_id: c.pid, unit_price: 0, qty: c.qty, total: 0, bonus: 1 };
     const other = c.cat === 'other';
     return { key: other ? 'other_stock' : c.cat, name: other ? c.name : (T[c.cat] || c.name), brand: other ? null : c.name,
              product_id: c.pid, unit_price: c.price, qty: c.qty, total: Math.round(c.price * c.qty) };
   });
+  const sub = wsSub(), discount = wsDisc(sub), discount_pct = discount ? wsDiscPct() : null;
   if (!WS.token) WS.token = (self.crypto && crypto.randomUUID) ? crypto.randomUUID() : (Date.now() + '-' + Math.random().toString(36).slice(2));
   WS.busy = true; WS.err = ''; wsRender();
   let data = null;
   try {
     data = await (await fetch('/api/walkin', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind: 'sale', items, cash_amount: cashNow, card_amount: card, debt, token: WS.token }) })).json();
+      body: JSON.stringify({ kind: 'sale', items, cash_amount: cashNow, card_amount: card, debt, discount, discount_pct, token: WS.token }) })).json();
   } catch (e) { data = null; }
   WS.busy = false;
   if (!data || !data.ok) { WS.err = (data && data.error) || T.dc_err_net; wsRender(); return; }
-  Object.assign(WS, { cart: [], q: '', card: '', pay: 'cash', token: null, err: '', dName: '', dPhone: '', dPaid: '', dDays: 7, lastId: data.id || null, lastSum: data.total || 0 });
+  Object.assign(WS, { cart: [], q: '', card: '', pay: 'cash', token: null, err: '', dName: '', dPhone: '', dPaid: '', dDays: 7, lastId: data.id || null, lastSum: data.total || 0,
+    disc: { mode: 'pct', pct: 0, value: 0, custom: false }, day: '', sales: null });
   showMsg(T.ws_done.replace('{sum}', wsMoney(data.total)), true);
   try { ITEM_CATALOG_OK = false; await loadItemCatalog(); } catch (e) {}
   wsRender();
+}
+
+// ---- Продажи без машины за день: посмотреть, изменить (возврат части), удалить ----
+function wsToday() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+// список продаж мог пополнить другой телефон, а приложение — остаться открытым с вечера
+function wsEnter() {
+  const now = wsToday(), stale = WS.seen && WS.seen !== now && !WS.day;
+  WS.seen = now;
+  if (stale) { WS.sales = null; WS.edit = null; }
+  const again = WS.sales !== null && !WS.edit;
+  wsRender();
+  if (again) wsLoadSales();
+}
+async function wsLoadSales(openId) {
+  const day = WS.day || wsToday();
+  const seq = WS.sSeq = (WS.sSeq || 0) + 1;
+  WS.salesBusy = true;
+  let data = null;
+  try { data = await (await fetch('/api/walkin/sales?day=' + encodeURIComponent(day), { credentials: 'same-origin' })).json(); } catch (e) {}
+  if (seq !== WS.sSeq) return;  // пока грузилось, выбрали другой день
+  WS.salesBusy = false;
+  if (!data || !data.ok) { WS.sales = []; WS.salesErr = (data && data.error) || T.dc_err_net; wsSalesRender(); return; }
+  WS.sales = data.sales || []; WS.salesErr = '';
+  if (openId) {
+    const s = WS.sales.find(x => x.id === openId);
+    if (s) wsEditOpen(openId);
+  }
+  wsSalesRender();
+  if (openId) { const el = document.getElementById('wsSale' + openId); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+}
+function wsSalesDay(v) { WS.day = v || ''; WS.edit = null; WS.sales = null; wsSalesRender(); wsLoadSales(); }
+function wsItemTxt(it) {
+  const unit = it.unit === 'pc' || it.unit === 'pcs' ? T.unit_pc : (it.product_id ? wsUnit(it.product_id) : '');
+  return `${it.bonus ? '🎁 ' : ''}${escapeHtml(it.brand || it.name || '')} × ${String(it.qty || 0).replace('.', ',')} ${escapeHtml(unit)}`;
+}
+function wsSalesRender() {
+  const box = document.getElementById('wsSales');
+  if (!box) return;
+  const day = WS.day || wsToday();
+  let html = `<div class="ws-sh"><b>${escapeHtml(T.ws_sales_title)}</b><input type="date" value="${day}" max="${wsToday()}" onchange="wsSalesDay(this.value)" aria-label="${escapeHtml(T.ws_sales_title)}"></div>`;
+  if (WS.sales === null) html += `<div class="pr-empty" style="padding:12px;">${'…'}</div>`;
+  else if (WS.salesErr) html += `<div class="ds-err">${escapeHtml(WS.salesErr)}</div>`;
+  else if (!WS.sales.length) html += `<div class="pr-empty" style="padding:12px;">${escapeHtml(T.ws_sales_empty)}</div>`;
+  else html += WS.sales.map(s => WS.edit && WS.edit.id === s.id ? wsEditHtml(s) : `<div class="ws-sale" id="wsSale${s.id}">
+      <div class="ws-sale-h"><span>${escapeHtml(s.time || '')}</span><b>${wsMoney(s.total)} ${escapeHtml(T.currency)}</b></div>
+      <div class="ws-sale-i">${s.items.map(wsItemTxt).join('<br>')}</div>
+      <div class="ws-sale-p">${s.discount ? `<span>${escapeHtml(T.disc_title)}${s.discount_pct ? ' ' + String(s.discount_pct).replace('.', ',') + '%' : ''}: −${wsMoney(s.discount)}</span>` : ''}${s.cash ? `<span>${escapeHtml(T.ws_pay_cash)}: ${wsMoney(s.cash)}</span>` : ''}${s.card ? `<span>${escapeHtml(T.ws_pay_card)}: ${wsMoney(s.card)}</span>` : ''}${s.debt ? `<span class="debt">${escapeHtml(T.ws_debt_of)}${s.debtor ? ' (' + escapeHtml(s.debtor) + ')' : ''}: ${wsMoney(s.debt)}</span>` : ''}</div>
+      <div class="ws-sale-b"><button type="button" onclick="wsEditOpen(${s.id})"><i class="fa-solid fa-pen"></i> ${escapeHtml(T.ws_edit)}</button>${RECEIPT_PRINT ? `<button type="button" onclick="printReceipt(${s.id}, this)"><i class="fa-solid fa-print"></i></button>` : ''}<button type="button" class="ws-del" onclick="wsDelete(${s.id})" aria-label="${escapeHtml(T.ws_delete)}"><i class="fa-solid fa-trash"></i></button></div>
+    </div>`).join('');
+  box.innerHTML = html;
+}
+function wsEditOpen(id) {
+  const s = (WS.sales || []).find(x => x.id === id);
+  if (!s) return;
+  const sub0 = s.items.reduce((a, it) => a + (it.bonus ? 0 : Math.round(it.total || 0)), 0);
+  WS.edit = { id, items: s.items.map(it => Object.assign({}, it, { qty0: it.qty })), pct: s.discount_pct || null,
+              disc: s.discount || 0, discTouched: false, sub0, err: '', busy: false };
+  wsSalesRender();
+}
+function wsEditSub() { return WS.edit.items.reduce((a, it) => a + (it.bonus ? 0 : Math.round((it.unit_price || 0) * (it.qty || 0))), 0); }
+function wsEditDisc(sub) {
+  const E = WS.edit;
+  if (!(sub > 0)) return 0;
+  if (E.pct && !E.discTouched) return Math.max(0, sub - Math.round(sub * (1 - Math.min(E.pct, 100) / 100) / 1000) * 1000);
+  return Math.max(0, Math.min(Math.round(E.disc || 0), sub));
+}
+function wsEditHtml(s) {
+  const E = WS.edit, sub = wsEditSub(), d = wsEditDisc(sub), total = sub - d, diff = s.total - total;
+  const lines = E.items.map((it, i) => `<div class="ws-line${it.qty ? '' : ' ws-gone'}">
+      <div class="ws-ln"><b>${it.bonus ? '🎁 ' : ''}${escapeHtml(it.brand || it.name || '')}</b><span>${it.bonus ? escapeHtml(T.bn_tag) : wsMoney(it.unit_price)} × <span class="ws-q">${String(it.qty || 0).replace('.', ',')}</span>${it.qty !== it.qty0 ? ` <s class="ws-was">${String(it.qty0).replace('.', ',')}</s>` : ''}</span></div>
+      <span class="ir-step"><button type="button" onclick="wsEditStep(${i}, -1)" aria-label="−">−</button><button type="button" onclick="wsEditStep(${i}, 1)" aria-label="+">+</button></span>
+      <b class="ws-sum">${it.bonus ? '0' : wsMoney((it.unit_price || 0) * (it.qty || 0))}</b>
+    </div>`).join('');
+  const all = !E.items.some(it => it.qty > 0);
+  return `<div class="ws-sale ws-editing" id="wsSale${s.id}">
+    <div class="ws-sale-h"><span>${escapeHtml(s.time || '')} · ${escapeHtml(T.ws_edit)}</span><b>${wsMoney(s.total)} ${escapeHtml(T.currency)}</b></div>
+    <div class="pr-hint" style="margin:4px 0 6px;">${escapeHtml(T.ws_edit_hint)}</div>
+    ${lines}
+    ${all ? '' : `<label class="ws-dpaid ws-edisc">${escapeHtml(T.ws_disc_sum)}${E.pct && !E.discTouched ? ' (' + String(E.pct).replace('.', ',') + '%)' : ''}<input type="text" inputmode="numeric" placeholder="0" value="${d || ''}" onchange="wsEditDiscSet(this.value)"></label>`}
+    <div class="ds-tot"><span>${escapeHtml(T.ds_total)}</span><b>${wsMoney(total)} ${escapeHtml(T.currency)}</b></div>
+    ${all ? `<div class="ws-drest">${escapeHtml(T.ws_all_returned)}</div>` : ''}
+    ${diff > 0 ? `<div class="ws-drest ws-refund">${escapeHtml(T.ws_refund.replace('{sum}', wsMoney(diff)))}</div>` : (diff < 0 ? `<div class="ws-drest">${escapeHtml(T.ws_extra.replace('{sum}', wsMoney(-diff)))}</div>` : '')}
+    <div class="ds-err">${escapeHtml(E.err)}</div>
+    <div class="ws-sale-b"><button type="button" onclick="WS.edit = null; wsSalesRender()">${escapeHtml(T.ws_edit_cancel)}</button><button type="button" class="ds-go ws-esave" onclick="wsEditSave()"${E.busy ? ' disabled' : ''}>${escapeHtml(T.btn_save)}</button></div>
+  </div>`;
+}
+function wsEditStep(i, dir) {
+  const it = WS.edit && WS.edit.items[i];
+  if (!it) return;
+  const pc = it.unit === 'pc' || it.unit === 'pcs' || wsIsPc(productsCache.find(x => x.id === it.product_id));
+  const step = pc ? 1 : 0.5;
+  it.qty = Math.max(0, Math.round(((it.qty || 0) + dir * step) * 100) / 100);
+  WS.edit.err = '';
+  wsSalesRender();
+}
+function wsEditDiscSet(v) {
+  WS.edit.disc = parseInt(String(v || '').replace(/[^0-9]/g, '')) || 0;
+  WS.edit.discTouched = true;
+  wsSalesRender();
+}
+async function wsEditSave() {
+  const E = WS.edit;
+  if (!E || E.busy) return;
+  const s = (WS.sales || []).find(x => x.id === E.id);
+  if (!E.items.some(it => it.qty > 0)) return wsDelete(E.id, true);
+  const items = E.items.filter(it => it.qty > 0).map(it => {
+    const o = { key: it.key, name: it.name, brand: it.brand, unit: it.unit, product_id: it.product_id, qty: it.qty };
+    if (it.bonus) Object.assign(o, { bonus: 1, unit_price: 0, total: 0 });
+    else Object.assign(o, { unit_price: it.unit_price || 0, total: Math.round((it.unit_price || 0) * it.qty) });
+    return o;
+  });
+  const sub = wsEditSub(), discount = wsEditDisc(sub);
+  const discount_pct = discount && E.pct && !E.discTouched ? E.pct : null;
+  E.busy = true; E.err = ''; wsSalesRender();
+  let data = null;
+  try {
+    data = await (await fetch('/api/oil_change/' + E.id, { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items, discount, discount_pct }) })).json();
+  } catch (e) {}
+  E.busy = false;
+  if (!data || !data.ok) { E.err = (data && data.error) || T.dc_err_net; wsSalesRender(); return; }
+  WS.edit = null;
+  showMsg(T.ws_saved_edit + (s ? ' · ' + wsMoney(sub - discount) + ' ' + T.currency : ''), true);
+  try { ITEM_CATALOG_OK = false; await loadItemCatalog(); } catch (e) {}
+  wsLoadSales();
+}
+async function wsDelete(id, asked) {
+  const s = (WS.sales || []).find(x => x.id === id);
+  if (!confirm(asked ? T.ws_all_returned : T.ws_del_confirm.replace('{sum}', wsMoney(s ? s.total : 0)))) return;
+  let data = null;
+  try { data = await (await fetch('/api/oil_change/' + id, { method: 'DELETE', credentials: 'same-origin' })).json(); } catch (e) {}
+  if (!data || !data.ok) {
+    const msg = data && data.error === 'has_debt' ? T.entry_has_debt : ((data && data.error) || T.dc_err_net);
+    if (WS.edit && WS.edit.id === id) { WS.edit.err = msg; wsSalesRender(); } else showMsg(msg, false);
+    return;
+  }
+  WS.edit = null;
+  showMsg(T.ws_deleted, true);
+  try { ITEM_CATALOG_OK = false; await loadItemCatalog(); } catch (e) {}
+  wsLoadSales();
+}
+// из «Статистика → Подробнее»: открыть эту продажу на изменение/возврат
+function wsOpenSale(id, day) {
+  const m = document.getElementById('dayDetailsModal');
+  if (m) m.classList.remove('open');
+  showTab('sale');
+  WS.day = day || ''; WS.edit = null; WS.sales = null;
+  wsSalesRender();
+  wsLoadSales(id);
 }
 
 
@@ -13838,10 +14420,11 @@ function prMoney(v) { return (Math.round(Number(v) || 0)).toLocaleString('ru-RU'
 function prNum(v) { return String(v).replace('.', ','); }
 function prNorm(s) { return String(s || '').toUpperCase().split('').filter(ch => ch !== ' ' && ch !== '-' && ch !== '.' && ch !== ',' && ch !== '_' && ch !== '/').join(''); }
 function prIsFluid(cat) { return FLUID_KEYS.indexOf(cat) >= 0; }
-async function prLoad() {
+async function prLoad(refresh) {
   let prods = [];
   if (WAREHOUSE_ENABLED) {
-    try { prods = await (await fetch('/api/products')).json(); } catch (e) { prods = []; }
+    try { prods = await (await fetch('/api/products')).json(); } catch (e) { prods = null; }
+    if (refresh && !Array.isArray(prods)) return;  // нет связи — остаются прежние цены
   }
   if (!Object.keys(FREQ || {}).length) { try { await loadFrequentItems(); } catch (e) {} }
   if (Array.isArray(prods) && prods.length) {
@@ -13854,6 +14437,7 @@ async function prLoad() {
       if (f.label) PR.items.push({ id: null, name: f.label, cat: key, unit: prIsFluid(key) ? 'l' : 'pc', price: f.price || 0, stock: 0, hasStock: false });
     }));
   }
+  if (refresh) return;  // работу и фильтр, выбранные на экране, не сбрасываем
   const lab = ((FREQ || {}).other || [])[0];
   PR.labor = lab && lab.price ? Math.round(lab.price) : 0;
   PR.laborName = (lab && lab.label) || T.labor_name;
@@ -13868,8 +14452,21 @@ function prFind(key) { return PR.items.find(i => prKey(i) === key) || null; }
 async function prOpen() {
   const body = document.getElementById('prBody');
   if (!body) return;
-  if (!PR.loaded) { body.innerHTML = `<div class="pr-empty">${T.loading || '…'}</div>`; await prLoad(); }
+  if (!PR.loaded) {
+    body.innerHTML = `<div class="pr-empty">${T.loading || '…'}</div>`;
+    await prLoad();
+    prRender();
+    return;
+  }
   prRender();
+  // цены и остатки могли измениться (склад, курс доллара, продажа) — раньше
+  // «Цена» до перезагрузки страницы называла клиенту старые
+  const sel = PR.sel ? prKey(PR.sel) : '';
+  await prLoad(true);
+  if (CURRENT_TAB !== 'price') return;
+  if (PR.mode === 'car') prRenderSets();
+  else if (PR.sel) { if (prKey(PR.sel) === sel) PR.sel = prFind(sel) || PR.sel; prRenderItem(true); }
+  else prRenderList();
 }
 function prMode(m) {
   PR.mode = m; PR.sel = null;
@@ -13910,7 +14507,7 @@ function prRenderList() {
     const unit = i.unit === 'pc' ? T.unit_pc : T.unit_l;
     const out = i.hasStock && i.stock <= 0;
     const sub = (T[i.cat] || '') + (i.hasStock ? (out ? ` · ${T.pr_out}` : ` · ${T.pr_stock} ${prNum(Math.round(i.stock * 100) / 100)} ${unit}`) : '');
-    return `<button type="button" class="pr-row" onclick="prPick('${escapeHtml(prKey(i)).split("'").join('&#39;')}')">
+    return `<button type="button" class="pr-row" onclick="prPick(${escapeHtml(JSON.stringify(prKey(i)))})">
       <span class="pr-row-main"><span class="pr-name">${escapeHtml(i.name)}</span><span class="pr-sub${out ? ' out' : ''}" style="display:block;">${escapeHtml(sub)}</span></span>
       <span class="pr-price">${i.price ? `<b>${prMoney(i.price)}</b><span>${i.unit === 'pc' ? T.pr_per_pc : T.pr_per_l}</span>` : `<span>${T.pr_no_price}</span>`}</span>
     </button>`;
@@ -14005,7 +14602,7 @@ function prSetTotal(set) {
 }
 function prRenderCar() {
   const body = document.getElementById('prBody');
-  const chips = PR.models.map(m => `<button type="button" class="pr-chip${PR.model.toLowerCase() === String(m.model).toLowerCase() ? ' on' : ''}" onclick="prPickModel('${escapeHtml(m.model).split("'").join('&#39;')}')">${escapeHtml(m.model)}</button>`).join('');
+  const chips = PR.models.map(m => `<button type="button" class="pr-chip${PR.model.toLowerCase() === String(m.model).toLowerCase() ? ' on' : ''}" onclick="prPickModel(${escapeHtml(JSON.stringify(m.model))})">${escapeHtml(m.model)}</button>`).join('');
   body.innerHTML = `
     <input id="prModel" class="pr-model" type="text" autocomplete="off" value="${escapeHtml(PR.model)}" placeholder="${T.pr_model_ph}" aria-label="${T.pr_model_ph}" onchange="prPickModel(this.value)">
     ${chips ? `<div class="pr-chips">${chips}</div>` : ''}
@@ -14336,14 +14933,22 @@ async function ensureCarsCacheLoaded() {
   plateSuggestLoading = false;
 }
 
+// Номер, набранный русской клавиатурой: А, В, Е, К, М, Н, О, Р, С, Т, У, Х
+// выглядят как латинские — сразу ставим латинские (как в normalize_plate на
+// сервере), иначе та же машина не находилась и заводилась второй раз
+const PLATE_CYR = {А:'A',В:'B',Е:'E',К:'K',М:'M',Н:'H',О:'O',Р:'P',С:'C',Т:'T',У:'Y',Х:'X'};
+function plateLat(v) { return String(v || '').toUpperCase().replace(/[АВЕКМНОРСТУХ]/g, c => PLATE_CYR[c]); }
+function plateInputFix(el) {
+  const up = /\\d/.test(el.value) ? plateLat(el.value) : el.value.toUpperCase();  // слово без цифр — это пометка, не номер
+  if (el.value === up) return;
+  const pos = el.selectionStart;
+  el.value = up;
+  try { el.setSelectionRange(pos, pos); } catch (e) {}
+}
 async function onPlateInput() {
   const plateEl = document.getElementById('plate');
-  if (plateEl.value !== plateEl.value.toUpperCase()) {
-    const pos = plateEl.selectionStart;
-    plateEl.value = plateEl.value.toUpperCase();
-    try { plateEl.setSelectionRange(pos, pos); } catch (e) {}
-  }
-  const val = plateEl.value.trim().toUpperCase();
+  plateInputFix(plateEl);
+  const val = plateEl.value.replace(/\\s+/g, '');
   const dropdown = document.getElementById('plateSuggest');
   if (!val) { dropdown.style.display = 'none'; dropdown.innerHTML = ''; return; }
   await ensureCarsCacheLoaded();
@@ -14432,7 +15037,7 @@ async function lookupPlate(force) {
         const items = JSON.parse(last.items_json);
         LAST_VISIT_ITEMS = Array.isArray(items) ? items : [];
         lastItemsHtml = '<div class="kc-lv-items">' + items.map(it =>
-          `<div class="kc-lv-item"><span>${it.bonus ? '🎁 ' : ''}${escapeHtml(it.name)}${it.brand ? ' (' + escapeHtml(it.brand) + ')' : ''}${it.qty && it.qty !== 1 ? ' — ' + escapeHtml(it.qty) + ' ' + T.liters_ph : ''}</span><span>${it.bonus ? T.bn_tag : (Number(it.total) || 0).toLocaleString('ru-RU') + ' ' + T.currency}</span></div>`
+          `<div class="kc-lv-item"><span>${itemTitle(it)}</span><span>${itemSum(it)}</span></div>`
         ).join('') + '</div>';
       } catch (e) { /* старая запись без items_json — просто не показываем разбивку */ }
     }
@@ -14457,7 +15062,7 @@ async function lookupPlate(force) {
           <div class="kc-lv-cost">${h.cost ? h.cost.toLocaleString('ru-RU') + ' ' + T.currency : '—'}</div>
         </div>
         ${its.length ? '<div class="kc-lv-items">' + its.map(it =>
-          `<div class="kc-lv-item"><span>${it.bonus ? '🎁 ' : ''}${escapeHtml(it.name)}${it.brand ? ' (' + escapeHtml(it.brand) + ')' : ''}${it.qty && it.qty !== 1 ? ' — ' + escapeHtml(it.qty) + ' ' + T.liters_ph : ''}</span><span>${it.bonus ? T.bn_tag : (Number(it.total) || 0).toLocaleString('ru-RU') + ' ' + T.currency}</span></div>`
+          `<div class="kc-lv-item"><span>${itemTitle(it)}</span><span>${itemSum(it)}</span></div>`
         ).join('') + (h.discount_amount > 0 ? `<div class="kc-lv-item" style="color:#B3241C;"><span>${T.disc_title}</span><span>−${Number(h.discount_amount).toLocaleString('ru-RU')} ${T.currency}</span></div>` : '') + '</div>'
           : (h.service_type ? `<div class="kc-lv-items"><div class="kc-lv-item"><span>${escapeHtml(h.service_type)}</span></div></div>` : '')}
         ${h.notes ? `<div class="kc-note"><i class="fa-solid fa-note-sticky"></i> ${escapeHtml(h.notes)}</div>` : ''}
@@ -14495,6 +15100,7 @@ async function lookupPlate(force) {
         </div>
         <div class="kc-last-line">${escapeHtml(lastShort)}${last && last.cost ? ` · <b>${last.cost.toLocaleString('ru-RU')}</b> ${T.currency}` : ''}</div>
         <div id="kcStatus" class="kc-st"></div>
+        ${data.promo ? `<div class="kc-promo"><i class="fa-solid fa-tag"></i><span>${escapeHtml(T.kc_promo.replace('{n}', data.promo.pct).replace('{d}', kcDate(data.promo.until)))}</span><button type="button" onclick="kcApplyPromo(${Number(data.promo.pct) || 0})">−${Number(data.promo.pct) || 0}%</button></div>` : ''}
         ${notesHtml}
         ${LAST_VISIT_ITEMS.length ? `<div class="kc-quick"><button type="button" class="kc-repeat" onclick="repeatLastVisit()"><i class="fa-solid fa-rotate-right"></i> ${T.kc_repeat_short}<kbd class="af-kbd">F4</kbd></button><div id="kcPresets" class="kc-presets"></div></div>` : '<div class="kc-quick"><div id="kcPresets" class="kc-presets"></div></div>'}
         ${renderOwnerCars(data.owner_cars)}
@@ -14520,8 +15126,8 @@ async function lookupPlate(force) {
     // без интернета: имя и машину берём из базы, сохранённой в телефоне
     if (e && e.oilNet) {
       try { await ensureCarsCacheLoaded(); } catch (x) {}
-      const want = plate.toUpperCase().replace(/ /g, '');
-      const row = (carsCache || []).find(c => String(c.plate_number || '').toUpperCase().replace(/ /g, '') === want);
+      const want = plateLat(plate).replace(/\\s+/g, '');
+      const row = (carsCache || []).find(c => plateLat(c.plate_number).replace(/\\s+/g, '') === want);
       if (row && document.getElementById('plate').value.trim() === plate) {
         const nameEl = document.getElementById('owner_name'), phoneEl = document.getElementById('owner_phone');
         if (!nameEl.value.trim()) nameEl.value = row.owner_name || '';
@@ -14565,6 +15171,16 @@ function kcBuildStatus(history) {
     oil: { done: find('fluid_0'), dueKm: last.next_mileage || null, dueDate: last.next_change_date || null },
     atf: { done: find('fluid_1'), dueKm: last.atf_next_mileage || null, dueDate: last.atf_next_date || null },
   };
+}
+// Бот пообещал клиенту скидку на работу (авто-возврат): по кнопке ставим её
+// суммой — процент только от работы, а не от масла и фильтров.
+function kcApplyPromo(pct) {
+  const work = collectItems().filter(i => ['other', 'tire_svc'].includes(i.key)).reduce((s, i) => s + (i.total || 0), 0);
+  if (!work) { netToast(T.kc_promo_nowork, 'err', 4000); return; }
+  DISC = { mode: 'sum', pct: 0, custom: true, value: Math.round(work * pct / 100) };
+  const v = document.getElementById('disc_value'); if (v) v.value = DISC.value;
+  discChanged();
+  netToast(T.kc_promo_done.replace('{s}', DISC.value.toLocaleString('ru-RU')), 'ok', 4000);
 }
 function kcPlanText(x) {
   return [x.dueKm ? `${T.kc_st_due_km} ${x.dueKm.toLocaleString('ru-RU')} ${T.km_short}` : '', x.dueDate ? `${T.kc_st_due_date} ${kcDate(x.dueDate)}` : ''].filter(Boolean).join(' · ');
@@ -14634,7 +15250,7 @@ function renderCrossNetworkHistory(crossHistory) {
       try {
         const items = JSON.parse(h.items_json);
         itemsHtml = '<div class="kc-lv-items">' + items.map(it =>
-          `<div class="kc-lv-item"><span>${it.bonus ? '🎁 ' : ''}${escapeHtml(it.name)}${it.brand ? ' (' + escapeHtml(it.brand) + ')' : ''}${it.qty && it.qty !== 1 ? ' — ' + escapeHtml(it.qty) + ' ' + T.liters_ph : ''}</span></div>`
+          `<div class="kc-lv-item"><span>${itemTitle(it)}</span></div>`
         ).join('') + '</div>';
       } catch (e) {}
     }
@@ -14643,7 +15259,7 @@ function renderCrossNetworkHistory(crossHistory) {
         <div class="cn-entry-top">
           <div>
             <div class="cn-entry-shop">${escapeHtml(h.shop_name || '—')}</div>
-            <div class="cn-entry-date">${h.change_date}${h.mileage ? ' · ' + h.mileage.toLocaleString('ru-RU') + ' ' + T.km_short : ''}</div>
+            <div class="cn-entry-date">${debtDate(h.change_date)}${h.mileage ? ' · ' + h.mileage.toLocaleString('ru-RU') + ' ' + T.km_short : ''}</div>
           </div>
         </div>
         ${itemsHtml}
@@ -14768,13 +15384,13 @@ function saveAddDraft() {
       if (String(el.value || '').trim() === '') return;
       const opt = el.tagName === 'SELECT' ? el.options[el.selectedIndex] : null;
       f[el.id] = { v: el.value, sel: !!opt, name: opt ? (opt.dataset.name || '') : el.value };
+      if (isOwnField(el)) f[el.id].own = 1;
     });
     const plate = (f.plate && f.plate.v) || '';
     const items = collectItems();
     if (!plate.trim() && !items.length) { localStorage.removeItem(ADD_DRAFT_KEY); return; }
     localStorage.setItem(ADD_DRAFT_KEY, JSON.stringify({
-      at: Date.now(), f, stock: collectOtherStockItems('other'), ts: TSV, bn: BONUS, pay: typeof PAY_MODE !== 'undefined' ? PAY_MODE : 'cash', disc: DISC,
-      touched: !!paymentSplitTouched,
+      at: Date.now(), f, stock: collectOtherStockItems('other'), ts: TSV, bn: BONUS, pay: PAY_MODE, disc: DISC, term: DEBT_TERM,
     }));
   } catch (e) { /* память телефона недоступна — просто без черновика */ }
 }
@@ -14839,8 +15455,7 @@ function restoreAddDraft() {
     const el = document.getElementById(id);
     if (el && payF[id]) el.value = payF[id].v;
   });
-  paymentSplitTouched = !!d.touched;
-  updateDebtRemaining();
+  if (payF.debt_enabled && d.term) setDebtTerm(d.term); else updateDebtRemaining();
   if (typeof checkMileageVsDue === 'function') checkMileageVsDue();
   showMsg(`<i class="fa-solid fa-clock-rotate-left"></i> ${T.draft_restored} `
     + `<button type="button" class="draft-clear" onclick="discardAddDraft()">${T.draft_clear}</button>`, true);
@@ -14868,7 +15483,6 @@ function addFormReset() {
   resetItemInputs();
   document.getElementById('interval_value').value = 3;
   document.getElementById('interval_unit').value = 'months';
-  paymentSplitTouched = false;
   resetDailyKm();
   resetDiscount();
   setPayMode('cash');
@@ -14888,7 +15502,7 @@ function addFormReset() {
   kmgSet(null);
   document.getElementById('knownClientPanel').innerHTML = '';
   setKnownMode(false);
-  document.querySelectorAll('#debtTerms button').forEach(b => b.classList.remove('on'));
+  debtTermClear();
 }
 
 function addSaveOffline(payload, items) {
@@ -14900,7 +15514,19 @@ function addSaveOffline(payload, items) {
   window.scrollTo(0, 0);
 }
 
+// Марку или цену жидкости вписали, а литры забыли — раньше такая строка молча
+// не попадала в запись. prefix: '' — форма замены, 'svc_' — окно правки
+function litersMissing(prefix) {
+  const el = (id, i) => document.getElementById(`${prefix}fluid_${id}_${i}`);
+  const i = FLUID_KEYS.findIndex((_, n) => !(parseFloat(el('liters', n).value) > 0) && (el('brand', n).value || parseFloat(el('price', n).value) > 0));
+  if (i < 0) return false;
+  showMsg(T.svc_need_liters.replace('{name}', T[FLUID_KEYS[i]]), false);
+  el('liters', i).focus();
+  return true;
+}
+
 async function submitCar() {
+  if (litersMissing('')) return;
   const items = collectItems();
   const payCashEl = document.getElementById('pay_cash');
   const payCardEl = document.getElementById('pay_card');
@@ -14951,6 +15577,9 @@ async function submitCar() {
     showMsg(T.msg_fill_required, false);
     return;
   }
+  // ничего не добавили — чаще всего просто забыли; но кто-то ведёт только
+  // напоминания без цен, поэтому не запрещаем, а спрашиваем
+  if (!items.length && !confirm(T.add_no_items_confirm)) return;
   // имя/телефон известной машины изменили, но «Новый владелец» не нажали —
   // спрашиваем, иначе изменения молча терялись, а замена шла старому владельцу
   if (KNOWN_OWNER && !NEW_OWNER) {
@@ -14991,7 +15620,7 @@ async function submitCar() {
     window.ADD_TOKEN = null;
     clearAddDraft();
     setTimeout(loadFrequentItems, 1500);
-    showMsg(`✅ ${data.duplicate ? T.msg_already_saved : T.msg_saved} ${data.next_date || '—'}.`, true);
+    showMsg(`✅ ${data.duplicate ? T.msg_already_saved : T.msg_saved} ${debtDate(data.next_date) || '—'}.`, true);
     addFormReset();
     // экран «Сохранено»: следующая замена, отправить клиенту, отмена 10 с
     if (!showSaved(data, payload, items) && data.client_link) {
@@ -15030,6 +15659,21 @@ async function loadCars() {
 
 const DEBTS = { tab: 'active', seq: 0, list: [], woId: null, woReason: 'not_paying' };
 const WO_REASONS = ['not_paying', 'discount', 'input_error', 'other'];
+
+// Позиция в истории: название, марка, сколько — с правильной единицей (раньше
+// «2 л» показывалось и у фильтров, и у свечей)
+function itemUnit(it) {
+  if (!it.key || String(it.key).indexOf('fluid_') === 0) return T.unit_l;
+  const u = it.unit || (productsCache.find(p => p.id === it.product_id) || {}).unit;
+  return u === 'l' || u === 'л' ? T.unit_l : T.unit_pc;
+}
+function itemTitle(it) {
+  return (it.bonus ? '🎁 ' : '') + escapeHtml(it.name) + (it.brand ? ' (' + escapeHtml(it.brand) + ')' : '')
+    + (it.qty && it.qty !== 1 ? ` — ${escapeHtml(csQty(it.qty))} ${itemUnit(it)}` : '');
+}
+function itemSum(it) {
+  return it.bonus ? T.bn_tag : (it.own ? '—' : (Number(it.total) || 0).toLocaleString('ru-RU') + ' ' + T.currency);
+}
 
 function debtDate(v) {
   if (!v) return '';
@@ -15070,12 +15714,16 @@ function renderActiveDebt(d) {
         <div class="t"><span>${T.debt_paid_of.replace('{paid}', fmtNum(d.paid_amount)).replace('{total}', fmtNum(d.total_amount))}</span><span>${d.sale_date ? T.debt_since.replace('{date}', debtDate(d.sale_date)) : ''}</span></div>
       </div>
       <div class="dc-pay-row">
-        <input id="debt_pay_${d.id}" type="number" inputmode="numeric" placeholder="${T.debt_pay_placeholder}" style="flex:1;">
+        <input id="debt_pay_${d.id}" type="number" inputmode="numeric" placeholder="${T.debt_pay_placeholder}" style="flex:1; min-width:110px;">
+        <div class="dc-how" id="debt_how_${d.id}" data-m="cash">
+          <button type="button" class="on" data-m="cash" title="${T.payment_cash}" aria-label="${T.payment_cash}" onclick="debtHow(${d.id}, 'cash')"><i class="fa-solid fa-money-bill"></i></button>
+          <button type="button" data-m="card" title="${T.payment_card}" aria-label="${T.payment_card}" onclick="debtHow(${d.id}, 'card')"><i class="fa-solid fa-credit-card"></i></button>
+        </div>
         <button class="badge active" style="flex:none;" onclick="payDebt(${d.id})">${T.debt_pay_btn}</button>
       </div>
-      ${(d.payments_count || !IS_EMPLOYEE) ? `
+      ${(d.payments_all || !IS_EMPLOYEE) ? `
       <div class="dc-actions">
-        ${d.payments_count ? `<button type="button" onclick="toggleDebtHistory(${d.id})">${T.debt_history} · ${d.payments_count}</button>` : ''}
+        ${d.payments_all ? `<button type="button" onclick="toggleDebtHistory(${d.id})">${T.debt_history}${d.payments_count ? ' · ' + d.payments_count : ''}</button>` : ''}
         ${!IS_EMPLOYEE ? `<button type="button" class="danger" onclick="openWriteoff(${d.id})">${T.debt_writeoff_btn}</button>` : ''}
       </div>` : ''}
       <div class="dc-hist" id="debt_hist_${d.id}" style="display:none;"></div>
@@ -15136,7 +15784,7 @@ async function toggleDebtHistory(planId, forceOpen) {
   box.innerHTML = rows.length ? rows.map(p => {
     const cancelled = p.status === 'cancelled';
     return `<div class="dh-row ${cancelled ? 'cancelled' : ''}">
-      <span class="dh-date">${debtDate(p.paid_date)}</span><b>${fmtNum(p.amount)} ${T.currency}</b>
+      <span class="dh-date">${debtDate(p.paid_date)}</span><b>${fmtNum(p.amount)} ${T.currency}${p.method === 'card' ? ` <i class="fa-solid fa-credit-card" style="color:#64748B; font-size:12px;" title="${T.payment_card}"></i>` : ''}</b>
       ${cancelled ? `<span class="dh-tag">${T.debt_pay_cancelled}</span>`
         : (canCancel ? `<button type="button" class="dh-x" onclick="cancelDebtPayment(${planId}, ${p.id}, ${p.amount}, '${p.paid_date}')">${T.debt_pay_cancel}</button>` : '')}
     </div>`;
@@ -15144,12 +15792,21 @@ async function toggleDebtHistory(planId, forceOpen) {
   box.style.display = 'block';
 }
 
+function debtHow(planId, m) {
+  const box = document.getElementById('debt_how_' + planId);
+  if (!box) return;
+  box.dataset.m = m;
+  box.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
+}
+
 async function payDebt(planId) {
   const input = document.getElementById(`debt_pay_${planId}`);
   const amount = input.value;
+  const how = document.getElementById('debt_how_' + planId);
+  const method = how ? how.dataset.m : 'cash';
   if (!amount || parseFloat(amount) <= 0) { showMsg(T.debt_pay_invalid, false); return; }
   const res = await fetch(`/api/debts/${planId}/pay`, {
-    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({amount})
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({amount, method})
   });
   const data = await res.json();
   if (data.ok) {
@@ -15273,13 +15930,13 @@ async function loadRecurringExpenses() {
   const list = await (await fetch('/api/recurring_expenses')).json();
   const el = document.getElementById('recurringExpensesList');
   if (!el) return;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = fmtDate(new Date());  // местный день: toISOString() до 5 утра давал бы «вчера»
   el.innerHTML = list.length ? list.map(r => `
     <div class="recur-exp-card ${r.next_due_date < today ? 'overdue' : ''}">
       <div class="rec-top">
         <div>
           <div class="rec-name">${escapeHtml(r.name || r.category)}</div>
-          <div class="rec-meta">${escapeHtml(r.category)} · ${T.expense_next_due} ${r.next_due_date}</div>
+          <div class="rec-meta">${escapeHtml(r.category)} · ${T.expense_next_due} ${debtDate(r.next_due_date)}</div>
         </div>
         <div class="rec-amount">${r.amount.toLocaleString('ru-RU')} ${T.currency}</div>
       </div>
@@ -15341,18 +15998,24 @@ async function deleteRecurringExpenseBtn(id) {
 
 let journalCache = [];
 
+const EXP_PAGE = 30;
+let expShown = EXP_PAGE;
 async function loadExpensesJournal() {
   journalCache = await (await fetch('/api/expenses')).json();
+  renderExpensesJournal();
+}
+function expensesMore() { expShown += EXP_PAGE; renderExpensesJournal(); }
+function renderExpensesJournal() {
   const el = document.getElementById('expensesJournal');
   if (!el) return;
-  el.innerHTML = journalCache.length ? journalCache.slice(0, 30).map(e => `
+  el.innerHTML = journalCache.length ? journalCache.slice(0, expShown).map(e => `
     <div>
       <div class="journal-row">
-        <div>
+        <div style="min-width:0;">
           <div class="jr-cat">${escapeHtml(e.name || e.category)}</div>
-          <div class="jr-meta">${escapeHtml(e.category)} · ${e.expense_date}</div>
+          <div class="jr-meta">${escapeHtml(e.category)} · ${debtDate(e.expense_date)}</div>
         </div>
-        <div style="display:flex; align-items:center; gap:10px;">
+        <div class="jr-right">
           <div class="jr-amount">−${e.amount.toLocaleString('ru-RU')} ${T.currency}</div>
           <button type="button" class="jr-icon-btn" onclick="toggleExpenseEditForm(${e.id})" title="${T.entry_edit}"><i class="fa-solid fa-pen"></i></button>
           <button type="button" class="jr-icon-btn" style="color:#B3241C;" onclick="deleteExpenseEntry(${e.id})" title="${T.entry_delete}"><i class="fa-solid fa-trash"></i></button>
@@ -15360,7 +16023,9 @@ async function loadExpensesJournal() {
       </div>
       <div id="jredit-${e.id}" class="jr-edit-form" style="display:none;"></div>
     </div>
-  `).join('') : `<div class="hint-text">${T.dash_no_data}</div>`;
+  `).join('') + (journalCache.length > expShown
+    ? `<button type="button" class="base-more" onclick="expensesMore()">${T.base_show_more} (${journalCache.length - expShown})</button>` : '')
+    : `<div class="hint-text">${T.dash_no_data}</div>`;
 }
 
 async function toggleExpenseEditForm(id) {
@@ -15495,10 +16160,20 @@ const BASE_PAGE = 50;
 let BASE_SHOWN = BASE_PAGE;
 let CARS_CLIENTS = null;
 let baseSearchTimer = null;
-function normSearch(v) { return String(v || '').toLowerCase().split(' ').join(''); }
+// Поиск находит, как бы ни набрали: номер — русскими или латинскими буквами,
+// телефон — со скобками, тире и без, имя — кириллицей или латиницей (Шухрат = Shuxrat)
+function normSearch(v) { return String(v || '').toLowerCase().replace(/[\\s\\-()+.]/g, ''); }
+function nameSearch(v) { return pickNorm(v).replace(/x/g, 'h'); }
 function carSearchKey(c) {
-  if (c._k === undefined) c._k = normSearch([c.plate_number, c.owner_name, c.owner_phone, c.car_brand, c.car_model].join(''));
+  if (c._k === undefined) {
+    const parts = [c.plate_number, c.owner_phone, c.owner_name, [c.car_brand, c.car_model].filter(Boolean).join(' ')];
+    c._k = parts.map(normSearch).join('|') + '|' + plateLat(normSearch(c.plate_number)) + '|' + parts.slice(2).map(nameSearch).join('|');
+  }
   return c._k;
+}
+function carMatches(q) {
+  const raw = normSearch(q), lat = plateLat(raw), name = nameSearch(q);
+  return c => { const k = carSearchKey(c); return k.includes(raw) || k.includes(lat) || (name.length > 1 && k.includes(name)); };
 }
 function onBaseSearch() {
   clearTimeout(baseSearchTimer);
@@ -15519,7 +16194,7 @@ function renderTable(keepPanel) {
   }
   const countEl = document.getElementById('baseClientCount');
   if (CARS_CLIENTS === null) CARS_CLIENTS = new Set(carsCache.map(c => c.client_id)).size;
-  const rows = q ? carsCache.filter(c => carSearchKey(c).includes(q)) : carsCache;
+  const rows = q ? carsCache.filter(carMatches(document.getElementById('search').value)) : carsCache;
   if (countEl) {
     countEl.textContent = `${T.base_total_clients} ${CARS_CLIENTS} · ${T.base_total_cars} ${carsCache.length}` + (q ? ` · ${T.base_found} ${rows.length}` : '');
   }
@@ -15538,7 +16213,7 @@ function renderTable(keepPanel) {
       <div class="cc-bottom">
         <div>
           <div class="cc-cost">${c.cost ? c.cost.toLocaleString('ru-RU') + ' ' + T.currency : '—'}</div>
-          <div class="cc-cost-date">${c.change_date || '—'}</div>
+          <div class="cc-cost-date">${debtDate(c.change_date) || '—'}</div>
         </div>
         <div class="cc-next">${T.th_next_change}<br>${escapeHtml(carNextChange(c))}</div>
         <i class="fa-solid fa-chevron-right cc-chevron"></i>
@@ -15561,7 +16236,7 @@ function histKinds(h) {
 // «на каком пробеге / когда» — отдельной строкой для мотора и для АКПП
 function histNextHtml(h) {
   const k = histKinds(h);
-  const line = (tag, km, date) => `<div class="kc-he-meta">${tag ? '<b>' + tag + ':</b> ' : ''}${T.history_next_mileage_label} ${km ? Number(km).toLocaleString('ru-RU') : '—'} км · ${T.history_next_label} ${date || '—'}</div>`;
+  const line = (tag, km, date) => `<div class="kc-he-meta">${tag ? '<b>' + tag + ':</b> ' : ''}${T.history_next_mileage_label} ${km ? Number(km).toLocaleString('ru-RU') : '—'} ${T.km_short} · ${T.history_next_label} ${debtDate(date) || '—'}</div>`;
   const both = k.oil && k.atf;
   let out = '';
   if (k.oil) out += line(both ? T.hist_tag_oil : '', h.next_mileage, h.next_change_date);
@@ -15572,8 +16247,8 @@ function histNextHtml(h) {
 // ближайшая следующая замена машины — моторное масло или АКПП
 function carNextChange(c) {
   const oil = c.next_change_date || '', atf = c.atf_next_date || '';
-  if (atf && (!oil || atf < oil)) return atf + ' · ' + T.hist_tag_atf;
-  return oil || '—';
+  if (atf && (!oil || atf < oil)) return debtDate(atf) + ' · ' + T.hist_tag_atf;
+  return debtDate(oil) || '—';
 }
 
 async function toggleHistory(plate) {
@@ -15608,7 +16283,7 @@ async function toggleHistory(plate) {
       try {
         const items = JSON.parse(h.items_json);
         itemsHtml = '<div class="kc-he-items">' + items.map(it =>
-          `${it.bonus ? '🎁 ' : ''}${escapeHtml(it.name)}${it.brand ? ' (' + escapeHtml(it.brand) + ')' : ''}${it.qty && it.qty !== 1 ? ' — ' + escapeHtml(it.qty) + ' ' + T.liters_ph : ''}: ${it.bonus ? T.bn_tag : (Number(it.total) || 0).toLocaleString('ru-RU') + ' ' + T.currency}`
+          `${itemTitle(it)}: ${itemSum(it)}`
         ).join('<br>') + (h.discount_amount > 0
           ? `<br><span style="color:#B3241C; font-weight:700;"><i class="fa-solid fa-tag"></i> ${T.disc_title}${h.discount_pct ? ' ' + String(h.discount_pct).replace('.', ',') + '%' : ''}: −${Number(h.discount_amount).toLocaleString('ru-RU')} ${T.currency}</span>`
           : '') + '</div>';
@@ -15619,7 +16294,7 @@ async function toggleHistory(plate) {
       <div class="kc-he-top">
         <div>
           <div class="kc-he-service">${escapeHtml(h.service_type || T.history_service_fallback)}</div>
-          <div class="kc-he-date">${h.change_date} · ${T.history_mileage_label} ${h.mileage || '—'} км</div>
+          <div class="kc-he-date">${debtDate(h.change_date)} · ${T.history_mileage_label} ${h.mileage ? Number(h.mileage).toLocaleString('ru-RU') : '—'} ${T.km_short}</div>
         </div>
         <div class="kc-he-cost">${h.cost ? h.cost.toLocaleString('ru-RU') + ' ' + T.currency : '—'}</div>
       </div>
@@ -15873,7 +16548,7 @@ function openModal(plate, link, phone) {
   if (!link) { showMsg(T.modal_no_bot_username, false); return; }
   document.getElementById('modalPlate').textContent = plate;
   document.getElementById('modalLink').textContent = link;
-  document.getElementById('modalQr').src = 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=' + encodeURIComponent(link);
+  document.getElementById('modalQr').src = '/api/qr.svg?d=' + encodeURIComponent(link);
   const tgBtn = document.getElementById('modalTg');
   tgBtn.href = 'https://t.me/share/url?url=' + encodeURIComponent(link) + '&text=' + encodeURIComponent(T.share_text_tg);
   const waBtn = document.getElementById('modalWa');
@@ -15911,18 +16586,16 @@ function renderSvcItemLists() {
       <input id="svc_fluid_liters_${i}" type="number" step="0.1" placeholder="${T.liters_ph}" oninput="updateSvcTotal()">
     </div>
   `).join('');
-  document.getElementById('svcFiltersList').innerHTML = FILTER_KEYS.map((key, i) => {
-    const prods = productsForCategory(key);
-    const brandField = prods.length ? brandFieldHtml(key, `svc_filter_brand_${i}`, `onSvcFilterProductPicked(${i})`) : '';
-    return `
+  // поле марки есть и без товаров на складе — иначе вписанная вручную марка
+  // фильтра стиралась при любой правке записи
+  document.getElementById('svcFiltersList').innerHTML = FILTER_KEYS.map((key, i) => `
     <div class="item-row">
-      <span class="item-name" style="flex:${prods.length ? '1.3' : '2.3'};">${T[key]}</span>
-      ${brandField}
+      <span class="item-name" style="flex:1.3;">${T[key]}</span>
+      ${brandFieldHtml(key, `svc_filter_brand_${i}`, `onSvcFilterProductPicked(${i})`)}
       <input id="svc_filter_price_${i}" type="number" placeholder="${T.price_ph}" oninput="updateSvcTotal()">
       ${filterQtyHtml('svc_', i)}
     </div>
-  `;
-  }).join('');
+  `).join('');
   if (restoreItemFields(snap) && typeof updateSvcTotal === 'function') updateSvcTotal();
 }
 
@@ -15943,42 +16616,38 @@ function onSvcFilterProductPicked(i) {
 function collectSvcItems() {
   const items = [];
   FLUID_KEYS.forEach((key, i) => {
-    const price = parseFloat(document.getElementById(`svc_fluid_price_${i}`).value) || 0;
-    const liters = parseFloat(document.getElementById(`svc_fluid_liters_${i}`).value) || 0;
-    const { brand, product_id } = readBrandField(`svc_fluid_brand_${i}`);
-    // товар со склада списывается и при цене 0 (бесплатно, по гарантии) —
-    // раньше такая позиция пропадала, и литры не уходили со склада
-    if (liters > 0 && (price > 0 || product_id)) {
-      items.push({
-        key, name: T[key], brand, product_id,
-        unit_price: price, qty: liters, total: Math.round(price * liters),
-      });
-    }
+    const it = itemFromFields(key, `svc_fluid_brand_${i}`, `svc_fluid_price_${i}`, parseFloat(document.getElementById(`svc_fluid_liters_${i}`).value) || 0);
+    if (it) items.push(it);
   });
   FILTER_KEYS.forEach((key, i) => {
-    const price = parseFloat(document.getElementById(`svc_filter_price_${i}`).value) || 0;
-    const brandEl = document.getElementById(`svc_filter_brand_${i}`);
-    const { brand, product_id } = brandEl ? readBrandField(`svc_filter_brand_${i}`) : { brand: null, product_id: null };
-    if (price > 0 || product_id) {
-      const qty = filterQty(i, 'svc_');
-      items.push({key, name: T[key], brand, product_id, unit_price: price, qty, total: Math.round(price * qty)});
-    }
+    const it = itemFromFields(key, `svc_filter_brand_${i}`, `svc_filter_price_${i}`, filterQty(i, 'svc_'));
+    if (it) items.push(it);
   });
   const otherName = document.getElementById('svc_other_name').value.trim();
   const otherPrice = parseFloat(document.getElementById('svc_other_price').value) || 0;
-  if (otherPrice > 0) {
+  if (otherPrice > 0 || otherName) {
     items.push({key: 'other', name: `${T.other_prefix}: ${otherName || T.other_unnamed}`, unit_price: otherPrice, qty: 1, total: Math.round(otherPrice)});
   }
   items.push(...collectOtherStockItems('svcOther'));
-  SVC_KEEP.forEach(it => items.push(it.bonus
-    ? { key: 'bonus', name: it.name, brand: null, product_id: it.product_id, unit_price: 0, qty: it.qty, total: 0, bonus: 1 }
-    : { key: 'tire_svc', name: it.name, unit_price: it.unit_price, qty: it.qty,
-        total: Math.round(Number(it.total) || 0), dir: 'tire' }));
+  SVC_KEEP.forEach(it => {
+    const o = { name: it.name || it.brand || T.other_unnamed, total: Math.round(Number(it.total) || 0) };
+    ['key', 'brand', 'unit', 'product_id', 'unit_price', 'qty', 'dir', 'list_price', 'bonus', 'own'].forEach(k => { if (it[k] != null) o[k] = it[k]; });
+    items.push(o);
+  });
   return items;
 }
 
 let svcPaymentSplitTouched = false;
 let svcHasDebt = false;  // открыта на исправление запись, по которой есть долг
+// запись с долгом: сколько из суммы не оплачено (в долг) при этих нал и карте
+function svcDebtNote() {
+  const el = document.getElementById('svcDebtNote');
+  if (!el) return;
+  const v = id => parseFloat(document.getElementById(id).value) || 0;
+  const rest = Math.max(0, Math.round(svcPayTotal() - v('svc_pay_cash') - v('svc_pay_card')));
+  el.style.display = svcHasDebt ? '' : 'none';
+  el.textContent = rest > 0 ? `${T.svc_debt_part} ${rest.toLocaleString('ru-RU')} ${T.currency}` : T.svc_debt_none;
+}
 
 let svcDiscPctVal = null;  // скидку поставили кнопкой 5% / 10%
 function svcSubtotal() {
@@ -16028,20 +16697,19 @@ function updateSvcTotal(keepPct) {
     payCard.value = card || '';
     payCash.value = Math.max(0, Math.round(total - card)) || '';
   }
+  svcDebtNote();
 }
 
-function onSvcPayCashInput() {
+// Вписали наличные — остальное картой (и наоборот). Но в записи с долгом
+// второе поле не трогаем: раньше долг при этом превращался в «оплату картой»,
+// и точка теряла и долг, и напоминание о нём
+function onSvcPayInput(id, otherId) {
   svcPaymentSplitTouched = true;
-  const total = svcPayTotal();
-  const cash = parseFloat(document.getElementById('svc_pay_cash').value) || 0;
-  document.getElementById('svc_pay_card').value = Math.max(0, Math.round(total - cash));
-}
-
-function onSvcPayCardInput() {
-  svcPaymentSplitTouched = true;
-  const total = svcPayTotal();
-  const card = parseFloat(document.getElementById('svc_pay_card').value) || 0;
-  document.getElementById('svc_pay_cash').value = Math.max(0, Math.round(total - card));
+  if (!svcHasDebt) {
+    const v = parseFloat(document.getElementById(id).value) || 0;
+    document.getElementById(otherId).value = Math.max(0, Math.round(svcPayTotal() - v));
+  }
+  svcDebtNote();
 }
 
 function resetSvcItemInputs() {
@@ -16068,24 +16736,42 @@ function resetSvcItemInputs() {
   updateSvcTotal();
 }
 
-// Позиции, которых нет в окне исправления (шиномонтаж) — сохраняются как есть
+// Позиции, для которых в окне исправления нет строки (шиномонтаж, бонус, вторая
+// такая же работа, старая запись, товар при выключенном складе), сохраняются как
+// есть: раньше они молча пропадали, и сумма записи уменьшалась. Лишнюю — убрать ✕
 let SVC_KEEP = [];
 function renderSvcKeep() {
   const el = document.getElementById('svcKeepNote');
   if (!el) return;
   el.style.display = SVC_KEEP.length ? '' : 'none';
-  el.textContent = SVC_KEEP.length ? T.ts_in_edit + ' ' + SVC_KEEP.map(it => (it.bonus ? '🎁 ' : '') +
-    it.name + (it.qty > 1 ? ' × ' + it.qty : '') + ' — ' + (it.bonus ? T.bn_tag : Math.round(it.total || 0).toLocaleString('ru-RU'))).join(', ') : '';
+  el.innerHTML = SVC_KEEP.length ? `<div>${T.ts_in_edit}</div>` + SVC_KEEP.map((it, i) =>
+    `<div class="svc-keep"><span>${it.bonus ? '🎁 ' : ''}${escapeHtml([it.name, it.brand].filter(Boolean).join(' — '))}${it.qty && it.qty !== 1 ? ' × ' + csQty(it.qty) : ''}</span>`
+    + `<b>${it.bonus ? T.bn_tag : csMoney(it.total)}</b><button type="button" onclick="svcKeepRemove(${i})" aria-label="${T.af_remove}">✕</button></div>`).join('') : '';
+}
+function svcKeepRemove(i) {
+  SVC_KEEP.splice(i, 1);
+  renderSvcKeep();
+  updateSvcTotal();
 }
 function fillSvcItemsFrom(items) {
   // подставляет уже сохранённые позиции в поля модалки (режим редактирования)
-  const otherStockItems = [];
-  SVC_KEEP = (items || []).filter(it => it && (it.key === 'tire_svc' || it.bonus));
+  const otherStockItems = [], shown = new Set();
+  const hasGoods = !!document.getElementById('svcOtherStockRows');
+  const isShown = it => {
+    if (it.bonus) return false;
+    if (it.key === 'other_stock') return hasGoods;
+    if ((it.key !== 'other' && FLUID_KEYS.indexOf(it.key) < 0 && FILTER_KEYS.indexOf(it.key) < 0) || shown.has(it.key)) return false;
+    shown.add(it.key);
+    return true;
+  };
+  const inWindow = [];
+  SVC_KEEP = [];
+  (items || []).filter(Boolean).forEach(it => (isShown(it) ? inWindow : SVC_KEEP).push(it));
   renderSvcKeep();
-  (items || []).forEach(it => {
-    if (!it.key) return;
+  inWindow.forEach(it => {
     if (it.key === 'other') {
-      const label = (it.name || '').replace(T.other_prefix + ': ', '');
+      // приставка «Прочее:» могла сохраниться на другом языке — убираем любую
+      const label = String(it.name || '').replace(/^[^:]+:\\s*/, '');
       document.getElementById('svc_other_name').value = label === T.other_unnamed ? '' : label;
       document.getElementById('svc_other_price').value = it.total ?? '';
       return;
@@ -16117,12 +16803,12 @@ function fillSvcItemsFrom(items) {
 
 function openEditModalById(id, plate) {
   const entry = (historyDataCache[plate] || []).find(h => h.id === id);
-  if (!entry) { showMsg(T.msg_error + ' запись не найдена в кэше, обновите список', false); return; }
+  if (!entry) { showMsg(T.err_entry_gone, false); return; }
   openEditModal(plate, entry);
 }
 
 function openEditModal(plate, entry) {
-  svcModal = { mode: 'edit', id: entry.id, plate };
+  svcModal = { mode: 'edit', id: entry.id, plate, hadItems: !!entry.items_json && entry.items_json !== '[]' };
   document.getElementById('svcModalTitle').textContent = T.entry_edit_title;
   document.getElementById('edit_mileage').value = entry.mileage ?? '';
   document.getElementById('edit_next_mileage').value = entry.next_mileage ?? '';
@@ -16143,6 +16829,7 @@ function openEditModal(plate, entry) {
   document.getElementById('svc_pay_card').value = entry.card_amount ?? '';
   svcPaymentSplitTouched = true;  // это реальная сохранённая разбивка, не пересчитывать автоматически
   svcHasDebt = (entry.cost || 0) > (entry.cash_amount || 0) + (entry.card_amount || 0);
+  svcDebtNote();
   teamFillEditMaster(entry);
   document.getElementById('editModal').classList.add('open');
 }
@@ -16171,7 +16858,12 @@ function closeEditModal() {
 }
 
 async function saveEdit() {
+  if (litersMissing('svc_')) return;
   const items = collectSvcItems();
+  // из записи убрали всё: сервер пустой список не принимает (оставил бы как было),
+  // а экран говорил «сохранено» — объясняем, что делать
+  if (!items.length && svcModal.hadItems) { showMsg(T.svc_need_items, false); return; }
+  if (!items.length && svcModal.mode === 'add' && !confirm(T.add_no_items_confirm)) return;
   const mileage = document.getElementById('edit_mileage').value || null;
   const next_mileage = document.getElementById('edit_next_mileage').value || null;
   const atf_next_mileage = document.getElementById('editAtfNextWrap').style.display === 'none'
@@ -16179,8 +16871,10 @@ async function saveEdit() {
   const interval_value = document.getElementById('edit_interval_value').value || null;
   const interval_unit = document.getElementById('edit_interval_unit').value;
   const notes = document.getElementById('edit_notes').value;
-  const cash_amount = document.getElementById('svc_pay_cash').value || null;
-  const card_amount = document.getElementById('svc_pay_card').value || null;
+  // в записи с долгом пустое поле — это 0 (оплаты не было), а не «оставить как есть»
+  const empty = svcModal.mode === 'edit' && svcHasDebt ? 0 : null;
+  const cash_amount = document.getElementById('svc_pay_cash').value || empty;
+  const card_amount = document.getElementById('svc_pay_card').value || empty;
   const discount = svcDiscount(svcSubtotal());
   const discount_pct = discount ? svcDiscPctVal : null;
 
@@ -16305,7 +16999,7 @@ function guardOnce(names) {
 guardOnce(['submitCar', 'sendPassportTg', 'saveEdit', 'saveCarEdit', 'deleteEntry', 'deleteCarCompletely',
   'payDebt', 'cancelDebtPayment', 'confirmWriteoff', 'submitExpense', 'createRecurringExpense', 'payRecurringExpense', 'deleteRecurringExpenseBtn',
   'saveExpenseEdit', 'deleteExpenseEntry', 'sendBroadcast', 'saveSmsSettings', 'saveNetworkRate', 'saveRateSetup', 'applyRatePrices',
-  'createProduct', 'deleteProduct', 'submitRestock', 'submitEditProduct', 'submitTransfer', 'submitShip',
+  'createProduct', 'deleteProduct', 'submitRestock', 'submitEditProduct', 'mvSend', 'submitShip',
   'submitCatalog', 'applyImport', 'editBranchPrice', 'submitStoreMove', 'submitStoreQty',
   'saveSupplier', 'deleteSupplierBtn', 'saveSupplierProducts', 'saveOrderDraft', 'sendOrder', 'receiveFromDraft',
   'cancelOrderBtn', 'submitReceive', 'submitDistribute', 'keepAllOrder', 'sendOrderBot', 'unlinkSupplierTg', 'saveSupPayment', 'cancelSupPayment', 'restoreSupplier', 'saveOrderNewProduct',
@@ -16327,10 +17021,22 @@ NET_GUARD_JS = """<style>
   #netToast { position: fixed; left: 0; right: 0; margin: 0 auto; width: fit-content; bottom: calc(86px + env(safe-area-inset-bottom, 0px));
     max-width: min(92vw, 460px); box-sizing: border-box; z-index: 99999; background: #1E293B; color: #fff; border-radius: 12px;
     padding: 12px 16px; font: 500 14px/1.35 system-ui, sans-serif; box-shadow: 0 8px 24px rgba(0,0,0,.25); display: none; }
+  #upCard { position: fixed; z-index: 99997; left: 12px; right: 12px; top: calc(10px + env(safe-area-inset-top, 0px)); margin: 0 auto; max-width: 560px; box-sizing: border-box;
+    display: none; align-items: center; gap: 12px; padding: 12px 40px 12px 14px; border-radius: 18px; color: #fff; background: linear-gradient(135deg,#0F52BA,#1E6FE8);
+    box-shadow: 0 10px 30px rgba(15,82,186,.35); font: 400 13px/1.35 -apple-system, Inter, system-ui, sans-serif; }
+  #upCard.show { display: flex; } #upCard.done { background: linear-gradient(135deg,#157A3C,#1F9D50); box-shadow: 0 10px 30px rgba(21,122,60,.35); }
+  #upCard > i { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 3px solid rgba(255,255,255,.3); border-top-color: #fff; box-sizing: border-box; animation: upSpin 1.1s linear infinite; }
+  #upCard.done > i { display: none; }
+  @keyframes upSpin { to { transform: rotate(360deg); } }
+  #upCard > div { flex: 1; min-width: 0; } #upCard b { display: block; font-size: 15px; font-weight: 700; } #upCard span { display: block; opacity: .95; }
+  #upCard button { flex: none; border: 0; border-radius: 12px; min-height: 40px; padding: 0 12px; margin: 0; width: auto; background: rgba(255,255,255,.2); color: #fff; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
+  #upCard.done button:not(.x) { background: #fff; color: #157A3C; }
+  #upCard button.x { position: absolute; top: 2px; right: 2px; min-height: 36px; width: 36px; padding: 0; background: none; font-size: 20px; font-weight: 400; }
+  @media (max-width: 420px) { #upCard:not(.done) > button:not(.x) { display: none; } }
   #netToast.err { background: #B42318; }
-  #netToast.ok { background: #1B8A5A; }
+  #netToast.ok { background: #1B8A5A; color: #fff; }
   button.net-busy { opacity: .55; cursor: wait !important; }
-  .draft-clear { margin-left: 8px; padding: 4px 10px; border-radius: 8px; border: 1px solid currentColor; background: transparent;
+  .draft-clear { margin-left: 8px; min-height: 34px; padding: 4px 10px; border-radius: 8px; border: 1px solid currentColor; background: transparent;
     color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
   .base-more { display: block; width: 100%; margin: 6px 0 14px; padding: 13px; border-radius: 12px; border: 1.5px dashed #94A3B8;
     background: transparent; color: #0F52BA; font-weight: 700; font-size: 14px; cursor: pointer; }
@@ -16346,8 +17052,11 @@ NET_GUARD_JS = """<style>
     server: {{ T.net_server|tojson }},
     session: {{ T.net_session|tojson }},
     bar: {{ T.net_offline_bar|tojson }},
-    back: {{ T.net_back_online|tojson }}
+    back: {{ T.net_back_online|tojson }},
+    upT: {{ T.up_title|tojson }}, upD: {{ T.up_text|tojson }}, upMore: {{ T.up_more|tojson }},
+    upBusy: {{ T.up_busy|tojson }}, upDone: {{ T.up_done|tojson }}, upDoneD: {{ T.up_done_text|tojson }}, upOpen: {{ T.up_open|tojson }}
   };
+  try { localStorage.setItem('ob_ui_lang', {{ lang|default('ru')|tojson }}); } catch (e) {}  // язык для экрана обновления
   const origFetch = window.fetch.bind(window);
   // ключ запроса хранится, только пока исход неизвестен (обрыв связи):
   // повторное нажатие с теми же данными уйдёт с тем же ключом, и сервер
@@ -16391,6 +17100,44 @@ NET_GUARD_JS = """<style>
   }
   function jsonResponse(obj, status) {
     return new Response(JSON.stringify(obj), { status: status, headers: { 'Content-Type': 'application/json' } });
+  }
+
+  // ----- сервер меняет версию: хостинг отвечает 502 вместо программы -----
+  // Панель остаётся открытой, замены копятся в телефоне; сверху — карточка,
+  // а когда сервер вернётся, предлагаем открыть новую версию.
+  const UP = { on: false, v: {{ app_version|tojson }} };
+  function serverAway(res) { return (res.status === 502 || res.status === 503 || res.status === 504) && !res.headers.get('X-OB'); }
+  function upCard(title, text, btn, fn, done) {
+    const c = el('upCard', true);
+    if (!c) return;
+    c.className = 'show' + (done ? ' done' : '');
+    c.setAttribute('role', 'status');
+    c.innerHTML = '<i></i><div><b></b><span></span></div><button type="button"></button><button type="button" class="x" aria-label="×">×</button>';
+    c.querySelector('b').textContent = title;
+    c.querySelector('span').textContent = text;
+    const b = c.querySelector('button');
+    b.textContent = btn; b.onclick = fn;
+    // цвета прямо на элементе: тёмная тема перекрашивает белое в стилях
+    if (done) b.style.cssText = 'background:#fff !important;color:#157A3C !important';
+    else c.querySelector('i').style.cssText = 'border-color:rgba(255,255,255,.3) !important;border-top-color:#fff !important';
+    c.querySelector('.x').onclick = () => { c.className = ''; };
+  }
+  function upStart() {
+    if (UP.on) return;
+    UP.on = true;
+    upCard(NT.upT, NT.upD, NT.upMore, () => { window.open('/updating?w=1', '_blank'); });
+    setTimeout(upCheck, 4000);
+  }
+  function upCheck() {
+    origFetch('/ping', { cache: 'no-store' }).then(r => {
+      if (!r.ok || !r.headers.get('X-OB')) throw 0;
+      return r.json();
+    }).then(d => {
+      UP.on = false;
+      if (d.v !== UP.v) upCard(NT.upDone, NT.upDoneD, NT.upOpen, () => { location.replace(location.pathname + location.hash); }, true);
+      else { const c = el('upCard'); if (c) c.className = ''; toast(NT.back, 'ok', 2500); }
+      if (typeof obSync === 'function') setTimeout(() => obSync(false), 500 + Math.random() * 3000);
+    }).catch(() => setTimeout(upCheck, 4000 + Math.random() * 2000));
   }
 
   window.fetch = async function (input, init) {
@@ -16448,7 +17195,14 @@ NET_GUARD_JS = """<style>
       clearTimeout(timer);
       setBusy(-1);
     }
+    if (serverAway(res)) {
+      upStart();
+      // ключ запроса остаётся: если запись успела сохраниться, повтор дубля не создаст
+      if (write && !init.obQuiet) toast(NT.upBusy, 'err', 7000);
+      throw netError('offline', NT.upBusy, true);
+    }
     if (key) delete pendingKeys[key];  // ответ получен — исход известен
+    if (write && res.ok && window.obClean) window.obClean();
     if (res.status === 401) {
       toast(NT.session, 'err', 4000);
       setTimeout(() => { location.href = '/login'; }, 1500);

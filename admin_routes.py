@@ -187,21 +187,28 @@ def api_admin_names_delete():
 # Тест tests/test_privacy_admin.py следит, чтобы они не вернулись.
 
 
+def _coords(data: dict):
+    """Координаты из формы: (lat, lon), (None, None) — если пусто. Мусор — ValueError."""
+    lat, lon = data.get("lat"), data.get("lon")
+    if lat in (None, "") and lon in (None, ""):
+        return None, None
+    try:
+        lat, lon = round(float(lat), 6), round(float(lon), 6)
+    except TypeError:
+        raise ValueError
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        raise ValueError
+    return lat, lon
+
+
 @app.route("/api/admin/shops/<int:shop_id>/location", methods=["POST"])
 @admin_required
 def api_admin_set_location(shop_id):
     """Поставить точку/филиал на карту (или убрать с карты — пустые lat/lon)."""
-    data = request.get_json(force=True) or {}
-    lat, lon = data.get("lat"), data.get("lon")
-    if lat in (None, "") and lon in (None, ""):
-        lat = lon = None
-    else:
-        try:
-            lat, lon = round(float(lat), 6), round(float(lon), 6)
-        except (TypeError, ValueError):
-            return jsonify({"ok": False, "error": "неверные координаты"}), 400
-        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
-            return jsonify({"ok": False, "error": "координаты вне допустимого диапазона"}), 400
+    try:
+        lat, lon = _coords(request.get_json(force=True) or {})
+    except ValueError:
+        return jsonify({"ok": False, "error": "неверные координаты"}), 400
     if not db.set_shop_location(shop_id, lat, lon):
         return jsonify({"ok": False, "error": "точка не найдена"}), 404
     return jsonify({"ok": True, "lat": lat, "lon": lon})
@@ -252,13 +259,16 @@ def api_admin_create_shop():
     if db.username_taken(username):
         return jsonify({"ok": False, "error": "такой логин уже занят"}), 400
 
+    try:
+        lat, lon = _coords(data)
+    except ValueError:
+        return jsonify({"ok": False, "error": "неверные координаты"}), 400
+
     password = (data.get("password") or "").strip() or secrets.token_urlsafe(6)
     shop = db.create_shop(
         username, password, shop_name=shop_name,
         phone=data.get("phone") or None, address=data.get("address") or None,
-        hours=data.get("hours") or None,
-        lat=float(data["lat"]) if data.get("lat") else None,
-        lon=float(data["lon"]) if data.get("lon") else None,
+        hours=data.get("hours") or None, lat=lat, lon=lon,
         notify_telegram_id=data.get("notify_telegram_id") or None,
         client_group=(data.get("client_group") or "").strip() or None,
     )
@@ -345,7 +355,7 @@ def api_admin_update_identity(shop_id):
     username = (data.get("username") or "").strip()
     if not shop_name or not username:
         return jsonify({"ok": False, "error": "укажите и название, и логин"}), 400
-    if username != shop["username"] and db.username_taken(username):
+    if username != shop["username"] and db.username_taken(username, except_shop_id=shop["id"]):
         return jsonify({"ok": False, "error": "такой логин уже занят"}), 400
     db.update_shop_identity(shop_id, shop_name, username)
     return jsonify({"ok": True, "shop_name": shop_name, "username": username})
@@ -434,13 +444,15 @@ def api_admin_create_branch(shop_id):
         return jsonify({"ok": False, "error": "укажите логин и название филиала"}), 400
     if db.username_taken(username):
         return jsonify({"ok": False, "error": "такой логин уже занят"}), 400
+    try:
+        lat, lon = _coords(data)
+    except ValueError:
+        return jsonify({"ok": False, "error": "неверные координаты"}), 400
     password = (data.get("password") or "").strip() or secrets.token_urlsafe(6)
     branch = db.create_branch_shop(
         shop_id, username, password, shop_name=shop_name,
         phone=data.get("phone") or None, address=data.get("address") or None,
-        hours=data.get("hours") or None,
-        lat=float(data["lat"]) if data.get("lat") else None,
-        lon=float(data["lon"]) if data.get("lon") else None,
+        hours=data.get("hours") or None, lat=lat, lon=lon,
         notify_telegram_id=data.get("notify_telegram_id") or None,
     )
     db.set_shop_warehouse_enabled(branch["id"], True)  # филиалу склад нужен сразу, это весь смысл филиала
@@ -470,12 +482,11 @@ def api_admin_update_branch(branch_id):
     username = (data.get("username") or "").strip()
     if not shop_name or not username:
         return jsonify({"ok": False, "error": "укажите название и логин"}), 400
-    if username != branch["username"] and db.username_taken(username):
+    if username != branch["username"] and db.username_taken(username, except_shop_id=branch["id"]):
         return jsonify({"ok": False, "error": "такой логин уже занят"}), 400
     try:
-        lat = float(data["lat"]) if data.get("lat") not in (None, "") else None
-        lon = float(data["lon"]) if data.get("lon") not in (None, "") else None
-    except (TypeError, ValueError):
+        lat, lon = _coords(data)
+    except ValueError:
         return jsonify({"ok": False, "error": "неверная локация"}), 400
     db.update_branch_details(
         branch_id, shop_name, username,

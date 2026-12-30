@@ -800,6 +800,29 @@ uz=("Dollar kursi", """
 [[B]]<p>O'z kursingiz kiritilmagan bo'lsa, filial bosh nuqtaning kursini oladi — bu maydon ostida yozilgan. O'zingiznikini kiritishingiz mumkin. Yana bosh nuqta kursini olish uchun maydonni tozalab saqlang.</p>[[/]]
 """)),
 
+dict(id="wh_prices", sec="warehouse", roles=NOT_EMP, need="warehouse", go="warehouse",
+kw="цены цена продажи поднять изменить филиал история вернуть narx narxlar sotuv narxi o'zgartirish filial",
+ru=("Как менять цены продажи", """
+<ol class="hp-steps">
+<li><b>Одна цена:</b> «Склад» → «Товары», нажмите на цену товара, поставьте новую и сохраните.</li>
+<li><b>Много цен:</b> «Склад» → «Цены». Измените нужные и один раз нажмите «Сохранить».</li>
+<li><b>Целую группу:</b> там же «Поднять много сразу». Выберите товары или бренд и сумму либо процент, проверьте новые цены и сохраните.</li>
+</ol>
+[[M]]<p>Цена меняется сразу и во всех филиалах. Если в филиале цена уже отличается, OilBook спросит: поставить новую или оставить филиалу свою. Там же можно разрешить филиалу самому менять цены.</p>[[/]]
+[[B]]<p>Цены меняет главная точка. Вкладка «Цены» появится, если она вам это разрешит.</p>[[/]]
+<p>Ошиблись — внизу «История цен» → «Вернуть как было». Прошлые продажи не меняются.</p>
+"""),
+uz=("Sotuv narxini qanday o'zgartirish", """
+<ol class="hp-steps">
+<li><b>Bitta narx:</b> «Ombor» → «Mahsulotlar», mahsulot narxini bosing, yangisini yozing va saqlang.</li>
+<li><b>Ko'p narx:</b> «Ombor» → «Narxlar». Keraklilarini o'zgartirib, bir marta «Saqlash»ni bosing.</li>
+<li><b>Butun guruh:</b> shu yerda «Ko'pini birdan oshirish». Mahsulot yoki brendni va summa yoki foizni tanlang, yangi narxlarni tekshirib, saqlang.</li>
+</ol>
+[[M]]<p>Narx barcha filiallarda ham birdan o'zgaradi. Filialda narx oldindan boshqacha bo'lsa, OilBook so'raydi: yangisini qo'yish yoki filialning o'z narxini qoldirish. Filialga narxni o'zi o'zgartirishga ruxsatni ham shu yerda berasiz.</p>[[/]]
+[[B]]<p>Narxlarni bosh nuqta o'zgartiradi. U ruxsat bersa, «Narxlar» bo'limi paydo bo'ladi.</p>[[/]]
+<p>Xato bo'lsa, pastda «Narxlar tarixi» → «Avvalgisini qaytarish». Avvalgi sotuvlar o'zgarmaydi.</p>
+""")),
+
 dict(id="wh_moves", sec="warehouse", roles=NOT_EMP, need="warehouse", go="warehouse",
 kw="движение товара история пополнений перемещения куда делся mahsulot harakati tarix",
 ru=("Движение товара: куда делся товар", """
@@ -990,9 +1013,10 @@ dict(id="stats", sec="stats", roles=NOT_EMP, go="stats",
 kw="статистика выручка средний чек клиенты новые повторные период statistika tushum o'rtacha chek",
 ru=("Как читать статистику", """
 <ul>
-<li><b>Сегодня</b> — выручка и визиты за день.</li>
-<li><b>Неделя, месяц, год</b> — услуги, средний чек, клиенты (новые и повторные), оплата наличными и картой[[MS]], прибыль[[/]]. Процент — сравнение с таким же отрезком прошлого периода.</li>
-<li><b>Средний чек</b> = выручка ÷ платные визиты. Визиты с ценой 0 не считаются.</li>
+<li><b>Сегодня</b> — выручка, машины и продажи без машины за день.</li>
+<li><b>Неделя, месяц, год</b> — машины, продажи без машины, средний чек, клиенты (новые и повторные), оплата наличными и картой[[MS]], прибыль[[/]]. Процент — сравнение с таким же отрезком прошлого периода.</li>
+<li><b>Средний чек</b> = выручка с машин ÷ число машин. Бесплатные визиты и продажи без машины в нём не участвуют.</li>
+<li><b>Продажи без машины</b> — клиент сам пришёл и купил товар. Они входят в выручку и прибыль, но машинами не считаются.</li>
 <li><b>Новые клиенты</b> пришли к вам впервые, <b>повторные</b> — уже бывали.</li>
 <li><b>Выручка за 30 дней</b> — столбики по дням. Красный — лучший день, пунктир — среднее за рабочий день.</li>
 <li><b>Бренды: что продаётся лучше всего</b> — топ-10 брендов в каждой категории за 30 дней, 3 месяца или год.</li>
@@ -1002,9 +1026,10 @@ ru=("Как читать статистику", """
 """),
 uz=("Statistikani qanday o'qish", """
 <ul>
-<li><b>Bugun</b> — kunlik tushum va tashriflar.</li>
-<li><b>Hafta, oy, yil</b> — xizmatlar, o'rtacha chek, mijozlar (yangi va takroriy), naqd va karta bilan to'lov[[MS]], foyda[[/]]. Foiz — o'tgan davrning xuddi shunday qismi bilan solishtirish.</li>
-<li><b>O'rtacha chek</b> = tushum ÷ pullik tashriflar. Narxi 0 bo'lgan tashriflar hisoblanmaydi.</li>
+<li><b>Bugun</b> — kunlik tushum, mashinalar va mashinasiz sotuvlar.</li>
+<li><b>Hafta, oy, yil</b> — mashinalar, mashinasiz sotuv, o'rtacha chek, mijozlar (yangi va takroriy), naqd va karta bilan to'lov[[MS]], foyda[[/]]. Foiz — o'tgan davrning xuddi shunday qismi bilan solishtirish.</li>
+<li><b>O'rtacha chek</b> = mashinalardan tushum ÷ mashinalar soni. Bepul tashrif va mashinasiz sotuv bunga kirmaydi.</li>
+<li><b>Mashinasiz sotuv</b> — mijoz o'zi kelib mahsulot sotib olgan. Tushum va foydaga kiradi, lekin mashina deb sanalmaydi.</li>
 <li><b>Yangi mijozlar</b> sizga birinchi marta kelgan, <b>takroriylar</b> — avval kelganlar.</li>
 <li><b>30 kunlik tushum</b> — kunlar bo'yicha ustunlar. Qizil — eng yaxshi kun, punktir — ish kuni uchun o'rtacha.</li>
 <li><b>Brendlar: nima ko'proq sotilmoqda</b> — har bir toifada 30 kun, 3 oy yoki yil bo'yicha top-10 brend.</li>
@@ -1099,7 +1124,7 @@ ru=("Подписка: как продлить", """
 <li>Оплата заранее добавляется к текущей дате — оплаченные дни не пропадают.</li>
 <li>За несколько дней до конца сверху появится напоминание, и бот напишет в Telegram.</li>
 <li>Если срок закончился, вход приостанавливается. <b>Данные не удаляются</b> — после оплаты всё заработает сразу.</li>
-<li>Новая точка получает 3 дня бесплатно.</li>
+<li>Новая точка получает 14 дней бесплатно.</li>
 [[M]]<li>Новый филиал начинает работать после оплаты — его можно оплатить отдельно или вместе с продлением всей сети.</li>[[/]]
 </ul>
 """),
@@ -1272,7 +1297,7 @@ ru=("Заявки на регистрацию", """
 <ol class="hp-steps">
 <li>Откройте «Заявки на регистрацию».</li>
 <li>Сверьте телефон из формы с телефоном, подтверждённым в Telegram, проверьте название и адрес.</li>
-<li>Новые точки подключаются автоматически (пробный период 3 дня) — вам приходит уведомление. Если нужно, точку можно выключить в админке.</li>
+<li>Новые точки подключаются автоматически (пробный период 14 дней) — вам приходит уведомление. Если нужно, точку можно выключить в админке.</li>
 </ol>
 """),),
 

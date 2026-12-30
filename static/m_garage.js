@@ -48,6 +48,13 @@
     return { f: f, left: left, col: col };
   }
 
+  // дата ещё впереди, а менять пора: машина уже накатала свои километры
+  function dueByKm(c) { return c.km_left != null && c.km_left <= 0 && c.est_km && !(c.days_left != null && c.days_left <= 0); }
+  function whenText(c) {
+    if (dueByKm(c)) return T('gi_by_km').replace('{n}', num(c.est_km)).replace('{m}', num(c.next_mileage));
+    return [c.next_date ? dt(c.next_date) : '', c.next_mileage ? num(c.next_mileage) + ' ' + T('km') : ''].filter(Boolean).join(' · ');
+  }
+
   function carCard(c, i) {
     var s = status(c);
     var pct = s.left != null ? Math.round(s.left * 100) : null;
@@ -56,7 +63,7 @@
       '<div class="gi-car-l"><div class="gi-car-m">' + esc([c.brand, c.model].filter(Boolean).join(' ') || T('car')) + '</div>' +
       '<div class="gi-car-p">' + esc(c.plate) + '</div>' +
       '<div class="gi-car-k">' + T('until_oil') + '</div><div class="gi-car-v">' + main + '</div>' +
-      '<div class="gi-car-s">' + (c.next_date ? dt(c.next_date) : '') + (c.next_date && c.next_mileage ? ' · ' : '') + (c.next_mileage ? num(c.next_mileage) + ' ' + T('km') : '') + '</div></div>' +
+      '<div class="gi-car-s">' + whenText(c) + '</div></div>' +
       '<div class="gi-car-r">' + ring(s.left != null ? s.left : 0, s.col, 104, 11) +
       '<div class="gi-ring-t"><b>' + (pct != null ? pct + '%' : '—') + '</b><span>' + T('gi_oil_left') + '</span></div></div>' +
       '<div class="gi-wm">Oil<span>Book</span></div></div></div>';
@@ -82,7 +89,7 @@
     var many = d.cars.length > 1;
     var c = car();
     var s = status(c);
-    var booked = S.booked[c.plate];
+    var booked = S.booked[c.plate] || c.booked;
     var last = (c.history || [])[0];
     var h = head;
     if (window.PTS && d.points_on) h += PTS.banner();
@@ -93,8 +100,18 @@
     var due = s.f.cls === 'bad';
     h += tile({ icon: 'drop', bg: s.col, title: T('gi_next_change'),
       value: due ? T('change_now') : (c.days_left != null ? T('gi_in_days').replace('{n}', c.days_left) : (c.km_left != null ? num(c.km_left) + ' ' + T('km') : '—')),
-      sub: c.next_date ? dt(c.next_date) : (c.next_mileage ? num(c.next_mileage) + ' ' + T('km') : T('no_forecast')),
+      sub: dueByKm(c) ? T('gi_by_km_s') : (whenText(c) || T('no_forecast')),
       on: "go('history')", cls: due ? 'gi-alert' : '' });
+    // 1б. масло АКПП — если по машине есть его срок
+    if (c.atf) {
+      var a = c.atf;
+      var aDue = (a.ratio != null && a.ratio >= 1) || (a.days_left != null && a.days_left <= 0) || (a.km_left != null && a.km_left <= 0);
+      var aCol = aDue ? '#FF453A' : ((a.ratio || 0) >= 0.8 ? '#FF9F0A' : '#64D2FF');
+      h += tile({ icon: 'drop', bg: aCol, title: T('atf_title'),
+        value: aDue ? T('change_now') : (a.km_left != null ? '≈ ' + num(a.km_left) + ' ' + T('km') : (a.days_left != null ? T('gi_in_days').replace('{n}', a.days_left) : '—')),
+        sub: [a.next_date ? dt(a.next_date) : '', a.next_mileage ? num(a.next_mileage) + ' ' + T('km') : ''].filter(Boolean).join(' · '),
+        on: "go('history')", cls: aDue ? 'gi-alert' : '' });
+    }
     // 2. записаться
     h += tile({ icon: booked ? 'check' : 'cal', bg: booked ? '#30D158' : '#0A84FF', title: T('gi_book_t'),
       value: booked ? T('booked') : T('gi_book_v'), sub: booked ? '' : esc((c.shop || {}).name || ''),
@@ -170,7 +187,7 @@
     },
     book: function () {
       var c = car();
-      if (S.booked[c.plate]) return;
+      if (S.booked[c.plate] || c.booked) return;
       window.book();
     },
     point: function (id) {

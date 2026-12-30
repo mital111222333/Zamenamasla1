@@ -87,7 +87,7 @@ def test_tire_numbers(env):
     assert d["ok"] and d["with_profit"] is True
     m = d["periods"]["today"]
     # 2 визита по 100 000 + мелкие услуги 30 000
-    assert m["total"] == 230000 and m["visits"] == 3
+    assert m["total"] == 230000 and m["visits"] == 2 and m["avg"] == 100000  # сумма за день — не чек
     assert m["profit"] == 230000  # у услуг нет закупки
     assert d["day_svc"]["days"] == 1 and d["day_svc"]["total"] == 30000
     assert d["clients"]["cars"] == 2 and d["clients"]["returning"] == 1 and d["clients"]["new"] == 1

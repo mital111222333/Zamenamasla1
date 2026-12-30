@@ -9,6 +9,7 @@ from flask import g, jsonify, request
 
 import database as db
 import wh_hub
+import wh_net
 from webapp import app, login_required
 
 
@@ -76,7 +77,11 @@ def api_wh_receipts_pending():
         st = wh_hub.active_revision(g.shop_id)
         if st:
             rev = st
-    return jsonify({"ok": True, "receipts": wh_hub.pending_receipts(g.shop_id), "revision": rev})
+    out = {"ok": True, "receipts": wh_hub.pending_receipts(g.shop_id), "revision": rev}
+    if _is_owner() and _wh_on(shop):
+        out["requests"] = [{"id": r["id"], "shop": r["shop"], "n": len(r["lines"]), "created_at": r["created_at"]}
+                           for r in wh_net.open_requests(g.shop_id)]
+    return jsonify(out)
 
 
 @app.route("/api/wh/receipts")
@@ -291,3 +296,89 @@ def api_wh_journal():
     hp = wh_hub._head_price_map(g.shop_id) if owner and sid != g.shop_id else None
     return jsonify({"ok": True, "shop_id": sid,
                     "events": wh_hub.journal(sid, days, show_money=owner, head_prices=hp)})
+
+
+# ---------------- Новый «Склад»: товары всех точек, заявки ----------------
+
+@app.route("/api/wh/net")
+@login_required
+def api_wh_net():
+    """Владельцу — вся сеть с деньгами, филиалу — только свой склад без денег."""
+    if g.is_employee:
+        return _err("forbidden", 403)
+    if not _wh_on(_shop()):
+        return _err("warehouse_off", 403)
+    return jsonify(wh_net.own(g.shop_id) if g.is_branch else wh_net.network(g.shop_id))
+
+
+@app.route("/api/wh/net/history")
+@login_required
+def api_wh_net_history():
+    """История одного товара по точкам: items=точка:товар,точка:товар"""
+    if g.is_employee:
+        return _err("forbidden", 403)
+    owner, events = _is_owner(), []
+    hp = wh_hub._head_price_map(g.shop_id) if owner else None
+    for pair in (request.args.get("items") or "").split(",")[:60]:
+        sid, _, pid = pair.partition(":")
+        sid = _target_shop(sid)
+        if sid is None or not pid.isdigit():
+            return _err("forbidden", 403)
+        name = wh_hub._shop_name(db.get_shop(sid))
+        for e in wh_hub.journal(sid, 90, show_money=owner, head_prices=hp if sid != g.shop_id else None,
+                                product_id=int(pid)):
+            events.append({**e, "shop": name})
+    events.sort(key=lambda e: e["ts"] or "", reverse=True)
+    return jsonify({"ok": True, "events": events[:100]})
+
+
+@app.route("/api/wh/net/send", methods=["POST"])
+@login_required
+def api_wh_net_send():
+    """Отправить товар: один или сразу несколько рейсов; по заявке — закрывает её."""
+    if not _is_owner():
+        return _err("forbidden", 403)
+    if not _wh_on(_shop()):
+        return _err("warehouse_off", 403)
+    data = request.get_json(silent=True) or {}
+    rid = data.get("request_id")
+    if rid is not None and (isinstance(rid, bool) or not isinstance(rid, int)):
+        return _err("bad_request")
+    res = db.multi_transfer(g.shop_id, data.get("moves"), rid)
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@app.route("/api/wh/requests", methods=["POST"])
+@login_required
+def api_wh_request_save():
+    if g.is_employee or not g.is_branch:
+        return _err("forbidden", 403)
+    if not _wh_on(_shop()):
+        return _err("warehouse_off", 403)
+    data = request.get_json(silent=True) or {}
+    res = wh_net.save_request(g.shop_id, data.get("lines"), data.get("note"), _actor())
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@app.route("/api/wh/requests/<int:rid>/close", methods=["POST"])
+@login_required
+def api_wh_request_close(rid):
+    """Филиал отменяет свою заявку, владелец — отклоняет."""
+    if g.is_employee:
+        return _err("forbidden", 403)
+    if g.is_branch:
+        res = wh_net.close_request(rid, "cancelled", _actor(), shop_id=g.shop_id)
+    else:
+        res = wh_net.close_request(rid, "declined", _actor(), head_id=g.shop_id)
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@app.route("/api/wh/net/order", methods=["POST"])
+@login_required
+def api_wh_net_order():
+    if not _is_owner():
+        return _err("forbidden", 403)
+    if not _wh_on(_shop()):
+        return _err("warehouse_off", 403)
+    res = wh_net.draft_orders(g.shop_id, (request.get_json(silent=True) or {}).get("lines"))
+    return jsonify(res), (200 if res.get("ok") else 400)
